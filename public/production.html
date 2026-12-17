@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#14242d" />
+    <meta name="description" content="Prototype local Carthago One pour organiser les trois séries, les épisodes et la production historique et cinématographique." />
+    <title>Centre de production — Carthago One</title>
+    <link rel="stylesheet" href="/src/production.css" />
+    <script type="module" src="/src/production.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#workspace">Aller au contenu</a>
+    <header class="prod-header">
+      <a class="prod-brand" href="/" aria-label="Carthago One — site narratif">
+        <span class="prod-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span><small>CARTHAGO ONE</small><strong>PRODUCTION DESK</strong></span>
+      </a>
+      <div class="prod-header-actions">
+        <span class="draft-pill"><i></i> Brouillon local</span>
+        <a class="header-link" href="/">Site narratif</a>
+        <a class="header-link language-link" href="/en/production.html" lang="en" hreflang="en">English</a>
+      </div>
+    </header>
+
+    <div class="local-notice" role="note">
+      <strong>Prototype local — données sur cet appareil uniquement.</strong>
+      <span>Pas de compte, de synchronisation ni de chiffrement. N’y stocke pas de coordonnées personnelles, contrats ou informations financières confidentielles. Exporte régulièrement une sauvegarde JSON.</span>
+    </div>
+
+    <div class="prod-layout">
+      <aside class="prod-sidebar" aria-label="Navigation de production">
+        <div class="sidebar-heading"><span class="eyebrow">ESPACE DE TRAVAIL</span><label for="series-scope">Périmètre</label>
+          <select id="series-scope" aria-label="Choisir un espace de série">
+            <option value="all">Vue générale · 3 séries</option>
+            <option value="1">Série 1</option>
+            <option value="2">Série 2</option>
+            <option value="3">Série 3</option>
+            <option value="shared">Bibliothèque partagée</option>
+          </select>
+        </div>
+        <nav id="module-nav" class="module-nav" aria-label="Modules de production"></nav>
+        <div class="sidebar-tools">
+          <button class="tool-button" id="export-data" type="button">Exporter une sauvegarde JSON</button>
+          <label class="tool-button import-button" for="import-file">Importer une sauvegarde JSON<input id="import-file" type="file" accept="application/json,.json" /></label>
+          <a class="sidebar-back" href="/">← Retour au dossier de série</a>
+        </div>
+      </aside>
+
+      <main class="prod-main" id="workspace">
+        <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+        <div id="main-content"></div>
+      </main>
+    </div>
+
+    <dialog id="editor-dialog" class="editor-dialog" aria-labelledby="dialog-title"></dialog>
+    <footer class="prod-footer"><span>CARTHAGO ONE · PRODUCTION DESK</span><span>Document de travail · brouillon évolutif</span><a href="/histoire.html">Lire les récits développés</a></footer>
+  </body>
+</html>

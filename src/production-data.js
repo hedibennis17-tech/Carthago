@@ -1,0 +1,474 @@
+import { SERIES, EPISODES, CHARACTERS, SOURCES } from "./content.js";
+
+export const STORAGE_KEY = "carthago-one.production.v1";
+export const SCHEMA_VERSION = 1;
+
+const workflowOptions = [
+  { value: "draft", fr: "Brouillon", en: "Draft" },
+  { value: "planned", fr: "À planifier", en: "To schedule" },
+  { value: "in_progress", fr: "En cours", en: "In progress" },
+  { value: "ready", fr: "Prêt / validé", en: "Ready / approved" },
+  { value: "blocked", fr: "Bloqué", en: "Blocked" },
+  { value: "done", fr: "Terminé", en: "Complete" },
+  { value: "archived", fr: "Archivé", en: "Archived" },
+];
+
+const scopeOptions = [
+  { value: "1", fr: "Série 1 · La mer disputée", en: "Series 1 · The Disputed Sea" },
+  { value: "2", fr: "Série 2 · La route d’Hannibal", en: "Series 2 · Hannibal’s Road" },
+  { value: "3", fr: "Série 3 · La dernière cité", en: "Series 3 · The Last City" },
+  { value: "shared", fr: "Bibliothèque historique partagée", en: "Shared historical library" },
+];
+
+const historyOptions = [
+  { value: "attested", fr: "Attesté", en: "Attested" },
+  { value: "debated", fr: "Débattu / incertain", en: "Debated / uncertain" },
+  { value: "reconstruction", fr: "Reconstitution", en: "Reconstruction" },
+  { value: "fiction", fr: "Fiction de série", en: "Series fiction" },
+  { value: "to_review", fr: "À vérifier", en: "To review" },
+];
+
+const safetyOptions = [
+  { value: "not_checked", fr: "Non inspecté", en: "Not inspected" },
+  { value: "awaiting", fr: "Validation requise", en: "Approval required" },
+  { value: "approved", fr: "Validé", en: "Approved" },
+  { value: "restricted", fr: "Accès restreint", en: "Restricted access" },
+];
+
+const field = (key, fr, en, type = "text", options = null, required = false) => ({
+  key,
+  label: { fr, en },
+  type,
+  options,
+  required,
+});
+
+const seriesField = field("series", "Espace de série", "Series workspace", "select", scopeOptions, true);
+const statusField = field("status", "État de production", "Production status", "select", workflowOptions, true);
+const historyField = field("historicalStatus", "Statut historique", "Historical status", "select", historyOptions);
+
+function moduleDef(id, label, description, titleField, fields, listFields = []) {
+  const completeFields = [seriesField, ...fields];
+  if (!completeFields.some((item) => item.key === "status")) completeFields.push(statusField);
+  return { id, label, description, titleField, fields: completeFields, listFields };
+}
+
+export const MODULES = [
+  moduleDef("series", { fr: "Séries", en: "Series" }, { fr: "Trois espaces indépendants, chacun avec son arc, son format et ses jalons de production.", en: "Three independent workspaces, each with its own arc, format, and production milestones." }, "name", [
+    field("name", "Titre de la série", "Series title", "text", null, true),
+    field("historicalName", "Repère historique", "Historical reference"),
+    field("years", "Période représentée", "Period represented"),
+    field("logline", "Logline", "Logline", "textarea"),
+    field("arc", "Arc de la série", "Series arc", "textarea"),
+    field("targetEpisodes", "Épisodes prévus", "Planned episodes", "number"),
+    field("targetMinutes", "Durée cible (min)", "Target runtime (min)", "number"),
+    field("producerNotes", "Notes de production", "Production notes", "textarea"),
+  ], ["historicalName", "years", "targetEpisodes"]),
+
+  moduleDef("episodes", { fr: "Épisodes", en: "Episodes" }, { fr: "Conducteur préchargé des 90 épisodes; les champs narratifs restent modifiables dans ce navigateur.", en: "The 90-episode outline is preloaded; narrative fields remain editable in this browser." }, "title", [
+    field("title", "Titre", "Title", "text", null, true),
+    field("episodeNumber", "Numéro dans la série", "Episode number", "number"),
+    field("cycle", "Cycle narratif", "Story cycle"),
+    field("synopsis", "Synopsis", "Synopsis", "textarea"),
+    field("objective", "Objectif dramatique", "Dramatic objective", "textarea"),
+    field("roles", "Personnages / rôles", "Characters / roles", "textarea"),
+    field("historicalNotes", "Repères historiques", "Historical grounding", "textarea"),
+    field("fictionNotes", "Fiction / dramatisation", "Fiction / dramatization", "textarea"),
+    field("cliffhanger", "Fin / relais vers la suite", "Ending / handoff to next episode", "textarea"),
+    field("durationMinutes", "Durée prévue (min)", "Planned runtime (min)", "number"),
+    field("shootingDay", "Journée(s) de tournage", "Shoot day(s)"),
+  ], ["episodeNumber", "cycle", "objective"]),
+
+  moduleDef("scenes", { fr: "Scènes", en: "Scenes" }, { fr: "Fiches de scène reliées aux départements, lieux, rôles, accessoires, costumes et validations.", en: "Scene breakdowns linked to departments, locations, roles, props, costumes, and approvals." }, "sceneCode", [
+    field("sceneCode", "Code de scène", "Scene code", "text", null, true),
+    field("episodeRef", "Épisode", "Episode reference"),
+    field("sequence", "Séquence", "Sequence"),
+    field("heading", "En-tête / description", "Heading / description", "textarea"),
+    field("location", "Lieu / décor", "Location / set"),
+    field("timeOfDay", "Moment", "Time of day"),
+    field("estimatedMinutes", "Durée estimée (min)", "Estimated duration (min)", "number"),
+    field("characters", "Personnages", "Characters", "textarea"),
+    field("extras", "Figurants / unités", "Extras / units", "textarea"),
+    field("departments", "Départements requis", "Required departments", "textarea"),
+    field("continuity", "Raccord / continuité", "Continuity notes", "textarea"),
+    field("approvals", "Validations obligatoires", "Required approvals", "textarea"),
+    field("safetyStatus", "Validation sécurité", "Safety approval", "select", safetyOptions),
+  ], ["episodeRef", "location", "safetyStatus"]),
+
+  moduleDef("characters", { fr: "Personnages", en: "Characters" }, { fr: "Identité, camp, fonction, chronologie, apparence, costumes, accessoires, interprète et présence.", en: "Identity, side, function, chronology, appearance, costumes, props, performer, and availability." }, "name", [
+    field("name", "Nom", "Name", "text", null, true),
+    field("camp", "Camp / cité / faction", "Side / city / faction"),
+    field("function", "Fonction narrative", "Narrative function"),
+    field("rank", "Rang / statut", "Rank / status"),
+    field("biography", "Biographie", "Biography", "textarea"),
+    field("chronology", "Chronologie / trajectoire", "Chronology / arc", "textarea"),
+    field("appearance", "Apparence / repères visuels", "Appearance / visual markers", "textarea"),
+    field("costumeRefs", "Costumes", "Costume references", "textarea"),
+    field("propWeaponRefs", "Accessoires / armes de scène", "Props / weapon props", "textarea"),
+    field("performer", "Interprète pressenti", "Proposed performer"),
+    field("availability", "Disponibilité", "Availability"),
+    field("presence", "Épisodes / scènes", "Episodes / scenes", "textarea"),
+    field("relations", "Liens structurants", "Key relationships", "textarea"),
+    historyField,
+    field("sourceNotes", "Sources / garde-fous", "Sources / continuity guardrails", "textarea"),
+  ], ["camp", "function", "historicalStatus"]),
+
+  moduleDef("casting", { fr: "Casting & figurants", en: "Cast & extras" }, { fr: "Affectations de casting, disponibilités et présences; éviter les données personnelles sensibles dans ce prototype.", en: "Casting assignments, availability, and attendance; avoid sensitive personal data in this prototype." }, "performer", [
+    field("performer", "Nom d’usage / code casting", "Display name / casting code", "text", null, true),
+    field("character", "Personnage / groupe", "Character / group"),
+    field("kind", "Type", "Type"),
+    field("roleDescription", "Description du rôle", "Role description", "textarea"),
+    field("episodeRefs", "Épisodes / scènes affectés", "Assigned episodes / scenes", "textarea"),
+    field("availability", "Disponibilités", "Availability", "textarea"),
+    field("attendance", "Présence / absences", "Attendance / absences", "textarea"),
+    field("contractStatus", "État administratif", "Administrative status"),
+    field("notes", "Notes", "Notes", "textarea"),
+  ], ["character", "kind", "availability"]),
+
+  moduleDef("units", { fr: "Armées & unités", en: "Armies & units" }, { fr: "Armées, unités, contingents alliés et figurants collectifs, avec chaîne de responsabilité.", en: "Armies, units, allied contingents, and crowd groups, with an assigned chain of responsibility." }, "unitName", [
+    field("unitName", "Nom de l’unité", "Unit name", "text", null, true),
+    field("camp", "Camp / origine", "Side / origin"),
+    field("unitType", "Type / fonction", "Type / function"),
+    field("leader", "Chef / responsable", "Leader / lead"),
+    field("estimatedSize", "Effectif de scène", "On-screen size", "number"),
+    field("appearanceNotes", "Apparence / équipement", "Appearance / equipment", "textarea"),
+    field("episodeRefs", "Épisodes / scènes", "Episodes / scenes", "textarea"),
+    historyField,
+    field("notes", "Notes de continuité", "Continuity notes", "textarea"),
+  ], ["camp", "unitType", "leader"]),
+
+  moduleDef("costumes", { fr: "Costumes & continuité", en: "Costumes & continuity" }, { fr: "Inventaire, affectations, variantes, état, entretien et raccord des costumes.", en: "Inventory, assignments, variants, condition, care, and costume continuity." }, "costumeCode", [
+    field("costumeCode", "Code inventaire", "Inventory code", "text", null, true),
+    field("costumeName", "Nom / type", "Name / type"),
+    field("character", "Personnage / unité", "Character / unit"),
+    field("camp", "Camp", "Side"),
+    field("period", "Période représentée", "Period represented"),
+    field("appearance", "Couleurs, matières, éléments", "Colors, materials, elements", "textarea"),
+    field("size", "Taille / variante", "Size / variant"),
+    field("episodeRefs", "Épisodes / scènes", "Episodes / scenes", "textarea"),
+    field("duplicateCount", "Doublons", "Duplicates", "number"),
+    field("custodian", "Responsable", "Custodian"),
+    field("condition", "État / réparation", "Condition / repair"),
+    field("continuity", "Raccord / entretien", "Continuity / care", "textarea"),
+  ], ["costumeName", "character", "condition"]),
+
+  moduleDef("props", { fr: "Accessoires & armes de scène", en: "Props & weapon props" }, { fr: "Objets de plateau par département, responsable, scènes, stockage, transport et inspection de sécurité.", en: "Set items by department, lead, scenes, storage, transport, and safety inspection." }, "assetName", [
+    field("assetName", "Nom de l’objet", "Item name", "text", null, true),
+    field("department", "Département", "Department"),
+    field("category", "Catégorie", "Category"),
+    field("propKind", "Type / description", "Type / description", "textarea"),
+    field("quantity", "Quantité", "Quantity", "number"),
+    field("responsible", "Responsable désigné", "Assigned custodian"),
+    field("episodeRefs", "Scènes / épisodes affectés", "Assigned scenes / episodes", "textarea"),
+    field("storage", "Stockage sécurisé", "Secure storage", "textarea"),
+    field("transportPlan", "Transport / transfert", "Transport / handoff", "textarea"),
+    field("inspectionDate", "Date d’inspection", "Inspection date", "date"),
+    field("safetyStatus", "Statut d’inspection", "Inspection status", "select", safetyOptions),
+    field("condition", "État", "Condition"),
+    field("historicalReference", "Référence / statut historique", "Historical reference / status", "textarea"),
+  ], ["department", "category", "safetyStatus"]),
+
+  moduleDef("equipment", { fr: "Matériel technique", en: "Technical equipment" }, { fr: "Matériel image, son, éclairage, transport, sécurité et autres équipements de plateau.", en: "Camera, sound, lighting, transport, safety, and other production equipment." }, "equipmentName", [
+    field("equipmentName", "Nom / code", "Name / code", "text", null, true),
+    field("department", "Département", "Department"),
+    field("category", "Catégorie", "Category"),
+    field("quantity", "Quantité", "Quantity", "number"),
+    field("supplier", "Fournisseur / loueur", "Supplier / rental"),
+    field("responsible", "Responsable", "Responsible person"),
+    field("location", "Lieu de stockage", "Storage location"),
+    field("availability", "Disponibilité / réservation", "Availability / booking", "textarea"),
+    field("condition", "État / maintenance", "Condition / maintenance"),
+    field("notes", "Notes", "Notes", "textarea"),
+  ], ["department", "category", "availability"]),
+
+  moduleDef("ships", { fr: "Flotte & navires", en: "Fleet & ships" }, { fr: "Registre des navires réels, reconstitués ou numériques, avec affectations et contraintes de plateau.", en: "Register real, reconstructed, or digital vessels with assignments and production constraints." }, "vesselName", [
+    field("vesselName", "Nom du navire", "Vessel name", "text", null, true),
+    field("camp", "Camp / flotte", "Side / fleet"),
+    field("vesselType", "Type de navire", "Vessel type"),
+    field("historicalStatus", "Statut historique", "Historical status", "select", historyOptions),
+    field("buildType", "Réel / décor / miniature / numérique", "Real / set / miniature / digital"),
+    field("dimensions", "Dimensions / capacité", "Dimensions / capacity"),
+    field("assignedScenes", "Épisodes / scènes", "Episodes / scenes", "textarea"),
+    field("location", "Lieu / stockage", "Location / storage"),
+    field("availability", "Disponibilité", "Availability"),
+    field("safetyNotes", "Sécurité / autorisations", "Safety / permits", "textarea"),
+    field("budget", "Budget prévisionnel", "Estimated budget", "number"),
+  ], ["camp", "vesselType", "buildType"]),
+
+  moduleDef("sets", { fr: "Décors & constructions", en: "Sets & construction" }, { fr: "Distinguer site historique, décor de studio, décor extérieur et environnement numérique.", en: "Distinguish historical site, studio set, exterior set, and digital environment." }, "setName", [
+    field("setName", "Nom du décor", "Set name", "text", null, true),
+    field("setType", "Type de décor", "Set type"),
+    field("historicalPlace", "Lieu historique représenté", "Historical place represented"),
+    field("productionLocation", "Site réel / studio / numérique", "Real site / studio / digital"),
+    field("period", "Période représentée", "Period represented"),
+    field("dimensions", "Dimensions", "Dimensions"),
+    field("construction", "Construction / matériaux", "Construction / materials", "textarea"),
+    field("crew", "Équipe / prestataire", "Crew / vendor"),
+    field("permits", "Autorisations", "Permits", "textarea"),
+    field("assemblyDates", "Montage / démontage", "Build / strike dates"),
+    field("sceneRefs", "Scènes concernées", "Scenes using this set", "textarea"),
+    field("budget", "Budget prévisionnel", "Estimated budget", "number"),
+  ], ["setType", "productionLocation", "sceneRefs"]),
+
+  moduleDef("locations", { fr: "Lieux & logistique", en: "Locations & logistics" }, { fr: "Séparer le lieu antique du site moderne de tournage; suivre accès, trajets, météo et plans de secours.", en: "Separate the ancient place from the modern shoot site; track access, travel, weather, and contingencies." }, "siteName", [
+    field("siteName", "Nom du site de tournage", "Modern shoot site", "text", null, true),
+    field("ancientPlace", "Lieu antique représenté", "Ancient place represented"),
+    field("countryRegion", "Pays / région", "Country / region"),
+    field("coordinates", "Coordonnées GPS", "GPS coordinates"),
+    field("historicalDescription", "Description historique", "Historical description", "textarea"),
+    field("scenes", "Scènes concernées", "Scenes using this location", "textarea"),
+    field("shootDates", "Dates de tournage", "Shoot dates"),
+    field("travelTime", "Temps de déplacement", "Travel time"),
+    field("accommodation", "Hébergement / transport", "Accommodation / transport", "textarea"),
+    field("permits", "Autorisations locales", "Local permits", "textarea"),
+    field("weather", "Météo / contraintes", "Weather / constraints", "textarea"),
+    field("contingency", "Plan de secours", "Contingency plan", "textarea"),
+  ], ["ancientPlace", "countryRegion", "shootDates"]),
+
+  moduleDef("crew", { fr: "Équipe & métiers", en: "Crew & departments" }, { fr: "Organigramme, métiers, départements, supervision, disponibilités et affectations; données limitées au prototype local.", en: "Organization, roles, departments, supervision, availability, and assignments; data is limited to this local prototype." }, "member", [
+    field("member", "Nom d’usage / code équipe", "Display name / crew code", "text", null, true),
+    field("job", "Fonction", "Job title"),
+    field("department", "Département", "Department"),
+    field("supervisor", "Responsable hiérarchique", "Supervisor"),
+    field("vendor", "Prestataire / équipe externe", "Vendor / external team"),
+    field("availability", "Disponibilités", "Availability", "textarea"),
+    field("hours", "Horaires / heures", "Hours / shifts", "textarea"),
+    field("episodeRefs", "Épisodes / journées", "Episodes / shoot days", "textarea"),
+    field("contractStatus", "État administratif", "Administrative status"),
+    field("workNotes", "Notes de travail", "Work notes", "textarea"),
+  ], ["job", "department", "availability"]),
+
+  moduleDef("schedule", { fr: "Planning & feuilles de service", en: "Schedule & call sheets" }, { fr: "Préparation, répétitions, essayages, tournage, déplacements, repos et postproduction.", en: "Preparation, rehearsals, fittings, shooting, travel, rest days, and post-production." }, "dayTitle", [
+    field("dayTitle", "Journée / feuille de service", "Shoot day / call sheet", "text", null, true),
+    field("shootDate", "Date", "Date", "date"),
+    field("episodeRef", "Épisode", "Episode reference"),
+    field("location", "Décor / lieu", "Set / location"),
+    field("phase", "Phase", "Phase"),
+    field("callTimes", "Convocations / horaires", "Calls / schedule", "textarea"),
+    field("castCalls", "Casting / figurants", "Cast / extras", "textarea"),
+    field("scenePlan", "Scènes prévues", "Planned scenes", "textarea"),
+    field("safetyBrief", "Briefing sécurité", "Safety briefing", "textarea"),
+    field("transport", "Déplacements / matériel", "Travel / equipment", "textarea"),
+    field("changeLog", "Confirmations / changements", "Confirmations / changes", "textarea"),
+  ], ["shootDate", "episodeRef", "location"]),
+
+  moduleDef("budget", { fr: "Budgets & dépenses", en: "Budgets & expenses" }, { fr: "Budgets prévisionnels, approuvés, engagés et payés par série, épisode et département.", en: "Forecast, approved, committed, and paid budgets by series, episode, and department." }, "item", [
+    field("item", "Poste / ligne budgétaire", "Budget item", "text", null, true),
+    field("department", "Département", "Department"),
+    field("episodeRef", "Série / épisode / scène", "Series / episode / scene"),
+    field("category", "Catégorie", "Category"),
+    field("currency", "Devise", "Currency"),
+    field("forecast", "Prévisionnel", "Forecast", "number"),
+    field("approved", "Approuvé", "Approved", "number"),
+    field("committed", "Engagé", "Committed", "number"),
+    field("paid", "Payé", "Paid", "number"),
+    field("funding", "Financement / statut", "Funding / status"),
+    field("invoiceRef", "Référence facture (sans document)", "Invoice reference (no document)"),
+    field("notes", "Notes", "Notes", "textarea"),
+  ], ["department", "category", "forecast"]),
+
+  moduleDef("research", { fr: "Bibliothèque historique", en: "Historical library" }, { fr: "Registre partagé : sources, archéologie, collections, images de référence et validation historique.", en: "Shared register: sources, archaeology, collections, reference images, and historical review." }, "subject", [
+    field("subject", "Sujet / élément", "Subject / item", "text", null, true),
+    historyField,
+    field("sourceTitle", "Source bibliographique", "Bibliographic source"),
+    field("sourceUrl", "Lien de référence", "Reference URL"),
+    field("archaeology", "Référence archéologique", "Archaeological reference", "textarea"),
+    field("museum", "Musée / collection", "Museum / collection"),
+    field("referenceImages", "Images de référence / crédits", "Reference images / credits", "textarea"),
+    field("period", "Période d’utilisation", "Period of use"),
+    field("region", "Zone géographique", "Geographic area"),
+    field("reviewer", "Historien / relecteur", "Historian / reviewer"),
+    field("validationDate", "Date de validation", "Validation date", "date"),
+    field("corrections", "Commentaires / corrections", "Comments / corrections", "textarea"),
+  ], ["historicalStatus", "sourceTitle", "region"]),
+
+  moduleDef("safety", { fr: "Sécurité & inspections", en: "Safety & inspections" }, { fr: "Suivi des inspections, responsables, autorisations et contrôles de plateau; aucune procédure d’armement n’est fournie.", en: "Track inspections, leads, permits, and set controls; no weapon-handling procedures are provided." }, "inspection", [
+    field("inspection", "Inspection / contrôle", "Inspection / check", "text", null, true),
+    field("category", "Catégorie de risque", "Risk category"),
+    field("sceneRefs", "Scène / actif concerné", "Related scene / asset"),
+    field("lead", "Responsable qualifié", "Qualified lead"),
+    field("inspectionDate", "Date prévue / réalisée", "Planned / completed date", "date"),
+    field("controls", "Contrôles / mesures", "Controls / measures", "textarea"),
+    field("permits", "Autorisations / documents", "Permits / documents", "textarea"),
+    field("result", "Résultat / suivi", "Result / follow-up", "textarea"),
+    field("safetyStatus", "État de validation", "Approval status", "select", safetyOptions),
+  ], ["category", "sceneRefs", "safetyStatus"]),
+
+  moduleDef("documents", { fr: "Autorisations & documents", en: "Permits & documents" }, { fr: "Références et échéances de documents, sans téléversement ni stockage de contrat dans ce prototype.", en: "Document references and expiry dates; no contract upload or document storage in this prototype." }, "documentTitle", [
+    field("documentTitle", "Titre / référence", "Title / reference", "text", null, true),
+    field("documentType", "Type", "Type"),
+    field("relatedTo", "Actif / lieu / personne concerné", "Related asset / location / person"),
+    field("issuer", "Émetteur / autorité", "Issuer / authority"),
+    field("issueDate", "Date d’émission", "Issue date", "date"),
+    field("expiryDate", "Date d’expiration", "Expiry date", "date"),
+    field("responsible", "Responsable", "Responsible person"),
+    field("referenceCode", "Code de référence", "Reference code"),
+    field("notes", "Notes (pas de données confidentielles)", "Notes (no confidential data)", "textarea"),
+  ], ["documentType", "relatedTo", "expiryDate"]),
+];
+
+export const getModule = (id) => MODULES.find((item) => item.id === id);
+
+function statusForCharacter(label = "") {
+  const normalized = label.toLocaleLowerCase("fr");
+  if (normalized.includes("fiction")) return "fiction";
+  if (normalized.includes("tradition") || normalized.includes("incertain") || normalized.includes("romanc")) return "debated";
+  if (normalized.includes("historique")) return "attested";
+  return "to_review";
+}
+
+function makeId(prefix = "record") {
+  const random = globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefix}-${random}`;
+}
+
+function baseRecords() {
+  return Object.fromEntries(MODULES.map(({ id }) => [id, []]));
+}
+
+export function createDemoStore() {
+  const records = baseRecords();
+  records.series = SERIES.map((item) => ({
+    id: `series-${item.id}`,
+    series: String(item.id),
+    name: item.name,
+    historicalName: item.historicalName,
+    years: item.years,
+    logline: item.logline,
+    arc: item.arc,
+    targetEpisodes: 30,
+    targetMinutes: 60,
+    producerNotes: "Format de travail indicatif; version brouillon.",
+    status: "draft",
+  }));
+  records.episodes = EPISODES.map((item) => ({
+    id: `episode-${item.globalNumber}`,
+    series: String(item.series),
+    title: item.title,
+    episodeNumber: item.number,
+    cycle: item.cycle,
+    synopsis: item.synopsis,
+    objective: item.objective,
+    roles: item.roles.join(" · "),
+    historicalNotes: item.history,
+    fictionNotes: item.fiction,
+    cliffhanger: item.cliff,
+    durationMinutes: 60,
+    shootingDay: "",
+    status: "draft",
+  }));
+  records.characters = CHARACTERS.map((item, index) => ({
+    id: `character-${index + 1}`,
+    series: "shared",
+    name: item.name,
+    camp: item.camp.trim(),
+    function: item.role,
+    biography: item.arc,
+    chronology: item.arc,
+    historicalStatus: statusForCharacter(item.label),
+    sourceNotes: item.guardrail,
+    presence: "À affecter aux épisodes et scènes de production.",
+    status: "draft",
+  }));
+  records.research = SOURCES.map((item, index) => ({
+    id: `source-${index + 1}`,
+    series: "shared",
+    subject: item.name,
+    historicalStatus: "to_review",
+    sourceTitle: `${item.name} — ${item.publisher}`,
+    sourceUrl: item.url,
+    corrections: item.note,
+    status: "draft",
+  }));
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    records,
+  };
+}
+
+export function isValidStore(value) {
+  if (!value || typeof value !== "object" || value.schemaVersion !== SCHEMA_VERSION || !value.records || typeof value.records !== "object") return false;
+  return MODULES.every(({ id }) => Array.isArray(value.records[id]) && value.records[id].every((item) => item && typeof item === "object" && typeof item.id === "string"));
+}
+
+export function loadStore(storage) {
+  const raw = storage.getItem(STORAGE_KEY);
+  if (!raw) return createDemoStore();
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("Local data is not valid JSON. Keep it unchanged and restore from a valid backup.");
+  }
+  if (!isValidStore(parsed)) throw new Error("Local data uses an unsupported structure. Keep it unchanged and restore from a valid backup.");
+  return parsed;
+}
+
+export function saveStore(storage, store) {
+  if (!isValidStore(store)) throw new Error("Refusing to save invalid production data.");
+  const next = { ...store, updatedAt: new Date().toISOString() };
+  storage.setItem(STORAGE_KEY, JSON.stringify(next));
+  return next;
+}
+
+export function parseBackup(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("The selected file is not valid JSON.");
+  }
+  const candidate = parsed?.data?.records ? parsed.data : parsed;
+  if (!isValidStore(candidate)) throw new Error("Backup version or module structure is not supported.");
+  return candidate;
+}
+
+export function exportBackup(store) {
+  if (!isValidStore(store)) throw new Error("Cannot export invalid production data.");
+  return {
+    product: "Carthago One Production Desk",
+    schemaVersion: SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    data: store,
+  };
+}
+
+export function getScopedRecords(store, moduleId, scope = "all") {
+  const source = store.records[moduleId] || [];
+  if (scope === "all") return [...source];
+  if (scope === "shared") return source.filter((item) => item.series === "shared");
+  return source.filter((item) => item.series === scope || (moduleId === "research" && item.series === "shared"));
+}
+
+export function createRecord(store, moduleId, values) {
+  const definition = getModule(moduleId);
+  if (!definition) throw new Error(`Unknown production module: ${moduleId}`);
+  const allowed = new Set(definition.fields.map((item) => item.key));
+  const clean = Object.fromEntries(Object.entries(values).filter(([key]) => allowed.has(key)));
+  const record = { id: makeId(moduleId), ...clean, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  return { ...store, records: { ...store.records, [moduleId]: [...store.records[moduleId], record] } };
+}
+
+export function updateRecord(store, moduleId, recordId, values) {
+  const definition = getModule(moduleId);
+  if (!definition) throw new Error(`Unknown production module: ${moduleId}`);
+  const allowed = new Set(definition.fields.map((item) => item.key));
+  const clean = Object.fromEntries(Object.entries(values).filter(([key]) => allowed.has(key)));
+  let found = false;
+  const records = store.records[moduleId].map((item) => {
+    if (item.id !== recordId) return item;
+    found = true;
+    return { ...item, ...clean, updatedAt: new Date().toISOString() };
+  });
+  if (!found) throw new Error(`Record not found: ${recordId}`);
+  return { ...store, records: { ...store.records, [moduleId]: records } };
+}
+
+export function deleteRecord(store, moduleId, recordId) {
+  if (!getModule(moduleId)) throw new Error(`Unknown production module: ${moduleId}`);
+  const current = store.records[moduleId];
+  if (!current.some((item) => item.id === recordId)) throw new Error(`Record not found: ${recordId}`);
+  return { ...store, records: { ...store.records, [moduleId]: current.filter((item) => item.id !== recordId) } };
+}

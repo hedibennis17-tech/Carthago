@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#14242d" />
+    <meta name="description" content="Carthago One local prototype for organizing three historical series and their film production workflows." />
+    <title>Production Desk — Carthago One</title>
+    <link rel="stylesheet" href="/src/production.css" />
+    <script type="module" src="/src/production.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#workspace">Skip to content</a>
+    <header class="prod-header">
+      <a class="prod-brand" href="/en/" aria-label="Carthago One — narrative website">
+        <span class="prod-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span><small>CARTHAGO ONE</small><strong>PRODUCTION DESK</strong></span>
+      </a>
+      <div class="prod-header-actions">
+        <span class="draft-pill"><i></i> Local draft</span>
+        <a class="header-link" href="/en/">Story website</a>
+        <a class="header-link language-link" href="/production.html" lang="fr" hreflang="fr">Français</a>
+      </div>
+    </header>
+
+    <div class="local-notice" role="note">
+      <strong>Local prototype — data is saved on this device only.</strong>
+      <span>No account, sync, or encryption. Do not store personal contact details, contracts, or confidential financial information here. Export a JSON backup regularly.</span>
+    </div>
+
+    <div class="prod-layout">
+      <aside class="prod-sidebar" aria-label="Production navigation">
+        <div class="sidebar-heading"><span class="eyebrow">WORKSPACE</span><label for="series-scope">Scope</label>
+          <select id="series-scope" aria-label="Choose a series workspace">
+            <option value="all">Overview · 3 series</option>
+            <option value="1">Series 1</option>
+            <option value="2">Series 2</option>
+            <option value="3">Series 3</option>
+            <option value="shared">Shared library</option>
+          </select>
+        </div>
+        <nav id="module-nav" class="module-nav" aria-label="Production modules"></nav>
+        <div class="sidebar-tools">
+          <button class="tool-button" id="export-data" type="button">Export JSON backup</button>
+          <label class="tool-button import-button" for="import-file">Import JSON backup<input id="import-file" type="file" accept="application/json,.json" /></label>
+          <a class="sidebar-back" href="/en/">← Back to the series dossier</a>
+        </div>
+      </aside>
+
+      <main class="prod-main" id="workspace">
+        <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+        <div id="main-content"></div>
+      </main>
+    </div>
+
+    <dialog id="editor-dialog" class="editor-dialog" aria-labelledby="dialog-title"></dialog>
+    <footer class="prod-footer"><span>CARTHAGO ONE · PRODUCTION DESK</span><span>Working document · evolving draft</span><a href="/en/history.html">Read expanded stories</a></footer>
+  </body>
+</html>
