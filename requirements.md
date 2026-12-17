@@ -17,7 +17,7 @@ Présenter de façon professionnelle à un producteur (Netflix, Paramount, Amazo
 ## Contenu requis
 
 - Page d’accueil avec logline, format, statut de brouillon et promesse de la trilogie.
-- Présentation des trois séries et de leurs arcs.
+- Présentation des trois séries avec logline, arc et synopsis développé en plusieurs paragraphes directement dans chaque fiche série; faits historiques et inventions de fiction y sont distingués.
 - Conducteur navigable et filtrable des 90 épisodes. Chaque épisode a un titre, un cycle, un synopsis, un objectif dramatique, des personnages/rôles impliqués et une fin qui prépare la suite.
 - Fiches de personnages, maisons, institutions et factions avec rôle narratif et marqueurs de statut.
 - Repères visibles distinguant **fait historique**, **tradition/élément incertain** et **fiction de série**.

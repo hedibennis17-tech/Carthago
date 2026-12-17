@@ -18,7 +18,7 @@ function renderSeries() {
       <h3>${escapeHtml(series.name)}</h3>
       <p class="series-logline">${escapeHtml(series.logline)}</p>
       <div class="series-arc"><span>Arc narratif</span><p>${escapeHtml(series.arc)}</p></div>
-      <details class="series-synopsis"><summary>Lire le synopsis développé <span aria-hidden="true">＋</span></summary><p>${escapeHtml(series.longSynopsis || series.arc)}</p><p class="synopsis-status"><span class="tag tag-history">Repères historiques</span> Les relations privées et les missions d’espionnage sont identifiées comme fiction dans le récit détaillé.</p></details>
+      <details class="series-synopsis"><summary>Lire le synopsis développé <span aria-hidden="true">＋</span></summary><div class="series-synopsis-copy">${(Array.isArray(series.longSynopsis) ? series.longSynopsis : [series.longSynopsis || series.arc]).map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("")}</div><div class="synopsis-notes"><div><span class="tag tag-history">Repères historiques</span><p>${escapeHtml(series.synopsisHistory || "Les jalons historiques sont distingués des inventions.")}</p></div><div><span class="tag tag-fiction">Fiction de série</span><p>${escapeHtml(series.synopsisFiction || "Les intrigues privées et les missions ajoutées sont des inventions dramatiques.")}</p></div></div></details>
       <div class="series-card-bottom"><span>${escapeHtml(series.format)}</span><button class="text-link series-open" data-series="${series.id}">Ouvrir les 30 épisodes <span aria-hidden="true">→</span></button></div>
     </article>`).join("");
 

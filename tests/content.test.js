@@ -27,3 +27,14 @@ test("les fiches de personnages et le storyboard sont renseignés", () => {
   assert.equal(TEASER.length, 7);
   assert.ok(CHARACTERS.every((character) => character.name && character.role && character.arc && character.guardrail));
 });
+
+test("chaque carte de série contient un récit développé et distingue histoire et fiction", () => {
+  assert.equal(SERIES.length, 3);
+  for (const series of SERIES) {
+    assert.ok(Array.isArray(series.longSynopsis), `synopsis en paragraphes pour la série ${series.id}`);
+    assert.ok(series.longSynopsis.length >= 5, `récit étoffé pour la série ${series.id}`);
+    assert.ok(series.longSynopsis.join(" ").length >= 1800, `synopsis suffisamment développé pour la série ${series.id}`);
+    assert.ok(series.synopsisHistory, `repères historiques de la série ${series.id}`);
+    assert.ok(series.synopsisFiction, `limites de fiction de la série ${series.id}`);
+  }
+});
