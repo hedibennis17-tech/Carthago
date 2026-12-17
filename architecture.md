@@ -15,7 +15,8 @@ Structure visée :
 - `public/production.html` et `public/en/production.html` : espaces de gestion bilingues.
 - `src/content.js` et `src/content.en.js` : séries, 90 épisodes, personnages, règles, teaser, notes historiques et sources.
 - `src/app.js` et `src/app.en.js` : rendu et interactions localisés des vitrines.
-- `src/production-data.js` : schéma client, données de démarrage, validation de sauvegarde et opérations CRUD pures.
+- `src/production-data.js` : schéma client, données de démarrage, validation de sauvegarde, migration additive de l’inventaire et opérations CRUD pures.
+- `src/production-inventory.js` : fiches de référence préchargées pour unités, navires et costumes de la série 1, avec statut historique et sources.
 - `src/production.js` : interface de gestion, filtres, dialogue d’édition, import/export JSON et persistance locale.
 - `src/production.css` : système visuel responsive du centre de gestion.
 - `src/styles.css` : système visuel de la vitrine narrative.

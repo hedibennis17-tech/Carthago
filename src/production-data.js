@@ -1,4 +1,5 @@
 import { SERIES, EPISODES, CHARACTERS, SOURCES } from "./content.js";
+import { INITIAL_COSTUMES, INITIAL_RESEARCH, INITIAL_SHIPS, INITIAL_UNITS } from "./production-inventory.js";
 
 export const STORAGE_KEY = "carthago-one.production.v1";
 export const SCHEMA_VERSION = 1;
@@ -134,10 +135,11 @@ export const MODULES = [
     field("appearanceNotes", "Apparence / équipement", "Appearance / equipment", "textarea"),
     field("episodeRefs", "Épisodes / scènes", "Episodes / scenes", "textarea"),
     historyField,
+    field("sourceReferences", "Références / sources", "References / sources", "textarea"),
     field("notes", "Notes de continuité", "Continuity notes", "textarea"),
   ], ["camp", "unitType", "leader"]),
 
-  moduleDef("costumes", { fr: "Costumes & continuité", en: "Costumes & continuity" }, { fr: "Inventaire, affectations, variantes, état, entretien et raccord des costumes.", en: "Inventory, assignments, variants, condition, care, and costume continuity." }, "costumeCode", [
+  moduleDef("costumes", { fr: "Costumes & continuité", en: "Costumes & continuity" }, { fr: "Inventaire, affectations, variantes, état, entretien et raccord des costumes.", en: "Inventory, assignments, variants, condition, care, and costume continuity." }, "costumeName", [
     field("costumeCode", "Code inventaire", "Inventory code", "text", null, true),
     field("costumeName", "Nom / type", "Name / type"),
     field("character", "Personnage / unité", "Character / unit"),
@@ -149,8 +151,10 @@ export const MODULES = [
     field("duplicateCount", "Doublons", "Duplicates", "number"),
     field("custodian", "Responsable", "Custodian"),
     field("condition", "État / réparation", "Condition / repair"),
+    historyField,
+    field("historicalReference", "Référence historique / reconstitution", "Historical reference / reconstruction", "textarea"),
     field("continuity", "Raccord / entretien", "Continuity / care", "textarea"),
-  ], ["costumeName", "character", "condition"]),
+  ], ["costumeCode", "character", "camp", "condition"]),
 
   moduleDef("props", { fr: "Accessoires & armes de scène", en: "Props & weapon props" }, { fr: "Objets de plateau par département, responsable, scènes, stockage, transport et inspection de sécurité.", en: "Set items by department, lead, scenes, storage, transport, and safety inspection." }, "assetName", [
     field("assetName", "Nom de l’objet", "Item name", "text", null, true),
@@ -186,6 +190,7 @@ export const MODULES = [
     field("camp", "Camp / flotte", "Side / fleet"),
     field("vesselType", "Type de navire", "Vessel type"),
     field("historicalStatus", "Statut historique", "Historical status", "select", historyOptions),
+    field("sourceReferences", "Références / sources", "References / sources", "textarea"),
     field("buildType", "Réel / décor / miniature / numérique", "Real / set / miniature / digital"),
     field("dimensions", "Dimensions / capacité", "Dimensions / capacity"),
     field("assignedScenes", "Épisodes / scènes", "Episodes / scenes", "textarea"),
@@ -357,6 +362,9 @@ export function createDemoStore() {
     shootingDay: "",
     status: "draft",
   }));
+  records.units = INITIAL_UNITS.map((item) => ({ ...item }));
+  records.ships = INITIAL_SHIPS.map((item) => ({ ...item }));
+  records.costumes = INITIAL_COSTUMES.map((item) => ({ ...item }));
   records.characters = CHARACTERS.map((item, index) => ({
     id: `character-${index + 1}`,
     series: "shared",
@@ -379,9 +387,10 @@ export function createDemoStore() {
     sourceUrl: item.url,
     corrections: item.note,
     status: "draft",
-  }));
+  })).concat(INITIAL_RESEARCH.map((item) => ({ ...item })));
   return {
     schemaVersion: SCHEMA_VERSION,
+    productionSeedVersion: 1,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     records,
@@ -403,7 +412,15 @@ export function loadStore(storage) {
     throw new Error("Local data is not valid JSON. Keep it unchanged and restore from a valid backup.");
   }
   if (!isValidStore(parsed)) throw new Error("Local data uses an unsupported structure. Keep it unchanged and restore from a valid backup.");
-  return parsed;
+  if ((parsed.productionSeedVersion || 0) >= 1) return parsed;
+  const starter = createDemoStore();
+  const records = { ...parsed.records };
+  for (const moduleId of ["units", "ships", "costumes", "research"]) {
+    const existing = new Set(records[moduleId].map((item) => item.id));
+    const missing = starter.records[moduleId].filter((item) => !existing.has(item.id));
+    records[moduleId] = [...records[moduleId], ...missing];
+  }
+  return { ...parsed, productionSeedVersion: 1, records };
 }
 
 export function saveStore(storage, store) {

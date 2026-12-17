@@ -2,13 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   MODULES,
+  STORAGE_KEY,
   createDemoStore,
   createRecord,
   deleteRecord,
   exportBackup,
   getScopedRecords,
   isValidStore,
+  loadStore,
   parseBackup,
+  saveStore,
   updateRecord,
 } from "../src/production-data.js";
 
@@ -62,4 +65,38 @@ test("les sauvegardes JSON sont exportables et leur schéma est vérifié avant 
   assert.throws(() => parseBackup('{bad'), /valid JSON/);
   assert.throws(() => parseBackup(JSON.stringify({ schemaVersion: 99, records: {} })), /not supported/);
   assert.equal(MODULES.length, Object.keys(store.records).length);
+});
+
+test("l’inventaire de départ couvre unités, flotte et costumes de la série 1 sans inventer de quantités", () => {
+  const store = createDemoStore();
+  assert.equal(store.records.units.length, 11);
+  assert.equal(store.records.ships.length, 7);
+  assert.equal(store.records.costumes.length, 14);
+  for (const moduleId of ["units", "ships", "costumes"]) {
+    assert.ok(store.records[moduleId].every((item) => item.series === "1" && item.status === "draft"));
+  }
+  assert.ok(store.records.units.every((item) => item.estimatedSize === ""));
+  assert.ok(store.records.ships.every((item) => item.dimensions === "À définir" || item.dimensions === "Non spécifiées" || item.dimensions.startsWith("À définir")));
+  assert.ok(store.records.costumes.every((item) => item.duplicateCount === ""));
+  assert.ok(store.records.costumes.every((item) => item.historicalStatus));
+});
+
+test("la migration locale ajoute les fiches de départ sans écraser les données ni les réinsérer", () => {
+  const storage = new MemoryStorage();
+  const oldStore = createDemoStore();
+  oldStore.productionSeedVersion = 0;
+  oldStore.records.units = [{ id: "user-unit", series: "1", unitName: "Fiche locale conservée" }];
+  oldStore.records.ships = [];
+  oldStore.records.costumes = [];
+  saveStore(storage, oldStore);
+
+  const migrated = loadStore(storage);
+  assert.ok(migrated.records.units.some((item) => item.id === "user-unit"));
+  assert.equal(migrated.records.units.length, 12);
+  assert.equal(migrated.records.ships.length, 7);
+  assert.equal(migrated.records.costumes.length, 14);
+  assert.equal(migrated.productionSeedVersion, 1);
+  saveStore(storage, migrated);
+  assert.equal(loadStore(storage).records.units.length, 12);
+  assert.equal(storage.getItem(STORAGE_KEY) !== null, true);
 });
