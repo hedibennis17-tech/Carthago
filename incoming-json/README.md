@@ -2030,3 +2030,1309 @@ Une précision importante sur le gratuit : les logiciels sont gratuits et open s
 
 Mon conseil : demande d'abord à Manus de faire l'audit et de confirmer l'architecture avant de lui donner le feu vert pour modifier le projet. On protège ainsi tout le travail déjà réalisé sur CARTHAGO ONE.
 
+
+
+
+===================================================/==
+
+Bro, cette fois, je vais reprendre le projet à la bonne échelle. Tu ne demandes pas simplement d'ajouter Gemini ou un générateur de storyboard. Tu veux construire CARTHAGO ONE — GOOGLE AI FILM PRODUCTION STUDIO, un studio complet qui exploite ton abonnement Google AI Pro, tes outils de développement, tes capacités de génération, tes ressources de stockage et les services Google Workspace.
+
+Et tu as raison sur un point essentiel : si on oublie aujourd'hui un outil, une relation entre modules ou une étape de production, tu risques de devoir refaire une partie du travail demain.
+
+Je vais donc établir une architecture globale avant de demander à Manus ou Antigravity de développer quoi que ce soit.
+
+### CARTHAGO ONE — GOOGLE AI FILM PRODUCTION STUDIO
+
+![Best Text to Video AI for Documentary Film in 2026](https://images.openai.com/static-rsc-4/7si7TuQxVbF810m1nJMeqN_bHWYb43p5m85QY_tp9eX9mqWItPnu-ZlVW5NkCoK02UXLZeFRit3ZDnle8lwJgzjBZPf3nSVsQqlmwJWkO3IUOe_x3XBZyK26K7bGNPGN28y2CrIq3Lisc2r_8J4eY2848_PGggDdFKFscq3kp_-qtl08aMl_ZerEcaCbMjD3?purpose=fullsize)
+
+### Un studio. Une seule plateforme. Tous les métiers de la production.
+
+De l'idée au scénario, de la recherche historique au storyboard, du casting au tournage, du montage à la livraison.
+
+Google AI ProGoogle WorkspaceOpen sourceProduction centralisée
+
+### 1\. D'abord, comprendre exactement ce que ton abonnement te donne
+
+J'ai vérifié les informations officielles de Google. Pour le Canada, la page Google AI Pro indique notamment 200 unités de calcul Colab par mois, sous réserve des conditions d'éligibilité du compte. Ce n'est donc pas 2 000 unités, qui correspondent à l'offre Ultra. Gemini +1
+
+Google précise également que chaque produit possède ses propres limites d'utilisation. Ton abonnement n'est pas un crédit universel pour toutes les API. Google One Help +1
+
+Voici notre inventaire de travail :
+
+| Produit Google                   | Utilisation dans le studio                                |
+| -------------------------------- | --------------------------------------------------------- |
+| Gemini                           | Assistant de production, analyse et rédaction             |
+| Google AI Studio                 | Prototypage, tests des modèles et applications            |
+| Google Colab                     | Calcul GPU, expérimentations, génération par lots         |
+| Google Flow                      | Prévisualisation cinématographique et vidéo               |
+| Veo                              | Génération vidéo dans les expériences Google disponibles  |
+| Flow Music                       | Création de musique et d'ambiances                        |
+| Google Antigravity               | Développement et maintenance du studio                    |
+| Gemini dans Android Studio       | Développement d'applications Android                      |
+| Gemini Notebook                  | Recherche et analyse documentaire                         |
+| Google Drive                     | Archives, médias, scénarios et documents                  |
+| Google Docs                      | Scénarios et documents de production                      |
+| Google Sheets                    | Budgets, inventaires et rapports                          |
+| Google Slides                    | Présentations de production                               |
+| Google Forms                     | Formulaires de casting, équipe et production              |
+| Google Calendar                  | Calendrier de tournage et disponibilités                  |
+| Google Tasks                     | Tâches et suivi des équipes                               |
+| Gmail                            | Correspondance professionnelle                            |
+| Google Vids                      | Présentations et vidéos de production                     |
+| Google Photos                    | Références et gestion des images personnelles compatibles |
+| Google Earth                     | Recherche géographique et repérage visuel                 |
+| Google Developer Program Premium | Ressources et avantages développeur                       |
+| Playground                       | Expérimentation des outils disponibles dans ton compte    |
+
+Deux distinctions à ne pas perdre :
+
+* Colab est bien un outil de calcul pour notre studio. Mais les environnements hébergés Colab ne doivent pas servir à contourner leurs restrictions pour devenir un serveur permanent de génération accessible par une interface web. On utilisera des notebooks de traitement et des transferts de fichiers. research.google.com +1
+
+* Flow et Veo peuvent servir à produire des prévisualisations, mais nous ne supposerons pas que l'abonnement donne accès à une API Flow ou à des appels Veo programmatiques gratuits. L'API possède ses propres règles. Google AI Developers Forum +1
+
+### 2\. Le studio doit couvrir toute la chaîne cinématographique
+
+Il faut penser comme un véritable studio de cinéma, pas comme un tableau de bord informatique.
+
+Je répartirais CARTHAGO ONE en 15 départements fonctionnels. Les modules actuels seront conservés et enrichis ; les nouveaux seront connectés à ces départements.
+
+![Why Movie Setup Punchline Movies Still Control What We](https://images.openai.com/static-rsc-4/cen--C9OnTSDvuh4Ux5Q-iRziH-i85xTvlXkAPtmg9c2xnxECXW42-deFOFH4PUwXMtD4fZtdsFpUY85M2BdKvuASh3aYi9voS0CUYXyER5EqrJfmBRYHz_auF03FynPcMbzNJ4WDKsY4IEPtblVT8kQ1zeC_KGMJ3nOgUv2B6AS3agED1XEA8rgkpyJYTP3?purpose=fullsize)
+
+01 — Développement créatif
+
+Idées, concept, bible de série, synopsis, arcs narratifs, personnages, dialogues, scénarios, versions et révisions.
+
+Google : Gemini, AI Studio, Docs, Drive.
+
+![Antique Map of Punic Wars](https://images.openai.com/static-rsc-4/mGWpnqCFa0NhSY7qWkCPrSNTKniIFGcaIyUVQwB57hH10sbGwlpcWBf4uvtYfjI0W8LooRGL4zYq74NJX9UzE-nu5u_E70gWvkAYzlFmQlBe_Wb7QK3HGmvAjCgfKnzKe0qqpHgBtgzeNb6O7jbjw2gkq7u3OLVbZNmyIoEag40Mxv4_mbcUqCwac_zW-dNP?purpose=fullsize)
+
+02 — Recherche historique et scientifique
+
+Sources antiques, bibliographie, archéologie, cartes, chronologie, vérification des costumes, armes, navires, architecture et événements.
+
+Google : Gemini Notebook, Drive, AI Studio, Earth.
+
+![Movie Film Language As Code: How Cinema Quietly Rewires You](https://images.openai.com/static-rsc-4/N5xVWypdE5V3DD0JIWOO2MroSmFZM0KSwYlWGBtMGKbjXMH9CgRG1NaKgku3-pF0UeKm1ofV4LZjChup6qe4xuFTb4fB0h8IDqAQPHmA2DZwf3K3X7FJUr2B4II5Mba-kxV757POiMpi6JOXiprY0v5-WpwRu44pt08GIvFqPkbQ1JheFpRhmlBv6ZBXDwNp?purpose=fullsize)
+
+03 — Script Studio et Storyboard
+
+Décomposition automatique, plans, cadrages, mouvements caméra, images de référence, continuité, animatics et prévisualisations.
+
+Google : Gemini, Colab, Flow, Veo, modèles open source.
+
+![Designing Artwork for Second Punic War in Iberia 220–206 BC - Osprey](https://images.openai.com/static-rsc-4/XADSrec5H8MUj0SqdEJ8k5UNqE680CS1JsfkIhW5dNlejwxDq_mcCXYb3ttTDubYiJdUue8xsML8MfVmpWwOKPnjeJROmZcZb6xBwjGptsUouFd5oXezItpmJ20uxAFFEH3Qo2vily7oznuObc0RI-kzi1eyQAZzCf6Ys7F_M6uYHuqaMgoZOIvJMbPnmL8t?purpose=fullsize)
+
+04 — Direction artistique et costumes
+
+Fiches personnages, apparences, costumes par période, accessoires, palettes visuelles, décors, références et continuité.
+
+Google : Gemini, Flow, Photos, Drive.
+
+![Movie Screen Test Footage, From Leaked Tapes to AI Casting](https://images.openai.com/static-rsc-4/9vG6UUtKiuBRqyc-qKkdevq4iaJRY6SjaKGBZcveZqhy-aCU6gK4msLKYaOUwPXeI4F_cL-INethlfZ7N-g4Z5zceEQ_H1sDBhvvg1f88ISHgNEKHyytPaKdbpUUa_7CWpJ73kXxF6myCd1OEGwrMsGyPYlEmQ4upc8TqLgkglJuBIg-yF-4UjwnA2reEiVQ?purpose=fullsize)
+
+05 — Casting et ressources humaines
+
+Rôles, auditions, figurants, disponibilités, contrats, autorisations, équipe technique, métiers et affectations.
+
+Google : Forms, Sheets, Drive, Calendar, Gmail.
+
+![Está en Netflix, la nominaron a 12 Oscars y es una de las películas de aventuras históricas más épicas y monumentales de la historia del cine](https://images.openai.com/static-rsc-4/Uzeftdj9WpFGayOogl-DhNpimavMAJvzzN_a0UkJdasnbsoYw7XO66o2JogvFRWS7Hr3Tuh0ef7clrqLUqKdKM9k9E-l2ODCQDksv5UsVveF1tLpB_G2fgW842k0g66nsudnXxlBEIbNzDWm78tmv5IiAYMdDCrozzB0SvII9G4u6CKc3U5grG0XYaRUzI8G?purpose=fullsize)
+
+06 — Production militaire et figurants
+
+Armées, unités, effectifs, accessoires de combat, chevaux, éléphants, navires, coordination et besoins par scène.
+
+Google : Gemini, Sheets, Forms, Drive.
+
+![Gortyna, Crete: Visitor Guide to the Ancient City in Greece](https://images.openai.com/static-rsc-4/5SYojeHV8OXYNTgXr5kUleNElwzK5TVYfbtbO4zqeF-tTmfO-3dgj8ABWN9TftLGmdnQ_HCshu8B8sWgJ_CVPz-ddYyYtGCBv_F2dzJ4JBCg6L0eXqOw1jwQdwnBnPfofZ3lzFs4qC1iYirzYaSHUXDcXghvVTfBVOCpq-JKT2-9HaCgSV2lqSNo57afSgxF?purpose=fullsize)
+
+07 — Décors, lieux et logistique
+
+Repérages, cartes, construction, lieux de tournage, accès, transports, hébergement et logistique.
+
+Google : Earth, Maps si les services nécessaires sont autorisés et budgétés, Drive, Sheets.
+
+![Custom Video Project
+ – Never Not Ready](https://images.openai.com/static-rsc-4/_CUh7gy1GkJL4YpuMIgK4rg9RwlXS6Fzv2usDafe1qBjvDojmWPmaRCIxQWSE2e0k322wWjNEY6YzT5VMBqXnB1cknsimuI4hJLeK8wjnCcRolG_G-0UafgnuTMRNqp5Xi6HbrklF0s-Wc8GIlDZOmWnmZkfG48iuf8EqQuxlSg7S9Kk-kjKp5DOKwC-u40g?purpose=fullsize)
+
+08 — Département caméra, lumière et son
+
+Caméras, optiques, éclairage, machinerie, prises de son, microphones, enregistrements et rapports techniques.
+
+Google : Gemini, Sheets, Docs, Drive.
+
+![Film Production Knowledge Base | Free Guides & Articles | FilmUp](https://images.openai.com/static-rsc-4/52AnYwPO8FL4Qtn0qVxBonJTN53YFF73GbS3IDwhCTRxRIHOSGry1fj4_IHsWKDFVw3w5eQcRegpAT-Q7V9K6-KZx8dV4IFoHawshXBuz9r7Bwr854rmIlYQU2EZCEdlejguwiRwXI-B8AwoOiTPLpgAGYdcnEZjYGNQAQ32-l7IT5xVUL5vhmZLZozkew6Q?purpose=fullsize)
+
+09 — Planning et organisation du tournage
+
+Calendrier, feuilles de service, disponibilité des ressources, scènes à tourner, ordre de tournage, retards et rapports.
+
+Google : Calendar, Sheets, Docs, Tasks, Gmail.
+
+![How to Budget a Film Production | Complete Guide 2026](https://images.openai.com/static-rsc-4/2w-UcrZrMzTzYfq_opgwsnRoxOkOakdy_JmxWu0a8D4b-64dwi4WNq0A1O1sIm82MuSJAz7N3a8WnXP_9BZYZzmYSVPsPxuoFEsqkENiKfMQuuYomQdsg5-lLBvUFoQWQIIvTbhOqr4Lv_fua8gxQHb85FaLtukrXVSloReTJInq2gpc0FF0wQjicM7Duwv7?purpose=fullsize)
+
+10 — Budget et administration
+
+Budget prévisionnel, dépenses, fournisseurs, contrats, factures, paiements, écarts et rapports financiers.
+
+Google : Sheets, Docs, Drive, Gmail.
+
+![FMQ - Brutally honest audio](https://images.openai.com/static-rsc-4/2-EHGYlxN9rwyENcBmzWtWyXhHyUJ7Q6EEzOiURnHP-e4pBCXEsgdJBmL5vFo3bhAw975V--V1UkninfNbvBap91Z_s-egKEDy7RADfso-KE4fXhknJNyz5RESBEqcndNDWGrNg8DxjW76pKlBehcZ4Kg88LVl2e6T-nvkXNJugX9xa2bvm_Y52e6jCKcjO2?purpose=fullsize)
+
+11 — Postproduction et montage
+
+Montage, synchronisation, effets visuels, correction des couleurs, dialogues, bruitages, musique, sous-titres et versions.
+
+Google : Flow, Veo, Flow Music, Vids, Drive.
+
+![Abbey Road One – Cinematic Orchestra Library | Spitfire Audio](https://images.openai.com/static-rsc-4/T5zb6MJbk09imzJlG8wc05qfH_y8TfxevQYdtj1tJ-kJo_GwoVrkY-h4vmZR5GVKkj0z8EFZN31FIy3Bja7pDU7NSg4FJuP_RIfNz5JFoWRztSLLd2RAfc9jTmwYh-3DJUpyUwgw08fa1yi9tJPflla6FIghiUAiblTmj5lr5v6UygvnZASNRusLzPg5JPzQ?purpose=fullsize)
+
+12 — Musique et conception sonore
+
+Thèmes musicaux, ambiances, bruitages, fiches sonores, pistes, droits musicaux et synchronisation.
+
+Google : Flow Music, Gemini, Drive.
+
+![영화 업계에 대해 알고 싶을 때, 스태핑브릿지 피드](https://images.openai.com/static-rsc-4/Jm_fxYzzCm2kWWgcUi7DLzROtjf0FQR893frleTw00vVk-p6AQ9S5SIMV_BoRvVopxPkhLugVvVRr9MFsarl0cI-WgeKrT7b61tt4itRsLmUHaghjF7_zOmOqGj1db8XKCngZ8Dzxg_ShLlRMuoFxHAzbmPmTnZHfmAKLz4Y7UJYti71dxzPbM3CkGG26p8e?purpose=fullsize)
+
+13 — Sécurité, conformité et autorisations
+
+Risques, cascades, armes de scène, incendie, animaux, assurances, permis, autorisations et rapports d'incidents.
+
+Google : Forms, Docs, Drive, Calendar.
+
+![Der Letzte Mieter | Design For Films](https://images.openai.com/static-rsc-4/EPCFb37eOYkThtJHirMsfQgY-gfClUrp3862XLvutw52tZXl6sawAX6HvBpizDnRlaVhhTJv8LbJWa7w_POzdosIC6OiVl_EciedyRsGQTDKKB5qABNLv5defE2nAfAuKN34ojRjV90kCkgK4x1jEBO-tPgyAWGtvtiNMACGQSJpkj5SRs3EFU3P23CepJpf?purpose=fullsize)
+
+14 — Marketing, communication et distribution
+
+Affiches, bandes-annonces, dossiers de presse, présentations, publications, sous-titres et livrables distributeurs.
+
+Google : Vids, Flow, Gemini, Slides, Docs, Drive, Gmail.
+
+![About | UPP](https://images.openai.com/static-rsc-4/45vTsf5dID8mAjj36MHAddftm5Zow_K8vOX0foC5vJ_dWOGpX0FgY_jJaajCnfJOCGZ0yo_PGdb-plxAX76Iy45MrRLysRrBAHuwj8ga2MdDGxYKleHh4cUo2K4zQQ_IUqNqeURI04b_2RUrYJlG7DToAfR9wIGNVUSAp0UcF0EpeI4nsTMwy6JPlAphRIyV?purpose=fullsize)
+
+15 — Direction générale et contrôle de production
+
+Vue d'ensemble, avancement, alertes, indicateurs, décisions, historique, rapports et contrôle des coûts.
+
+Google : Gemini, Sheets, Calendar, Drive, AI Studio.
+
+### 3\. Architecture des outils : qui fait quoi réellement ?
+
+Je veux éviter une erreur d'architecture : utiliser Google AI Studio, Colab, Flow et Drive comme s'ils étaient tous des serveurs interchangeables. Ils ont des fonctions différentes.
+
+A. Intelligence et analyse
+
+![Gemini – Google’s AI Assistant for Smart Conversations & Productivity – Daidu.ai](https://images.openai.com/static-rsc-4/4EMzNAw4sD5PlwhUjFVysgEROU_E4Zaev-QO1NC6hXBxS9mNpvBFQslFDmKttlDUmrC7hXLeAfml77SwDEAj0DcdDzoKGpu-ucdQw7YocKjMzKh1-CH_zh_GLe6B7ZmEh9mM8lu76hAs-GUH1HhRa4F5jvscFAjt9d-u-CQ_yCSgzi-NHwQVZDMlxDRYajQG?purpose=fullsize)
+
+Gemini
+
+Assistant et analyse des contenus.
+
+Cœur IA
+
+![File:Google AI Studio icon (May 2026).svg - Wikimedia Commons](https://images.openai.com/static-rsc-4/4ozDJsdISnxNx2mZmfxzb0TuoPWp8Q6gUr8-eq4kr5YXxRzvOgLWo8uuDBWbu2LvJu0ZFc5lDzh1w5HiBFgVE8OR8BJXaHB76tfUAfcC28EaBNQJcb7IASx1t6adMxUW_OKSbjVTJi9Sf2nW20pfRj7eL6Vm6uIYZwE7YYkfLFKI82Ix7PUFVCqj9thlddta?purpose=fullsize)
+
+AI Studio
+
+Expérimentation, modèles, prototypage et API.
+
+![NotebookLM - AI toolr  tools, reviews, blogs](https://images.openai.com/static-rsc-4/DCuraJAfbI9pfNPqxACOxYnWPuEcgNj4N53NPUvod5_PyTqXYxYOGJ5urIveFDmJ2UvLM72N1U8VkwnTgYkVGH4uLNwdneCeCLKKl9aZ0umUNunJPgCAmM2YSN_ZNk7Ht43977V3TlUbO_SUgtjDdyyGft3S3X5Wn0NxNd8QiBO_lKfVsBiiANpEKMwfYWN6?purpose=fullsize)
+
+NotebookLM
+
+Analyse de dossiers et sources documentaires.
+
+B. Génération et calcul
+
+![File:Google Colaboratory SVG Logo.svg - Wikimedia Commons](https://images.openai.com/static-rsc-4/r1SzDCQAgAKZNra0nHULQwm9NHhY8QkjrT_B1TRnLMQQ1shyv_LxvaADVSYi86x8P4YICKQJ2LRB8NITtpoHWdv9wuWp4u_iDYS5CuwZWBUgQ7618onG9v3Ea-YqfRFfg_ZtSlrRkkjRARXyj1gRWPVCcwFdgbRv-0kTccnV7yOIetvO310ao1M3QYxzxm1g?purpose=fullsize)
+
+Colab
+
+GPU, notebooks, traitements expérimentaux et batchs.
+
+200 unités/mois annoncées
+
+![Google Introduces Flow: A New AI Filmmaking Tool Powered by Veo 3 | No Film School](https://images.openai.com/static-rsc-4/VoPxENXQf-dLO_0Y1sQ-9AjCTZpxm7Xf3YYEp0PiaGChdxDLIsXkNamXdWLWR7SvLJlK0hkjCbzjkj1yP-YAB6Rv5j1nV0j2MlCXncJ871kjY4OQ7tI1gV4E47ZKx4y-9fuHj7Gu86awooRquXRjBOB7xbHAuANJbNoHnW82wcVGuFTsLvibXqO-gt_m5hvo?purpose=fullsize)
+
+Flow / Veo
+
+Images, vidéos et prévisualisations selon les fonctions disponibles.
+
+![ComfyUI Icon & Logo (selfh.st) | Dashboard Icons & Logos](https://images.openai.com/static-rsc-4/HJ2oENh8xxhSu-BufUAAntBXvCA1v64KJi00lNV8789XbWIQB82ndV9ySfm7oBja6JfRafM-56c-UlBEH7v7ti0CqwrX6M3dsS5hKlXaTRwRxozYBfUkKeq0HaArnKHAGnv7YEti9s3kKvz9xuSaSHNfKRkvtQ-FNLmOPSP5FNYsyUU8IoR069Lnnazp38c-?purpose=fullsize)
+
+ComfyUI
+
+Moteur open source de génération et workflows.
+
+C. Développement
+
+![Google Antigravity Logo PNG & SVG Vector](https://images.openai.com/static-rsc-4/LboXWCo5mXaDFtm5yi2y8lo6QFndtI9STyI6X1ok02HJyUA_O7JJG-aFNJKUF7LvhXtx-g53D5SiD9Y4Py5wCYpVFXVGMifD4Dqbai4KqcNs0fSkmMGht3G6Qb_eUhBF3Dd5nYN75HB1J1xK5tfcgnH74ne4eD9H8OiYK3aG4AX1tg29bprH6DnQfgsYtXOw?purpose=fullsize)
+
+Antigravity
+
+Agents de développement, code et tests.
+
+![Android Studio | Aikido Security integrations](https://images.openai.com/static-rsc-4/EN9WPHUDCGHVphhLZE3z109gE0H1l5sI32g2Nmzliyw7p95d3TUebpmZRZxgoByykW7lsmng7Z8U0G0B9smnK5oi-y4uP7V2Rujga21_i-RYAV-dX_SSXP08nhmy-EYlgZVGY0Slqcp6JwuzCQdqEj4wELjQyaPBuO3Cw2g50vbrVDlLq7BSFLhLfLGvtZWy?purpose=fullsize)
+
+Android Studio + Gemini
+
+Application mobile et outils de tournage sur Android.
+
+D. Documents et collaboration
+
+![Google Drive search is underrated — here's how I use it like a pro](https://images.openai.com/static-rsc-4/OD6u3xa3M3o_TSZYt1le0AhblxCzjRwUOGqTOCuA03e544tRk0dPQ_67pQ7h9ADrT4NmmtO4h2Lktvj_VmactBUnVlycgcSZVn6Z6qs8uIB-hBQa8rL0nKL9VEpPViGPQ_MCV_qFX3skbn4WxnKzQhd6VRRFab3NQRBBXrKCft4aspkCy3b4JQkL2YtUafyH?purpose=fullsize)
+
+Drive
+
+![Google ドキュメントの特徴・導入事例など製品情報を紹介！【ITreview】IT製品のレビュー・比較サイト](https://images.openai.com/static-rsc-4/KyKaExcDP6qboDry_iX-oGltA1LBcnv2aFj_Dq0RZ3i4eqKqNxDvwDtUa7Zkw8qoXG77duVONR-F-m20SrF9pQe2lojUkyIHUb8SOT8hBOMDv7N4f7LYBqtX46rkqO1eN_bZJf9ZiW1rmgj_0lFUC4FOHNOCXhmi2J-435Y9d6enrpk2HhIg2h1BpXzlYAMK?purpose=fullsize)
+
+Docs
+
+![Google Sheets Pricing & Reviews 2026 | Techjockey.com](https://images.openai.com/static-rsc-4/YpuL5oSemlJZ5hSoyXgCBFW-2LdV6xThxdlJKuHB011OF27mW9yo6ZKqxBKr0pqLBenyggjLYr1ZSJxKvhMvFBKGZYhoexyvpV3m3Po0KeGp0Ewx8bAMeHkusBoBJxdwrMMNNwXW76HxRPkNba0ad8LrWUAOzFwhf_KWXNauV7rnmZQw2wWD4D5fBY3kQD2W?purpose=fullsize)
+
+Sheets
+
+![Outils de travail collaboratif en ligne | Google Workspace](https://images.openai.com/static-rsc-4/YSpTvgoSEplXJlBFmlSUcrGzy1WmLh12veiDHxOQtn9qOnoMkflCopFnENNAHpb55bgfWnasePg2egouFR4Z3y02LRMME0R09AHF9uacOm94vJgPsAQK5aVOsVnI3VI7ZlKK_K1R9SBX5rLqhKx_vEY_WH1AHb8o_WhNOr75OICqTSQF1cRykcgeOVGY6swV?purpose=fullsize)
+
+Slides
+
+![工作流程簡化與企業協作解決方案 | Google Workspace](https://images.openai.com/static-rsc-4/D5mos4Wxy2j4dpSWWVYb8UgzQU-BrhW0viTgdAOtYiR3GEycb1UAun6LiaActEXjQHsTqACqoUu_qgc5vkiGI_B5mVdTI9eQ38Y25vtJO54DH7PJgqAHxBZINyomU6689mMgOV8v9g5xckE7nsW2FjEtRTqf3O1Urq9FKoCyBrxxcLwOwS8_ojh7AecBwcLB?purpose=fullsize)
+
+Calendar
+
+![Icônes, logos, symboles Google mail ico– Téléchargement gratuit aux formats PNG et SVG](https://images.openai.com/static-rsc-4/AYdJnHI5fPez9LHGaeVpzKlXwhUW1swIS7-xQesEPSg1TiX2IAamxZMLSaZlKRwGe6z0nlntk09VMZxAPv4RhdjUtAE4N8qAlE__NVpzJT4cJU-lB8ZWE0bQ9Ggglai0ak54m3EiMLRkIGKfeVKJc8OxmnctlGLIy-6IwOnGPNK0ct7T8BrN-NAYfpNHWvrC?purpose=fullsize)
+
+Gmail
+
+Ces services alimentent les opérations quotidiennes, les archives, les documents et les communications.
+
+### 4\. La règle d'or : une seule base de données centrale
+
+Il faut absolument éviter que Gemini ait une liste de personnages, Drive une deuxième liste, Colab une troisième et le dashboard une quatrième.
+
+CARTHAGO ONE doit rester la source officielle des données de production.
+
+Exemple : Marcus est enregistré une seule fois. Son profil visuel peut être créé avec Flow, ses images peuvent être conservées dans Drive, son analyse peut être produite avec Gemini, mais toutes ces ressources doivent revenir au même identifiant de personnage dans CARTHAGO ONE.
+
+Même principe pour :
+
+* Les épisodes et scènes.
+
+* Les costumes.
+
+* Les armes et accessoires.
+
+* Les navires.
+
+* Les décors.
+
+* Les acteurs et figurants.
+
+* Les équipements.
+
+* Les plans de caméra.
+
+* Les documents.
+
+* Les budgets et dépenses.
+
+Chaque image, fichier, génération, validation et modification doit avoir un identifiant et une provenance.
+
+### 5\. La chaîne complète de création d'une scène
+
+Voici l'expérience que je veux dans ton futur studio :
+
+### Exemple : une scène de bataille de CARTHAGO ONE
+
+Étape 1 — Écriture
+
+Tu écris la scène dans Script Studio.
+
+Étape 2 — Analyse Gemini
+
+Le système identifie les personnages, les armées, les lieux, les dialogues et les éléments de production.
+
+Étape 3 — Validation
+
+Tu confirmes les extractions et les besoins de production.
+
+Étape 4 — Storyboard
+
+Création des plans, cadrages, références visuelles et prompts.
+
+Étape 5 — Prévisualisation
+
+Flow/Veo pour les séquences visuelles ; Colab et modèles compatibles pour les traitements expérimentaux.
+
+Étape 6 — Production
+
+Les besoins approuvés alimentent les modules de casting, costumes, décors, accessoires, matériel, planning et budgets.
+
+Étape 7 — Postproduction
+
+Montage, musique, son, effets, versions et export des livrables.
+
+### 6\. Le point le plus important : Google Colab doit avoir son propre département
+
+Je ne veux plus qu'il soit traité comme un petit outil secondaire.
+
+![How to Activate GPU Computing in Google Colab | Saturn Cloud Blog](https://images.openai.com/static-rsc-4/bA7DEdmzhWiPfWSaNDorzN5oC-6lZHqYPs_PzhtHrkevThhTrnGw93bkgAiIViPJHHUhcz27BB1Kv0DvFdQwpcATTkiulm9lJMwCpYUFdXdFH679zwV7yaZNfW3Tj_6JN2fghc1LA4-DyAQWPeFXxxFMuS1SpuMc2PnsIBkB6b3bVCxsukGELIp2pFvR0WNx?purpose=fullsize)
+
+Je lui donnerais une place officielle dans le studio :
+
+CARTHAGO ONE — AI COMPUTE LAB
+
+Ses missions :
+
+* Préparer les images de personnages à partir de références approuvées.
+
+* Générer des lots de décors et d'environnements.
+
+* Tester des modèles open source.
+
+* Exécuter des workflows ComfyUI compatibles avec les règles Colab.
+
+* Faire du traitement d'images et des transformations.
+
+* Préparer les planches de storyboard.
+
+* Produire des séquences de prévisualisation à partir d'images.
+
+* Tester des modèles de segmentation et de détourage.
+
+* Analyser des fichiers audio et vidéo.
+
+* Préparer les médias avant leur importation dans CARTHAGO ONE.
+
+### Son fonctionnement
+
+* Notebook Colab versionné dans Drive.
+
+* Modèle et dépendances identifiés.
+
+* Paramètres de génération enregistrés.
+
+* Identifiant du projet, épisode et scène.
+
+* Résultats sauvegardés dans Drive.
+
+* Import contrôlé dans le studio.
+
+* Historique des calculs et consommation des unités.
+
+* Arrêt et reprise des traitements lorsque possible.
+
+Attention : Colab hébergé ne doit pas être utilisé comme serveur permanent de génération ou comme worker distant continu. Google interdit notamment certains services web persistants, le contournement de l'interface notebook et les workers distribués sur les runtimes gérés gratuits. On utilisera Colab pour ses vrais usages de notebooks et de calcul interactif. research.google.com +1
+
+Pour les tâches continues, CARTHAGO ONE devra utiliser un worker auto-hébergé ou un fournisseur expressément autorisé, sans facturation automatique.
+
+### 7\. LE CAHIER DES CHARGES MAÎTRE À DONNER À ANTIGRAVITY / MANUS
+
+C'est le document de référence qui doit guider la transformation complète. Il ne faut pas lancer quinze développements indépendants : l'agent doit d'abord inventorier, concevoir l'architecture, puis développer par phases.
+
+# MASTER PROJECT — CARTHAGO ONE GOOGLE AI FILM PRODUCTION STUDIO
+
+## VISION
+
+Transform the existing CARTHAGO ONE platform into a complete professional film and television production studio, using the user's existing Google AI Pro / Google One subscription, Google development tools, Google Workspace services, open-source software and authorized AI computing resources.
+
+The platform must cover the entire filmmaking lifecycle:
+
+IDEA → RESEARCH → DEVELOPMENT → SCREENPLAY → BREAKDOWN → STORYBOARD → PREVISUALIZATION → CASTING → PREPRODUCTION → PRODUCTION → POSTPRODUCTION → DISTRIBUTION → ARCHIVING.
+
+The project is not a generic screenplay editor.
+
+It is an integrated production management and creative environment for historical film and television projects, beginning with CARTHAGO ONE and its three Punic Wars series.
+
+Existing application:
+https://carthago-one.vercel.app/
+
+IMPORTANT:
+Preserve the existing application, all current modules, all existing data, and the established design.
+
+Do not rebuild the platform from scratch.
+Do not delete existing records.
+Do not replace existing modules.
+Do not create parallel databases.
+Do not activate paid services without explicit approval.
+Do not deploy without explicit approval.
+
+---
+
+# PART I — COMPLETE TECHNICAL AUDIT
+
+Before writing code, inspect:
+
+1. GitHub repository.
+2. Application architecture.
+3. Framework and dependencies.
+4. Database and storage.
+5. Existing authentication.
+6. Existing production modules.
+7. Existing APIs.
+8. Existing data structures.
+9. Current deployment configuration.
+10. Existing media management.
+11. Existing user roles and permissions.
+12. Current backup and recovery strategy.
+
+Prepare a complete inventory of existing and missing capabilities.
+
+Identify existing functionality that can be reused.
+
+Prepare a dependency map showing how every new module will communicate with the existing system.
+
+Do not assume that the public demonstration page represents the current production database.
+
+Deliver an audit report before modifying anything.
+
+---
+
+# PART II — GOOGLE AI PRO ECOSYSTEM
+
+Create a dedicated section:
+
+GOOGLE AI & SERVICES CENTER
+
+It must provide a central directory of all supported Google services, their integration status, authentication, capabilities, limitations and costs.
+
+## A. Google AI Studio
+
+Use for:
+- Gemini model experimentation.
+- Structured script analysis.
+- JSON generation.
+- Scene decomposition.
+- Production intelligence.
+- Prompt engineering.
+- Character analysis.
+- Historical research assistance.
+- Application prototyping.
+- Testing model outputs.
+
+Create reusable AI tasks and validated JSON schemas.
+
+## B. Gemini
+
+Build specialized production assistants:
+
+1. Screenplay Assistant.
+2. Historical Research Assistant.
+3. Character Assistant.
+4. Storyboard Assistant.
+5. Production Breakdown Assistant.
+6. Costume Assistant.
+7. Art Direction Assistant.
+8. Camera Assistant.
+9. Sound Assistant.
+10. Budget Assistant.
+11. Scheduling Assistant.
+12. Production Report Assistant.
+13. Continuity Assistant.
+14. Postproduction Assistant.
+
+All assistants must use the same central production database and shared project identifiers.
+
+## C. Google Colab — AI COMPUTE LAB
+
+Make Google Colab a first-class component of CARTHAGO ONE.
+
+Create a dedicated workspace with:
+
+- Notebook library.
+- Notebook templates.
+- Project and episode association.
+- Scene association.
+- Model catalog.
+- Dependency documentation.
+- GPU runtime information.
+- Compute-unit tracking when available.
+- Runtime status.
+- Execution history.
+- Error reporting.
+- Google Drive integration.
+- Output management.
+- Import/export.
+- Version tracking.
+
+Prepare specialized notebooks:
+
+1. ComfyUI experimentation.
+2. AI storyboard image generation.
+3. Character reference image processing.
+4. Historical environment generation.
+5. Background generation.
+6. Image segmentation.
+7. Image enhancement.
+8. Video frame processing.
+9. Audio analysis.
+10. Animatic preparation.
+11. Batch image processing.
+12. Model evaluation and comparison.
+
+Support open-source models where their licenses permit the intended use.
+
+All notebooks must be reproducible and versioned.
+
+Do not use Colab managed runtimes as permanent web servers, publicly accessible image services, continuous background workers or distributed workers.
+
+Do not bypass Colab usage restrictions.
+
+Provide Drive-based export and import workflows.
+
+Do not assume that the user's subscription gives unlimited GPU access.
+
+Display the actual available usage and runtime information when obtainable.
+
+## D. Google Flow and Veo
+
+Create a dedicated VISUAL PREPRODUCTION workspace.
+
+Prepare:
+- Scene descriptions.
+- Shot prompts.
+- Character references.
+- Environment references.
+- Camera movements.
+- Lighting instructions.
+- Visual continuity instructions.
+- Aspect ratios.
+- Video generation instructions.
+- Generated media records.
+
+Support an honest export/import workflow.
+
+When a supported public API is unavailable, use controlled manual handoff to Flow.
+
+Never claim that Flow was called through an API when the user actually generated the video in its web interface.
+
+Never automatically purchase credits.
+
+## E. Google Flow Music
+
+Create a MUSIC AND SOUND CONCEPT workspace.
+
+Functions:
+- Scene music requirements.
+- Emotional atmosphere.
+- Instrument references.
+- Musical theme documentation.
+- Soundtrack planning.
+- Music generation handoff.
+- Audio import.
+- Music version history.
+- Music rights and license tracking.
+- Scene synchronization.
+
+Do not assume Flow Music provides an API.
+
+Do not treat generated music as cleared for commercial distribution without verifying applicable terms.
+
+## F. Google Antigravity
+
+Use Antigravity as the principal development and maintenance environment.
+
+Prepare development tasks for:
+- Repository analysis.
+- Module development.
+- API development.
+- Database migrations.
+- Testing.
+- Bug fixing.
+- Security review.
+- Performance optimization.
+- Documentation.
+- Deployment preparation.
+
+Require review of all modifications.
+
+## G. Gemini in Android Studio
+
+Prepare a future CARTHAGO ONE mobile application for production staff.
+
+Potential features:
+- Call sheets.
+- Daily schedules.
+- Crew contacts.
+- Location information.
+- Scene references.
+- Production notifications.
+- QR-code access to approved production documents.
+- Secure offline access to authorized documents.
+- Incident reporting.
+- Equipment check-in and check-out.
+
+Do not create the mobile application before defining and validating the shared API architecture.
+
+## H. Gemini Notebook / NotebookLM
+
+Create a Historical Research Library.
+
+Organize:
+- Primary historical sources.
+- Ancient authors.
+- Archaeological publications.
+- Academic research.
+- Chronologies.
+- Military equipment.
+- Architecture.
+- Naval history.
+- Historical characters.
+- Historical controversies.
+
+Prepare source packages for NotebookLM.
+
+Do not invent an API or claim automatic synchronization if it is not officially supported.
+
+---
+
+# PART III — GOOGLE WORKSPACE INTEGRATION
+
+Create a separate GOOGLE WORKSPACE CENTER.
+
+## 1. Google Drive
+
+Central document and media archive.
+
+Folder architecture:
+
+CARTHAGO ONE/
+  00_PROJECT ADMIN/
+  01_SERIES/
+  02_EPISODES/
+  03_SCREENPLAYS/
+  04_STORYBOARDS/
+  05_CHARACTERS/
+  06_CASTING/
+  07_COSTUMES/
+  08_PROPS AND WEAPONS/
+  09_ARMIES AND UNITS/
+  10_SHIPS AND FLEET/
+  11_LOCATIONS AND SETS/
+  12_TECHNICAL EQUIPMENT/
+  13_CREW AND DEPARTMENTS/
+  14_SCHEDULES AND CALL SHEETS/
+  15_BUDGETS AND EXPENSES/
+  16_HISTORICAL RESEARCH/
+  17_SAFETY AND PERMITS/
+  18_PRODUCTION PHOTOS/
+  19_VIDEO PREVISUALIZATION/
+  20_POSTPRODUCTION/
+  21_SOUNDTRACK AND AUDIO/
+  22_MARKETING AND DISTRIBUTION/
+  23_FINAL DELIVERABLES/
+  24_ARCHIVES/
+
+Features:
+- OAuth connection.
+- File picker.
+- Upload and download.
+- Search.
+- Metadata.
+- Version management.
+- Controlled sharing.
+- Backup.
+- Synchronization status.
+
+Use minimum necessary OAuth permissions, preferably file-specific access where practical.
+
+Google Drive must not replace the primary database.
+
+## 2. Google Docs
+
+Prepare and export:
+- Screenplays.
+- Production bibles.
+- Character biographies.
+- Research reports.
+- Shooting scripts.
+- Production reports.
+- Meeting minutes.
+- Contracts and administrative documents.
+
+## 3. Google Sheets
+
+Prepare structured spreadsheets for:
+- Production budgets.
+- Expense reports.
+- Equipment inventories.
+- Costume inventories.
+- Casting records.
+- Extras.
+- Crew schedules.
+- Shooting schedules.
+- Scene breakdowns.
+- Resource allocation.
+- Production statistics.
+
+The CARTHAGO ONE database remains the authoritative source.
+
+## 4. Google Slides
+
+Generate:
+- Series presentations.
+- Investor presentations.
+- Director's presentations.
+- Production pitches.
+- Historical dossiers.
+- Visual presentations.
+- Location presentations.
+- Production reviews.
+
+## 5. Google Forms
+
+Create forms for:
+- Casting applications.
+- Crew applications.
+- Costume measurements.
+- Equipment requests.
+- Location reports.
+- Daily production reports.
+- Safety incidents.
+- Production feedback.
+
+Form responses must be reviewed before entering official production records.
+
+## 6. Google Calendar
+
+Integrate:
+- Shooting dates.
+- Rehearsals.
+- Casting appointments.
+- Crew availability.
+- Equipment reservations.
+- Location reservations.
+- Production meetings.
+- Deadlines.
+
+Support synchronization with approved production schedules.
+
+## 7. Google Tasks
+
+Provide:
+- Tasks by department.
+- Assigned person.
+- Priority.
+- Due date.
+- Completion status.
+- Production dependencies.
+
+## 8. Gmail
+
+Prepare controlled workflows for:
+- Casting invitations.
+- Crew communications.
+- Supplier requests.
+- Location requests.
+- Production notices.
+- Meeting invitations.
+- Administrative correspondence.
+
+Never send mass emails automatically without confirmation.
+
+## 9. Google Vids
+
+Create a presentation and communication workspace for:
+- Production presentations.
+- Behind-the-scenes concepts.
+- Series introductions.
+- Project presentations.
+- Internal training.
+- Marketing previews.
+
+## 10. Google Photos
+
+Use only as an optional reference and personal photo source when the authorized integration supports it.
+
+Do not treat Google Photos as the authoritative production archive.
+
+Respect photo permissions and personal privacy.
+
+## 11. Google Earth
+
+Support location research and geographical visualization.
+
+Distinguish historical geographical reconstruction from modern geography.
+
+Do not assume that AI Earth features advertised in the subscription are available in Canada.
+
+## 12. Google Developer Program Premium
+
+Create a documentation area for:
+- Developer resources.
+- Learning resources.
+- Developer benefits.
+- Integration documentation.
+
+Do not invent API credits or cloud benefits.
+
+---
+
+# PART IV — COMPLETE FILM PRODUCTION DEPARTMENTS
+
+Create a unified production system containing:
+
+01. Executive Production.
+02. Creative Development.
+03. Historical Research.
+04. Screenwriting.
+05. Script Breakdown.
+06. Storyboard.
+07. Previsualization.
+08. Direction.
+09. Assistant Direction.
+10. Casting.
+11. Extras Management.
+12. Character Management.
+13. Costume Design.
+14. Makeup and Hair.
+15. Props and Weapons.
+16. Military Units.
+17. Animals.
+18. Fleet and Ships.
+19. Set Design.
+20. Construction.
+21. Location Management.
+22. Camera Department.
+23. Lighting Department.
+24. Grip and Machinery.
+25. Sound Department.
+26. Special Effects.
+27. Visual Effects.
+28. Stunts and Fight Coordination.
+29. Production Logistics.
+30. Transport.
+31. Accommodation and Catering.
+32. Crew Management.
+33. Shooting Schedules.
+34. Call Sheets.
+35. Budgeting and Accounting.
+36. Safety and Inspections.
+37. Permits and Authorizations.
+38. Production Reports.
+39. Editing.
+40. Color Grading.
+41. Sound Editing and Mixing.
+42. Music and Score.
+43. Subtitles and Localization.
+44. Marketing and Publicity.
+45. Distribution and Delivery.
+46. Archive and Rights Management.
+
+These departments must reuse and enrich the existing CARTHAGO ONE modules.
+
+Do not create duplicate modules where functionality already exists.
+
+---
+
+# PART V — SCREENPLAY AND AUTOMATIC BREAKDOWN
+
+The screenplay must become the starting point for production intelligence.
+
+When a user writes or imports a scene, the system must identify:
+
+- Scene number.
+- Interior or exterior.
+- Location.
+- Time of day.
+- Characters.
+- Dialogue.
+- Extras.
+- Armies.
+- Costumes.
+- Makeup.
+- Props.
+- Weapons.
+- Animals.
+- Ships.
+- Sets.
+- Camera equipment.
+- Lighting.
+- Sound.
+- Visual effects.
+- Practical effects.
+- Stunts.
+- Safety requirements.
+- Historical references.
+- Estimated shooting requirements.
+
+Every extraction must include its source text and confidence.
+
+The AI must distinguish explicit information, inferred information and missing information.
+
+Never invent production quantities, costs, actor assignments, inventory, historical sources or confirmed availability.
+
+Use a human approval center before modifying master records.
+
+---
+
+# PART VI — STORYBOARD AND VISUAL CONTINUITY
+
+Implement:
+
+- Shot lists.
+- Shot descriptions.
+- Shot sizes.
+- Camera angles.
+- Camera movements.
+- Lenses where specified.
+- Lighting.
+- Character placement.
+- Environment.
+- Props.
+- Costumes.
+- Duration.
+- Image references.
+- AI image generation.
+- Alternative image proposals.
+- Shot approval.
+- Storyboard exports.
+- Animatic preparation.
+
+Create reusable character reference sheets.
+
+Create reusable location reference sheets.
+
+Create visual continuity tracking across episodes.
+
+Track model, seed, prompt, source image, generation date, model license and resulting asset.
+
+Generated images must be identified as AI previsualization, not historical evidence.
+
+---
+
+# PART VII — PRODUCTION DATA ARCHITECTURE
+
+Maintain one central database.
+
+Reuse existing tables and models whenever possible.
+
+Add only missing entities.
+
+All resources must have stable identifiers.
+
+All scene occurrences must reference master resources.
+
+Track:
+- Resource requirements.
+- Actual inventory.
+- Availability.
+- Reservations.
+- Missing quantities.
+- Approval.
+- Continuity.
+- Production status.
+- Cost.
+- Source.
+- Version history.
+
+Never delete a master resource because a new script version no longer references it.
+
+Never overwrite historical or production records without a traceable operation.
+
+---
+
+# PART VIII — GOOGLE INTEGRATION ARCHITECTURE
+
+Build a modular integration layer:
+
+GeminiService
+GoogleAIStudioService
+GoogleDriveService
+GoogleOAuthService
+GoogleDocsService
+GoogleSheetsService
+GoogleSlidesService
+GoogleFormsService
+GoogleCalendarService
+GoogleTasksService
+GmailService
+GoogleColabWorkflowService
+GoogleFlowHandoffService
+GoogleVeoService
+GoogleVidsService
+GoogleEarthService
+NotebookResearchExportService
+
+Only implement direct services where official supported APIs exist.
+
+For web-only products, implement a documented export/import workflow.
+
+Do not fabricate endpoints.
+
+Use server-side credentials and secure OAuth handling.
+
+Request minimum necessary permissions.
+
+Provide disconnect and revoke functionality.
+
+Log integration activity.
+
+---
+
+# PART IX — AI COST AND SUBSCRIPTION CONTROL
+
+Create a central AI Usage and Cost Dashboard.
+
+For each service, show:
+
+- Subscription benefit.
+- Included access.
+- Actual usage where available.
+- Quotas.
+- Compute units.
+- API billing status.
+- Model.
+- Usage history.
+- Additional cost risk.
+- Service status.
+
+Separate:
+
+A. Google AI Pro subscription features.
+B. Google Workspace features.
+C. Google API services.
+D. Google Cloud paid services.
+E. Open-source self-hosted tools.
+F. External paid services.
+
+Default rules:
+
+- No paid API activation.
+- No automatic billing.
+- No automatic credit purchases.
+- No paid fallback.
+- No unapproved Cloud resources.
+- No surprise charges.
+
+Google AI Pro benefits must never be represented as unlimited API credits.
+
+---
+
+# PART X — SECURITY, RIGHTS AND COMPLIANCE
+
+Implement:
+
+- Role-based access.
+- Project permissions.
+- Department permissions.
+- OAuth token security.
+- Audit history.
+- Secure media links.
+- Backup and recovery.
+- Consent management.
+- Document confidentiality.
+- Personal data protection.
+- Copyright tracking.
+- Image and model licensing.
+- Music licensing.
+- Actor release tracking.
+- Location release tracking.
+- Contract versioning.
+- Production safety records.
+
+AI-generated material must retain its generation provenance.
+
+Historical references must retain source attribution.
+
+Do not use unlicensed images or music in commercial deliverables.
+
+---
+
+# PART XI — DASHBOARD DESIGN
+
+Create a premium studio interface.
+
+Main sections:
+
+1. Studio Overview.
+2. Creative Development.
+3. Series and Episodes.
+4. Script Studio.
+5. AI Breakdown.
+6. Storyboard Studio.
+7. Previsualization.
+8. Historical Research.
+9. Characters and Casting.
+10. Art Department.
+11. Production Departments.
+12. Shooting Management.
+13. Finance.
+14. Postproduction.
+15. Marketing and Distribution.
+16. Google AI Center.
+17. Google Workspace Center.
+18. AI Compute Lab.
+19. Integration Settings.
+20. Security and Administration.
+
+Provide a unified search and global navigation.
+
+Provide project, series, episode and scene context throughout the application.
+
+Maintain the existing CARTHAGO ONE visual identity.
+
+Do not replace the existing dashboard design without approval.
+
+---
+
+# PART XII — IMPLEMENTATION ROADMAP
+
+PHASE 0 — AUDIT
+
+Inspect all existing functionality and prepare an architecture report.
+
+PHASE 1 — FOUNDATION
+
+Establish data architecture, backup, permissions, integration settings and central Google services directory.
+
+PHASE 2 — GOOGLE WORKSPACE
+
+Connect Drive, Docs, Sheets, Slides, Calendar, Forms, Tasks and Gmail using supported APIs and OAuth.
+
+PHASE 3 — GEMINI INTELLIGENCE
+
+Implement Script Studio analysis, historical research assistance, structured extraction and production breakdown.
+
+PHASE 4 — STORYBOARD AND PREVISUALIZATION
+
+Implement storyboard, Flow export/import, image references and AI image workflows.
+
+PHASE 5 — COLAB AI COMPUTE LAB
+
+Implement notebook library, Drive workflows, approved experiments, model documentation, compute tracking and result import.
+
+PHASE 6 — PRODUCTION MANAGEMENT
+
+Complete department synchronization, casting, crew, equipment, locations, schedules, budgets and safety.
+
+PHASE 7 — POSTPRODUCTION
+
+Implement editing documentation, sound, music, subtitles, deliverables and archive.
+
+PHASE 8 — MOBILE
+
+Develop the mobile application after the central APIs and permissions have been validated.
+
+PHASE 9 — TESTING AND RELEASE
+
+Execute full integration and regression tests.
+
+---
+
+# PART XIII — ACCEPTANCE TESTS
+
+The project is not complete until:
+
+1. Existing records remain intact.
+2. Existing modules remain operational.
+3. A screenplay can be imported and edited.
+4. Scenes can be extracted.
+5. Character records are reused.
+6. No duplicate production resources are created.
+7. Storyboard shots can be generated and edited.
+8. Image references remain associated with their scenes.
+9. Google Drive files can be linked and retrieved.
+10. Google Workspace integrations respect OAuth permissions.
+11. Calendar and Tasks operations can be tested.
+12. Colab notebooks can export results into Drive.
+13. Colab outputs can be imported into the correct project.
+14. Flow exports and imports are traceable.
+15. API costs are clearly distinguished from subscription benefits.
+16. No unauthorized paid service is activated.
+17. Security and backup tests pass.
+18. The application works on desktop and mobile.
+19. All integrations report real status, not simulated status.
+20. All modifications can be audited and recovered.
+
+---
+
+# FINAL DELIVERY REQUIREMENTS
+
+Deliver:
+
+- Complete technical audit.
+- Existing module inventory.
+- New architecture diagram.
+- Database relationship diagram.
+- Google integration matrix.
+- API availability matrix.
+- Subscription and cost matrix.
+- Security architecture.
+- Implementation roadmap.
+- Test plan.
+- List of files changed.
+- List of migrations.
+- Documentation for every integration.
+
+Do not mark an integration complete merely because a button or settings page exists.
+
+Do not deploy to production without explicit approval.
+
+FINAL OBJECTIVE:
+
+CARTHAGO ONE must become a complete, modular, historically responsible, AI-assisted film production studio.
+
+The platform must connect creative work, research, production, administration, technical resources, media generation, postproduction and distribution.
+
+Google AI Pro must be used wherever its actual included benefits permit.
+
+Open-source alternatives must be preferred when they avoid additional costs.
+
+The CARTHAGO ONE database and production workflow must remain under the owner's control.
+
+Build the complete architecture first. Develop it progressively without destroying or repeating existing work.
+
+### 8\. Les documents officiels à garder comme références
+
+Voici les pages importantes pour vérifier les avantages et les limites avant chaque intégration :
+
+Google AI Pro et ses avantages
+
+[Guide officiel Google AI Pro](https://support.google.com/googleone/answer/14534406?hl=fr-CA&utm_source=chatgpt.com)
+
+Google Colab — conditions et limites
+
+[FAQ officielle Colab](https://research.google.com/colaboratory/faq.html?utm_source=chatgpt.com)[Connexion à un environnement local](https://research.google.com/colaboratory/local-runtimes.html?utm_source=chatgpt.com)
+
+Google Workspace API
+
+[Activer les API Workspace](https://developers.google.com/workspace/guides/enable-apis?utm_source=chatgpt.com)[Permissions OAuth](https://developers.google.com/identity/protocols/oauth2/scopes?utm_source=chatgpt.com)
+
+Google AI Studio
+
+[AI Studio](https://aistudio.google.com/?utm_source=chatgpt.com)
+
+Google Antigravity
+
+[Antigravity](https://antigravity.google/?utm_source=chatgpt.com)
+
+### 9\. Avant de commencer : la règle qui va nous éviter de tout refaire
+
+Je veux que le développement soit piloté par un registre central des capacités.
+
+Chaque fonctionnalité doit avoir un état réel :
+
+* Déjà présente dans CARTHAGO ONE.
+
+* À améliorer.
+
+* À intégrer avec Google.
+
+* À intégrer avec un logiciel open source.
+
+* Non disponible par API.
+
+* Nécessite un abonnement ou une facturation distincte.
+
+* À développer ultérieurement.
+
+Cela permettra de ne jamais recommencer un module parce qu'un autre développeur ignore qu'il existe déjà.
+
+Et surtout, chaque module devra connaître les dépendances des autres. Par exemple, une modification de scénario devra déclencher une vérification de continuité, de storyboard, de planning et de budget, sans effacer les données déjà approuvées.
+
+Mon ordre de travail recommandé : audit complet, architecture et registre des capacités, puis fondation Google Workspace et Gemini, ensuite Script Studio, Colab et Storyboard, et enfin les départements de production et de postproduction.
+
+On ne lance pas un développement massif à l'aveugle. On construit d'abord le plan directeur pour que chaque nouvelle étape s'ajoute à la précédente au lieu de la recommencer.
+
