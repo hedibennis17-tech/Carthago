@@ -170,3 +170,95 @@ export function parseJsonArray(value) {
     return [];
   }
 }
+
+function storyboardId(prefix) {
+  const token = globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefix}-${token}`;
+}
+
+function positiveInteger(value, fallback = 1) {
+  const number = Number(value);
+  return Number.isInteger(number) && number > 0 ? number : fallback;
+}
+
+export function addStoryboardScene(shots = []) {
+  const sceneNumber = Math.max(0, ...shots.map((shot) => Number(shot.sceneNumber) || 0)) + 1;
+  return [...shots, {
+    id: storyboardId(`manual-scene-${sceneNumber}-shot-1`),
+    sceneNumber,
+    shotNumber: 1,
+    cameraDirection: "",
+    visualDescription: "",
+    sourceExcerpt: "",
+    imageReference: "",
+    imageAlt: "",
+    imageSource: "",
+    status: "proposed",
+  }];
+}
+
+export function duplicateStoryboardShot(shots = [], index) {
+  if (!Number.isInteger(index) || index < 0 || index >= shots.length) return [...shots];
+  const source = shots[index];
+  const sceneNumber = positiveInteger(source.sceneNumber);
+  const shotNumber = Math.max(0, ...shots.filter((shot) => Number(shot.sceneNumber) === sceneNumber).map((shot) => Number(shot.shotNumber) || 0)) + 1;
+  const duplicate = { ...source, id: storyboardId("duplicated-shot"), sceneNumber, shotNumber };
+  return [...shots.slice(0, index + 1), duplicate, ...shots.slice(index + 1)];
+}
+
+export function deleteStoryboardShot(shots = [], index) {
+  if (!Number.isInteger(index) || index < 0 || index >= shots.length) return [...shots];
+  const removedScene = Number(shots[index].sceneNumber);
+  let shotNumber = 0;
+  return shots.filter((_, currentIndex) => currentIndex !== index).map((shot) => {
+    if (Number(shot.sceneNumber) !== removedScene) return shot;
+    shotNumber += 1;
+    return { ...shot, shotNumber };
+  });
+}
+
+export function syncStoryboardAnalysis(analysis = {}, shots = []) {
+  const source = analysis && typeof analysis === "object" && !Array.isArray(analysis) ? analysis : {};
+  const scenes = new Map((Array.isArray(source.scenes) ? source.scenes : [])
+    .filter((scene) => scene && Number.isInteger(Number(scene.sceneNumber)))
+    .map((scene) => [Number(scene.sceneNumber), scene]));
+  const sourceSceneByShotId = new Map();
+  for (const scene of Array.isArray(source.scenes) ? source.scenes : []) {
+    for (const shot of Array.isArray(scene?.shots) ? scene.shots : []) {
+      if (shot?.id) sourceSceneByShotId.set(shot.id, Number(scene.sceneNumber));
+    }
+  }
+  for (const shot of Array.isArray(source.storyboard) ? source.storyboard : []) {
+    if (shot?.id && !sourceSceneByShotId.has(shot.id)) sourceSceneByShotId.set(shot.id, Number(shot.sceneNumber));
+  }
+  for (const shot of shots) {
+    const sceneNumber = positiveInteger(shot.sceneNumber);
+    if (!scenes.has(sceneNumber)) {
+      const sourceScene = scenes.get(sourceSceneByShotId.get(shot.id));
+      scenes.set(sceneNumber, sourceScene ? {
+        ...sourceScene,
+        id: storyboardId(`manual-scene-${sceneNumber}`),
+        sceneNumber,
+      } : {
+        id: storyboardId(`manual-scene-${sceneNumber}`),
+        sceneNumber,
+        explicitNumber: true,
+        heading: `SCÈNE ${sceneNumber}`,
+        interiorExterior: "",
+        timeOfDay: "",
+        sourceStart: null,
+        sourceEnd: null,
+        sourceExcerpt: shot.sourceExcerpt || "",
+        dialogueCues: [],
+        cameraDirections: [],
+        reviewStatus: "proposed",
+      });
+    }
+  }
+  const synchronizedScenes = [...scenes.entries()].sort(([a], [b]) => a - b).map(([sceneNumber, scene]) => {
+    const sceneShots = shots.filter((shot) => Number(shot.sceneNumber) === sceneNumber).map((shot) => ({ ...shot }));
+    const heading = typeof scene.heading === "string" ? scene.heading.replace(/^SC[EÈ]NE(?:\s+\d+)?\b/i, `SCÈNE ${sceneNumber}`) : scene.heading;
+    return { ...scene, sceneNumber, heading, shots: sceneShots, cameraDirections: [...new Set(sceneShots.map((shot) => shot.cameraDirection).filter(Boolean))] };
+  });
+  return { ...source, scenes: synchronizedScenes, storyboard: shots.map((shot) => ({ ...shot })) };
+}
