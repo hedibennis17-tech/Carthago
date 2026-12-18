@@ -21,27 +21,37 @@ test("English routes are static, language-marked, and do not load a translation 
   const home = await readFile(new URL("../public/en/index.html", import.meta.url), "utf8");
   const story = await readFile(new URL("../public/en/history.html", import.meta.url), "utf8");
   const production = await readFile(new URL("../public/en/production.html", import.meta.url), "utf8");
+  const admin = await readFile(new URL("../public/en/admin/production.html", import.meta.url), "utf8");
   const routes = JSON.parse(await readFile(new URL("../public/manus-routes.json", import.meta.url), "utf8"));
   assert.match(home, /<html lang="en">/);
   assert.match(home, /\/src\/app\.en\.js/);
   assert.match(story, /<html lang="en">/);
   assert.match(production, /<html lang="en">/);
-  assert.match(production, /\/src\/production\.js/);
+  assert.match(production, /\/src\/public-production\.js/);
+  assert.doesNotMatch(production, /\/src\/production\.js|admin-login-form/);
+  assert.match(admin, /\/src\/production\.js/);
+  assert.match(admin, /admin-login-form/);
   assert.ok(routes.routes.some((route) => route.path === "/en/"));
   assert.ok(routes.routes.some((route) => route.path === "/en/history.html"));
   assert.ok(routes.routes.some((route) => route.path === "/production.html"));
   assert.ok(routes.routes.some((route) => route.path === "/en/production.html"));
+  assert.ok(routes.routes.some((route) => route.path === "/admin/production.html"));
+  assert.ok(routes.routes.some((route) => route.path === "/en/admin/production.html"));
   assert.doesNotMatch(home + story + production, /translate\.google|translate_a\/element|googleapis\.com\/language/i);
 });
 
-test("the French production desk exists and both language home pages link to it", async () => {
+test("les vues publiques et l’administration sont des pages distinctes dans les deux langues", async () => {
   const homeFr = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const homeEn = await readFile(new URL("../public/en/index.html", import.meta.url), "utf8");
   const productionFr = await readFile(new URL("../public/production.html", import.meta.url), "utf8");
+  const adminFr = await readFile(new URL("../public/admin/production.html", import.meta.url), "utf8");
   assert.match(productionFr, /<html lang="fr">/);
-  assert.match(productionFr, /Connexion requise/i);
-  assert.match(productionFr, /admin-login-form/);
-  assert.match(productionFr, /id="admin-workspace" hidden/);
+  assert.match(productionFr, /consultation publique|lecture seule/i);
+  assert.match(productionFr, /public-production\.js/);
+  assert.doesNotMatch(productionFr, /\/src\/production\.js|admin-login-form/);
+  assert.match(adminFr, /Connexion requise|Connexion à l’espace/i);
+  assert.match(adminFr, /admin-login-form/);
+  assert.match(adminFr, /id="admin-workspace" hidden/);
   assert.match(homeFr, /href="\/production\.html"/);
   assert.match(homeEn, /href="\/en\/production\.html"/);
 });

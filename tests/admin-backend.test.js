@@ -5,7 +5,10 @@ import { scryptSync } from "node:crypto";
 import { getSession, setSession, verifyAdminPassword } from "../api/_lib/security.js";
 import { validateRecord } from "../api/_lib/validation.js";
 import { MODULES } from "../src/production-data.js";
+import { createPublicStore, PUBLIC_FIELDS, PUBLIC_STATUSES, sanitizePublicRecord } from "../src/public-fields.js";
 import recordsHandler from "../api/admin/records.js";
+import publicRecordsHandler from "../api/public/records.js";
+import sessionHandler from "../api/auth/session.js";
 
 function mockResponse() {
   return {
@@ -64,13 +67,130 @@ test("les champs obligatoires des 18 formulaires sont validés côté API", () =
   }
 });
 
-test("the records endpoint rejects unauthenticated access before touching the database", async () => {
-  const req = new EventEmitter();
-  req.method = "GET";
-  req.headers = { host: "carthago.test" };
-  req.query = {};
-  const res = mockResponse();
-  await recordsHandler(req, res);
-  assert.equal(res.statusCode, 401);
-  assert.match(res.body, /Authentification requise/);
+test("toutes les méthodes admin restent bloquées sans session avant tout accès à la base", async () => {
+  for (const method of ["GET", "POST", "PUT", "DELETE"]) {
+    const req = new EventEmitter();
+    req.method = method;
+    req.headers = { host: "carthago.test" };
+    req.query = {};
+    const res = mockResponse();
+    await recordsHandler(req, res);
+    assert.equal(res.statusCode, 401, `${method} admin refusé sans session`);
+    assert.match(res.body, /Authentification requise/);
+  }
+});
+
+test("seule l’adresse administrateur configurée peut ouvrir une session", async () => {
+  const previous = Object.fromEntries(["ADMIN_EMAIL", "ADMIN_PASSWORD_SALT", "ADMIN_PASSWORD_HASH", "SESSION_SECRET"].map((key) => [key, process.env[key]]));
+  process.env.ADMIN_EMAIL = "hedibennis17@gmail.com";
+  process.env.ADMIN_PASSWORD_SALT = "session-test-salt";
+  process.env.ADMIN_PASSWORD_HASH = scryptSync("correct-horse", process.env.ADMIN_PASSWORD_SALT, 64).toString("hex");
+  process.env.SESSION_SECRET = "session-test-secret-at-least-32-characters-long";
+
+  async function login(email) {
+    const req = new EventEmitter();
+    req.method = "POST";
+    req.headers = { host: "carthago.test", origin: "https://carthago.test" };
+    const res = mockResponse();
+    const pending = sessionHandler(req, res);
+    req.emit("data", JSON.stringify({ email, password: "correct-horse" }));
+    req.emit("end");
+    await pending;
+    return res;
+  }
+
+  try {
+    const allowed = await login("HEDIBENNIS17@gmail.com");
+    assert.equal(allowed.statusCode, 200);
+    assert.match(allowed.headers["Set-Cookie"], /HttpOnly/);
+    assert.equal(JSON.parse(allowed.body).email, "hedibennis17@gmail.com");
+    const denied = await login("other@example.test");
+    assert.equal(denied.statusCode, 401);
+    assert.equal(denied.headers["Set-Cookie"], undefined);
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test("la projection publique couvre précisément les 18 rubriques et ignore les champs privés", () => {
+  assert.equal(Object.keys(PUBLIC_FIELDS).length, 18);
+  assert.deepEqual(PUBLIC_STATUSES, ["ready", "done"]);
+  assert.deepEqual(new Set(Object.keys(PUBLIC_FIELDS)), new Set(MODULES.map(({ id }) => id)));
+  const privateFields = {
+    series: ["producerNotes"], episodes: ["shootingDay"], scenes: ["location", "sourceRef", "approvals", "safetyStatus"],
+    characters: ["performer", "availability", "sourceNotes"], casting: ["performer", "availability", "attendance", "contractStatus", "notes"],
+    units: ["leader", "estimatedSize", "notes"], costumes: ["costumeCode", "size", "duplicateCount", "custodian", "condition"],
+    props: ["quantity", "responsible", "storage", "transportPlan", "inspectionDate", "safetyStatus"],
+    equipment: ["equipmentName", "quantity", "supplier", "responsible", "location", "availability", "condition", "notes"],
+    ships: ["dimensions", "location", "availability", "safetyNotes", "budget"], sets: ["productionLocation", "dimensions", "construction", "crew", "permits", "assemblyDates", "budget"],
+    locations: ["siteName", "coordinates", "shootDates", "travelTime", "accommodation", "permits", "weather", "contingency"],
+    crew: ["member", "supervisor", "vendor", "availability", "hours", "contractStatus", "workNotes"],
+    schedule: ["shootDate", "location", "callTimes", "castCalls", "safetyBrief", "transport", "changeLog"],
+    budget: ["item", "episodeRef", "forecast", "approved", "committed", "paid", "funding", "invoiceRef", "notes"],
+    research: ["reviewer", "validationDate"],
+    safety: ["id", "inspection", "category", "sceneRefs", "lead", "inspectionDate", "controls", "permits", "result", "safetyStatus"],
+    documents: ["id", "documentTitle", "documentType", "relatedTo", "issuer", "issueDate", "expiryDate", "responsible", "referenceCode", "notes"],
+  };
+
+  for (const module of MODULES) {
+    const payload = { id: `private-${module.id}`, series: "1", status: "draft", email: "private@example.test", phone: "+1 202 555 0148", apiToken: "secret-token" };
+    for (const field of module.fields) {
+      payload[field.key] = field.type === "number" ? 12
+        : field.type === "date" ? "2026-01-01"
+          : field.type === "select" ? field.options?.[0]?.value || "draft"
+            : field.key.endsWith("Url") ? "https://example.test/reference"
+              : `value-${field.key}`;
+    }
+    payload.status = "ready";
+    const clean = sanitizePublicRecord(module.id, payload);
+    assert.ok(clean, `${module.id}: une projection publique existe`);
+    assert.ok(Object.keys(clean).every((key) => PUBLIC_FIELDS[module.id].includes(key)), `${module.id}: seules les clés autorisées sortent`);
+    for (const key of privateFields[module.id] || []) assert.equal(clean[key], undefined, `${module.id}: ${key} reste masqué`);
+    assert.equal(JSON.stringify(clean).includes("private@example.test"), false, `${module.id}: email supprimé`);
+    assert.equal(JSON.stringify(clean).includes("202 555 0148"), false, `${module.id}: téléphone supprimé`);
+    assert.equal(JSON.stringify(clean).includes("secret-token"), false, `${module.id}: jeton supprimé`);
+  }
+});
+
+test("les coordonnées dans les champs autorisés sont masquées et les URL risquées écartées", () => {
+  const clean = sanitizePublicRecord("series", {
+    id: "s1", series: "1", name: "Contact public@example.test, tél. +33 6 12 34 56 78", status: "ready",
+  });
+  assert.match(clean.name, /\[coordonnée masquée\]/);
+  assert.match(clean.name, /\[numéro masqué\]/);
+  const base = { series: "shared", status: "ready" };
+  assert.equal(sanitizePublicRecord("research", { ...base, sourceUrl: "https://example.test/source?access_token=abc" }).sourceUrl, undefined);
+  assert.equal(sanitizePublicRecord("research", { ...base, sourceUrl: "https://example.test/source?view=public" }).sourceUrl, undefined);
+  assert.equal(sanitizePublicRecord("research", { ...base, sourceUrl: "https://example.test/source#session-secret" }).sourceUrl, undefined);
+  assert.equal(sanitizePublicRecord("research", { ...base, sourceUrl: "https://example.test/session/verylongsecretsegmentabcdefghijklmnopqrstuvwxyz123456" }).sourceUrl, undefined);
+  assert.equal(sanitizePublicRecord("research", { ...base, sourceUrl: "https://private@example.test/source" }).sourceUrl, undefined);
+  assert.equal(sanitizePublicRecord("research", { ...base, sourceUrl: "https://example.test/source" }).sourceUrl, "https://example.test/source");
+});
+
+test("la réponse publique expose les 18 tableaux et n’inclut aucune rubrique inconnue", () => {
+  const store = createPublicStore([
+    { module_id: "series", payload: { id: "s1", series: "1", name: "Test", status: "ready", producerNotes: "secret" } },
+    { module_id: "series", payload: { id: "s2", series: "2", name: "Draft", status: "draft" } },
+    { module_id: "series", payload: { id: "s3", series: "3", name: "Planned", status: "planned" } },
+    { module_id: "series", payload: { id: "s4", series: "1", name: "Complete", status: "done" } },
+    { module_id: "unknown", payload: { id: "x", secret: "ignore" } },
+  ], MODULES);
+  assert.deepEqual(Object.keys(store.records), MODULES.map(({ id }) => id));
+  assert.equal(store.records.series.length, 2);
+  assert.deepEqual(store.records.series.map((record) => record.status), ["ready", "done"]);
+  assert.equal(store.records.series[0].producerNotes, undefined);
+  assert.equal(sanitizePublicRecord("series", { id: "s2", series: "2", name: "Draft", status: "draft" }), null);
+});
+
+test("l’endpoint public refuse toute méthode autre que GET sans accéder à la base", async () => {
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    const req = { method, headers: {}, query: {} };
+    const res = mockResponse();
+    await publicRecordsHandler(req, res);
+    assert.equal(res.statusCode, 405, `${method} refusé`);
+    assert.equal(res.headers.Allow, "GET");
+    assert.match(JSON.parse(res.body).error, /lecture seule/);
+  }
 });
