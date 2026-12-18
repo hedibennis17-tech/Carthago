@@ -69,7 +69,7 @@ test("les pages publiques ne chargent que le lecteur et les pages admin gardent 
     assert.match(publicHtml, new RegExp(`href="${variant.adminHref.replaceAll("/", "\\/")}"`));
     assert.match(publicHtml, /18 rubriques de production|18 production sections/i);
     assert.match(adminHtml, /name="robots" content="noindex,nofollow"/);
-    assert.match(adminHtml, /src="\/src\/production\.js"/);
+    assert.match(adminHtml, /src="\/src\/production\.bundle\.js"/);
     assert.match(adminHtml, /id="admin-login-form"/);
     assert.match(adminHtml, /id="admin-workspace" hidden/);
     assert.match(adminHtml, /public view|vue publique/i);

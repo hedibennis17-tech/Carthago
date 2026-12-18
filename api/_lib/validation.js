@@ -9,8 +9,13 @@ export function validateRecord(moduleId, record) {
   const cleaned = { id: record.id };
   for (const field of definition.fields) {
     const value = record[field.key];
-    if (value === undefined || value === null || value === "") {
+    if (value === undefined || value === null) {
       if (field.required) throw new Error(`Champ obligatoire manquant : ${field.key}.`);
+      continue;
+    }
+    if (value === "") {
+      if (field.required) throw new Error(`Champ obligatoire manquant : ${field.key}.`);
+      cleaned[field.key] = "";
       continue;
     }
     if (field.type === "number") {

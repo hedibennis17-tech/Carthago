@@ -3,6 +3,7 @@ import { SERIES, EPISODES, CHARACTERS, STORY_RULES, TEASER, SOURCES } from "./co
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 let selectedSeries = 1;
 let searchTerm = "";
+let activeEpisodes = EPISODES;
 
 const seriesGrid = document.querySelector("#series-grid");
 const seriesTabs = document.querySelector("#series-tabs");
@@ -31,28 +32,93 @@ function renderSeries() {
   }));
 }
 
+function episodeRoles(value) {
+  if (Array.isArray(value)) return value.map(String).filter(Boolean);
+  return String(value || "").split(/\n|\s*[·;]\s*/).map((role) => role.trim()).filter(Boolean);
+}
+
+function fromAdminEpisode(record) {
+  const number = Number(record.episodeNumber);
+  const series = Number(record.series);
+  const fallback = EPISODES.find((episode) => episode.series === series && episode.number === number) || {};
+  const value = (key, fallbackValue = "") => Object.prototype.hasOwnProperty.call(record, key) ? record[key] ?? "" : fallbackValue;
+  return {
+    series,
+    number: Number.isFinite(number) ? number : 0,
+    title: value("title", fallback.title),
+    cycle: value("cycle", fallback.cycle),
+    synopsis: value("synopsis", fallback.synopsis),
+    objective: value("objective", fallback.objective),
+    roles: episodeRoles(value("roles", fallback.roles || [])),
+    locations: value("locations"),
+    history: value("historicalNotes", fallback.history),
+    fiction: value("fictionNotes", fallback.fiction),
+    cliff: value("cliffhanger", fallback.cliff),
+    imageUrl: value("imageUrl"),
+    imageAlt: value("imageAlt", value("title", fallback.title)),
+    trailerUrl: value("trailerUrl"),
+    trailerTitle: value("trailerTitle"),
+  };
+}
+
+function safePublicMediaUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    return url.protocol === "https:" && !url.username && !url.password ? url.href : "";
+  } catch { return ""; }
+}
+
 function renderEpisodes() {
-  const allInSeries = EPISODES.filter((episode) => episode.series === selectedSeries);
+  const allInSeries = activeEpisodes.filter((episode) => Number(episode.series) === selectedSeries).sort((a, b) => a.number - b.number);
   const normalized = searchTerm.trim().toLocaleLowerCase("en");
-  const visible = allInSeries.filter((episode) => !normalized || [episode.title,episode.cycle,episode.synopsis,episode.objective,episode.cliff,episode.history,episode.fiction,...episode.roles].join(" ").toLocaleLowerCase("en").includes(normalized));
+  const visible = allInSeries.filter((episode) => !normalized || [episode.title,episode.cycle,episode.synopsis,episode.objective,episode.cliff,episode.history,episode.fiction,episode.locations,...episode.roles].join(" ").toLocaleLowerCase("en").includes(normalized));
   resultsNote.textContent = normalized ? `${visible.length} result${visible.length === 1 ? "" : "s"} out of ${allInSeries.length} episodes in Series ${selectedSeries}.` : `Series ${selectedSeries} · ${visible.length} episodes · select an episode to see its objective, roles and historical context.`;
   if (!visible.length) {
     episodeList.innerHTML = `<div class="empty-state"><strong>No episodes match.</strong><p>Try a name, place, or different search term.</p></div>`;
     return;
   }
-  episodeList.innerHTML = visible.map((episode) => `
+  episodeList.innerHTML = visible.map((episode) => {
+    const synopsisExcerpt = episode.synopsis.length > 280 ? `${episode.synopsis.slice(0, 277).trimEnd()}…` : episode.synopsis;
+    const imageUrl = safePublicMediaUrl(episode.imageUrl);
+    const trailerUrl = safePublicMediaUrl(episode.trailerUrl);
+    const image = imageUrl ? `<figure class="episode-public-image"><img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(episode.imageAlt || episode.title)}" loading="lazy" decoding="async"/></figure>` : "";
+    const trailerPath = trailerUrl ? new URL(trailerUrl).pathname : "";
+    const trailer = trailerUrl ? `<div class="episode-public-trailer"><span class="detail-label">${escapeHtml(episode.trailerTitle || "Trailer")}</span>${/\.(?:mp4|webm|mov)$/i.test(trailerPath) ? `<video controls playsinline preload="metadata"><source src="${escapeHtml(trailerUrl)}"/></video>` : `<p><a href="${escapeHtml(trailerUrl)}" target="_blank" rel="noopener noreferrer">Watch trailer ↗</a></p>`}</div>` : "";
+    const locations = episode.locations ? `<div><span class="detail-label">Locations</span><p>${escapeHtml(episode.locations)}</p></div>` : "";
+    return `
     <details class="episode-card">
-      <summary><span class="episode-number">${String(episode.number).padStart(2,"0")}</span><span class="episode-title-group"><span class="episode-cycle">${escapeHtml(episode.cycle)}</span><strong>${escapeHtml(episode.title)}</strong><span class="episode-summary">${escapeHtml(episode.synopsis)}</span></span><span class="episode-chevron" aria-hidden="true">+</span></summary>
+      <summary><span class="episode-number">${String(episode.number).padStart(2,"0")}</span><span class="episode-title-group"><span class="episode-cycle">${escapeHtml(episode.cycle)}</span><strong>${escapeHtml(episode.title)}</strong><span class="episode-summary">${escapeHtml(synopsisExcerpt)}</span></span><span class="episode-chevron" aria-hidden="true">+</span></summary>
       <div class="episode-detail">
+        <div class="episode-long-summary"><span class="detail-label">Full synopsis</span><p>${escapeHtml(episode.synopsis)}</p></div>
         <div class="episode-detail-grid">
           <div><span class="detail-label">Dramatic objective</span><p>${escapeHtml(episode.objective)}</p></div>
           <div><span class="detail-label">Active roles</span><p>${episode.roles.map(escapeHtml).join(" · ")}</p></div>
+          ${locations}
           <div><span class="detail-label"><span class="tag tag-history">Historical grounding</span></span><p>${escapeHtml(episode.history)}</p></div>
           <div><span class="detail-label"><span class="tag tag-fiction">Fiction / dramatization</span></span><p>${escapeHtml(episode.fiction)}</p></div>
         </div>
         <div class="episode-cliff"><span>Episode ending / handoff</span><p>${escapeHtml(episode.cliff)}</p></div>
+        ${image}${trailer}
       </div>
-    </details>`).join("");
+    </details>`;
+  }).join("");
+}
+
+async function loadAdminEpisodes() {
+  try {
+    const response = await fetch("/api/public/records", { headers: { Accept: "application/json" }, cache: "no-store" });
+    if (!response.ok) return;
+    const store = await response.json();
+    if (!Array.isArray(store.records?.episodes)) return;
+    const managed = store.records.episodes.map(fromAdminEpisode).filter((episode) => episode.series >= 1 && episode.series <= 3 && episode.number > 0 && episode.title);
+    const managedByKey = new Map(managed.map((episode) => [`${episode.series}:${episode.number}`, episode]));
+    const staticKeys = new Set(EPISODES.map((episode) => `${episode.series}:${episode.number}`));
+    activeEpisodes = [
+      ...EPISODES.map((episode) => managedByKey.get(`${episode.series}:${episode.number}`) || episode),
+      ...managed.filter((episode) => !staticKeys.has(`${episode.series}:${episode.number}`)),
+    ];
+    renderEpisodes();
+  } catch { /* Keep the complete static outline visible if the API is unavailable. */ }
 }
 
 function renderCharacters() {
@@ -81,3 +147,4 @@ renderCharacters();
 renderRules();
 renderTeaser();
 renderSources();
+loadAdminEpisodes();

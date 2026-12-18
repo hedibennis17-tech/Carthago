@@ -48,3 +48,6 @@
   .main-nav a:last-child{border-bottom:0;color:var(--gold)}
   .hero-actions .production-cta{width:fit-content;padding:9px 11px}
 }
+
+.episode-long-summary{margin:0 0 20px;max-width:900px}.episode-long-summary>span{font-size:8px;letter-spacing:.11em;text-transform:uppercase;font-weight:700;color:#747a75}.episode-long-summary p{white-space:pre-line}.episode-public-image{margin:20px 0 0;max-width:820px}.episode-public-image img{display:block;width:auto;max-width:100%;max-height:390px;object-fit:contain;background:#e8e3d8;border:1px solid var(--line)}.episode-public-trailer{margin-top:20px;max-width:820px;padding:14px;background:#eee9dd;border-left:2px solid var(--copper)}.episode-public-trailer>span{display:block}.episode-public-trailer video{display:block;width:100%;max-height:440px;margin-top:10px;background:#101d24}.episode-public-trailer a{font-size:10px;color:var(--copper);text-decoration:underline;text-underline-offset:3px}.episode-public-trailer p{margin-top:7px}
+@media(max-width:640px){.episode-public-image img{max-height:280px}.episode-public-trailer{padding:11px}.episode-public-trailer video{max-height:260px}}

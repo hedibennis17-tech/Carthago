@@ -7,6 +7,7 @@ import { validateRecord } from "../api/_lib/validation.js";
 import { MODULES } from "../src/production-data.js";
 import { createPublicStore, PUBLIC_FIELDS, sanitizePublicRecord } from "../src/public-fields.js";
 import recordsHandler from "../api/admin/records.js";
+import episodeMediaHandler from "../api/admin/episode-media.js";
 import publicRecordsHandler from "../api/public/records.js";
 import sessionHandler from "../api/auth/session.js";
 
@@ -49,6 +50,24 @@ test("server validation enforces required fields and module select options", () 
   assert.equal(validateRecord("series", { id: "s1", series: "1", name: "Test", status: "draft" }).name, "Test");
 });
 
+test("les fiches épisode acceptent un résumé long, les rôles, les lieux et les médias", () => {
+  const episodeModule = MODULES.find(({ id }) => id === "episodes");
+  for (const key of ["synopsis", "roles", "locations", "imageUrl", "imageAlt", "trailerUrl", "trailerTitle"]) {
+    assert.ok(episodeModule.fields.some((field) => field.key === key), `${key} est éditable`);
+  }
+  const cleaned = validateRecord("episodes", {
+    id: "episode-test", series: "1", title: "Test", episodeNumber: 1, status: "draft",
+    synopsis: "Résumé détaillé. ".repeat(1000), roles: "Marcia\nHiéron", locations: "Messana\nSyracuse",
+    imageUrl: "https://abc.public.blob.vercel-storage.com/episode.jpg", imageAlt: "Messana",
+    trailerUrl: "https://abc.public.blob.vercel-storage.com/trailer.mp4", trailerTitle: "Bande-annonce",
+  });
+  assert.ok(cleaned.synopsis.length > 10_000);
+  assert.equal(cleaned.roles, "Marcia\nHiéron");
+  assert.equal(cleaned.locations, "Messana\nSyracuse");
+  assert.equal(cleaned.imageUrl, "https://abc.public.blob.vercel-storage.com/episode.jpg");
+  assert.equal(cleaned.trailerUrl, "https://abc.public.blob.vercel-storage.com/trailer.mp4");
+});
+
 test("les champs obligatoires des 18 formulaires sont validés côté API", () => {
   assert.equal(MODULES.length, 18);
   for (const module of MODULES) {
@@ -77,6 +96,24 @@ test("toutes les méthodes admin restent bloquées sans session avant tout accè
     await recordsHandler(req, res);
     assert.equal(res.statusCode, 401, `${method} admin refusé sans session`);
     assert.match(res.body, /Authentification requise/);
+  }
+});
+
+test("l’upload média épisode est refusé sans session administrateur", async () => {
+  const previousToken = process.env.BLOB_READ_WRITE_TOKEN;
+  process.env.BLOB_READ_WRITE_TOKEN = "test-token-not-a-real-secret";
+  try {
+    const req = new EventEmitter();
+    req.method = "POST";
+    req.headers = { host: "carthago.test", origin: "https://carthago.test" };
+    req.body = { type: "blob.generate-client-token", payload: {} };
+    const res = mockResponse();
+    await episodeMediaHandler(req, res);
+    assert.equal(res.statusCode, 401);
+    assert.match(JSON.parse(res.body).error, /Authentification requise/);
+  } finally {
+    if (previousToken === undefined) delete process.env.BLOB_READ_WRITE_TOKEN;
+    else process.env.BLOB_READ_WRITE_TOKEN = previousToken;
   }
 });
 
@@ -166,6 +203,24 @@ test("les coordonnées dans les champs autorisés sont masquées et les URL risq
   assert.equal(sanitizePublicRecord("research", { ...base, sourceUrl: "https://example.test/session/verylongsecretsegmentabcdefghijklmnopqrstuvwxyz123456" }).sourceUrl, undefined);
   assert.equal(sanitizePublicRecord("research", { ...base, sourceUrl: "https://private@example.test/source" }).sourceUrl, undefined);
   assert.equal(sanitizePublicRecord("research", { ...base, sourceUrl: "https://example.test/source" }).sourceUrl, "https://example.test/source");
+});
+
+test("les médias épisode sûrs sont exposés publiquement et les coordonnées restent expurgées", () => {
+  const safeImage = "https://abc.public.blob.vercel-storage.com/episode-image.jpg";
+  const safeTrailer = "https://abc.public.blob.vercel-storage.com/episode-trailer.mp4";
+  const clean = sanitizePublicRecord("episodes", {
+    id: "episode-1", series: "1", title: "Test", status: "ready",
+    synopsis: "Rôle de test, contact secret@example.test", roles: "Marcia", locations: "Messana",
+    imageUrl: safeImage, imageAlt: "Vue de Messana", trailerUrl: safeTrailer, trailerTitle: "Teaser",
+    producerNotes: "ne pas exposer",
+  });
+  assert.equal(clean.imageUrl, safeImage);
+  assert.equal(clean.trailerUrl, safeTrailer);
+  assert.equal(clean.roles, "Marcia");
+  assert.equal(clean.locations, "Messana");
+  assert.match(clean.synopsis, /\[coordonnée masquée\]/);
+  assert.equal(clean.producerNotes, undefined);
+  assert.equal(sanitizePublicRecord("episodes", { id: "bad", series: "1", status: "ready", imageUrl: "http://abc.public.blob.vercel-storage.com/image.jpg" }).imageUrl, undefined);
 });
 
 test("la réponse publique expose les 18 tableaux et n’inclut aucune rubrique inconnue", () => {

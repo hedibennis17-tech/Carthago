@@ -1,6 +1,7 @@
 import { cp, mkdir, readdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { build as bundle } from "esbuild";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const output = join(root, "dist");
@@ -30,4 +31,13 @@ async function copyPublicContents(source, destination) {
 }
 
 await copyPublicContents(join(root, "public"), output);
+await bundle({
+  entryPoints: [join(root, "src/production.js")],
+  outfile: join(output, "src/production.bundle.js"),
+  bundle: true,
+  format: "esm",
+  platform: "browser",
+  target: ["es2020"],
+  minify: true,
+});
 console.log(`Static site built to ${output}`);

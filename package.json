@@ -8,6 +8,10 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^1.2.2"
+    "@neondatabase/serverless": "^1.2.2",
+    "@vercel/blob": "^3.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

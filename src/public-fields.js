@@ -1,6 +1,6 @@
 export const PUBLIC_FIELDS = Object.freeze({
   series: ["id", "series", "name", "historicalName", "years", "logline", "arc", "targetEpisodes", "targetMinutes", "status"],
-  episodes: ["id", "series", "title", "episodeNumber", "cycle", "synopsis", "objective", "roles", "historicalNotes", "fictionNotes", "cliffhanger", "durationMinutes", "status"],
+  episodes: ["id", "series", "title", "episodeNumber", "cycle", "synopsis", "objective", "roles", "locations", "historicalNotes", "fictionNotes", "cliffhanger", "imageUrl", "imageAlt", "trailerUrl", "trailerTitle", "durationMinutes", "status"],
   scenes: ["id", "series", "sceneCode", "episodeRef", "sequence", "heading", "timeOfDay", "estimatedMinutes", "characters", "extras", "departments", "sourceSceneNumber", "sourceVariant", "alignmentNote", "continuity", "status"],
   characters: ["id", "series", "name", "camp", "function", "rank", "biography", "chronology", "appearance", "costumeRefs", "propWeaponRefs", "presence", "relations", "historicalStatus", "status"],
   casting: ["id", "series", "character", "kind", "roleDescription", "episodeRefs"],
@@ -35,8 +35,10 @@ function publicUrl(value, { image = false } = {}) {
   try {
     const url = new URL(raw);
     const decodedPath = decodeURIComponent(url.pathname);
+    const isVercelBlob = /(?:^|\.)public\.blob\.vercel-storage\.com$/i.test(url.hostname);
     const suspiciousPath = decodedPath.split("/").some((part) => /^(?:token|secret|password|passwd|auth|session|api[-_]?key)$/i.test(part) || /^[A-Za-z0-9_-]{24,}$/.test(part));
-    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || suspiciousPath || /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i.test(raw) || /(?<![A-Z0-9])(?:\+?\d[\d ().-]{7,}\d)(?![A-Z0-9])/i.test(raw)) return "";
+    const credentialSegment = decodedPath.split("/").some((part) => /^(?:token|secret|password|passwd|auth|session|api[-_]?key)$/i.test(part));
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || (suspiciousPath && !isVercelBlob) || (isVercelBlob && credentialSegment) || /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i.test(raw) || /(?<![A-Z0-9])(?:\+?\d[\d ().-]{7,}\d)(?![A-Z0-9])/i.test(raw)) return "";
     return url.href;
   } catch {
     return "";

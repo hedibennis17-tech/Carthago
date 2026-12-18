@@ -29,7 +29,7 @@ test("English routes are static, language-marked, and do not load a translation 
   assert.match(production, /<html lang="en">/);
   assert.match(production, /\/src\/public-production\.js/);
   assert.doesNotMatch(production, /\/src\/production\.js|admin-login-form/);
-  assert.match(admin, /\/src\/production\.js/);
+  assert.match(admin, /\/src\/production\.bundle\.js/);
   assert.match(admin, /admin-login-form/);
   assert.ok(routes.routes.some((route) => route.path === "/en/"));
   assert.ok(routes.routes.some((route) => route.path === "/en/history.html"));
