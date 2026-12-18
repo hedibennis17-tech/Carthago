@@ -6,21 +6,22 @@
     <meta name="theme-color" content="#14242d" />
     <meta name="description" content="Carthago One local prototype for organizing three historical series and their film production workflows." />
     <title>Production Desk — Carthago One</title>
+    <link rel="stylesheet" href="/src/site-nav.css" />
     <link rel="stylesheet" href="/src/production.css" />
     <script type="module" src="/src/production.js"></script>
+    <script type="module" src="/src/mobile-menu.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#workspace">Skip to content</a>
-    <header class="prod-header">
-      <a class="prod-brand" href="/en/" aria-label="Carthago One — narrative website">
-        <span class="prod-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span><small>CARTHAGO ONE</small><strong>PRODUCTION DESK</strong></span>
+    <header class="global-site-bar">
+      <a class="global-brand" href="/en/" aria-label="Carthago One — home">
+        <span class="global-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="global-brand-name">CARTHAGO ONE</span>
       </a>
-      <div class="prod-header-actions">
-        <span class="draft-pill"><i></i> Local draft</span>
-        <a class="header-link" href="/en/">Story website</a>
-        <a class="header-link language-link" href="/production.html" lang="fr" hreflang="fr">Français</a>
-      </div>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation" aria-label="Open menu"><span class="menu-icon" aria-hidden="true"><i></i><i></i><i></i></span><span class="menu-toggle-label">Menu</span></button>
+      <nav class="global-nav" id="primary-navigation" aria-label="Main navigation">
+        <a href="/en/">Home</a><a href="/en/#trilogie">The trilogy</a><a href="/en/history.html">Expanded stories</a><a href="/en/#conducteur">90 episodes</a><a href="/en/#personnages">Characters</a><a href="/en/#reseaux">Networks</a><a href="/en/#methode">History &amp; fiction</a><a href="/en/#teaser">Teaser</a><a href="/en/production.html" aria-current="page">Production desk</a>
+      </nav>
+      <div class="global-bar-actions"><span class="global-draft"><i></i> Local draft</span><a class="global-language" href="/production.html" lang="fr" hreflang="fr">Français</a></div>
     </header>
 
     <div class="local-notice" role="note">

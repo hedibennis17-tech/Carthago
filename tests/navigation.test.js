@@ -32,3 +32,25 @@ test("le menu mobile est visible au petit écran et permet la fermeture accessib
   assert.ok(menuScript.includes('setAttribute("aria-expanded", String(open))'));
   assert.ok(menuScript.includes('navigation.addEventListener("click"'));
 });
+
+
+test("les pages de récits et de gestion possèdent la navigation globale et un retour accueil dans les deux langues", () => {
+  const secondaryPages = [
+    { path: "../public/production.html", home: "/", language: "/en/production.html" },
+    { path: "../public/en/production.html", home: "/en/", language: "/production.html" },
+    { path: "../histoire.html", home: "/", language: "/en/history.html" },
+    { path: "../public/en/history.html", home: "/en/", language: "/histoire.html" },
+  ];
+  for (const page of secondaryPages) {
+    const html = readFileSync(new URL(page.path, import.meta.url), "utf8");
+    assert.match(html, /class="global-site-bar"/);
+    assert.match(html, /class="menu-toggle"[^>]*aria-controls="primary-navigation"/);
+    assert.match(html, /class="global-nav" id="primary-navigation"/);
+    assert.ok(html.includes(`href="${page.home}"`), `home link missing in ${page.path}`);
+    assert.ok(html.includes(`href="${page.language}"`), `language link missing in ${page.path}`);
+    assert.match(html, /src="\/src\/mobile-menu\.js"/);
+    assert.match(html, /src\/site-nav\.css/);
+  }
+  const productionHtml = readFileSync(new URL("../public/production.html", import.meta.url), "utf8");
+  assert.match(productionHtml, /id="module-nav" class="module-nav"/);
+});

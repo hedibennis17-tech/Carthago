@@ -16,6 +16,7 @@ Structure visée :
 - `src/content.js` et `src/content.en.js` : séries, 90 épisodes, personnages, règles, teaser, notes historiques et sources.
 - `src/app.js` et `src/app.en.js` : rendu et interactions localisés des vitrines.
 - `src/mobile-menu.js` : ouverture/fermeture clavier et pointeur du menu mobile bilingue.
+- `src/site-nav.css` : style partagé de la barre globale sur les pages de gestion et de récits.
 - `src/production-data.js` : schéma client, données de démarrage, validation de sauvegarde, migration additive de l’inventaire et opérations CRUD pures.
 - `src/production-inventory.js` : fiches de référence préchargées pour unités, navires et costumes de la série 1, avec statut historique et sources.
 - `src/weapon-visuals.js` : références visuelles d’armes préchargées avec crédits, licences, dates, réserves historiques et chemins d’images locaux.

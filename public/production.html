@@ -6,21 +6,22 @@
     <meta name="theme-color" content="#14242d" />
     <meta name="description" content="Prototype local Carthago One pour organiser les trois séries, les épisodes et la production historique et cinématographique." />
     <title>Centre de production — Carthago One</title>
+    <link rel="stylesheet" href="/src/site-nav.css" />
     <link rel="stylesheet" href="/src/production.css" />
     <script type="module" src="/src/production.js"></script>
+    <script type="module" src="/src/mobile-menu.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#workspace">Aller au contenu</a>
-    <header class="prod-header">
-      <a class="prod-brand" href="/" aria-label="Carthago One — site narratif">
-        <span class="prod-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span><small>CARTHAGO ONE</small><strong>PRODUCTION DESK</strong></span>
+    <header class="global-site-bar">
+      <a class="global-brand" href="/" aria-label="Carthago One — accueil">
+        <span class="global-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="global-brand-name">CARTHAGO ONE</span>
       </a>
-      <div class="prod-header-actions">
-        <span class="draft-pill"><i></i> Brouillon local</span>
-        <a class="header-link" href="/">Site narratif</a>
-        <a class="header-link language-link" href="/en/production.html" lang="en" hreflang="en">English</a>
-      </div>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation" aria-label="Ouvrir le menu"><span class="menu-icon" aria-hidden="true"><i></i><i></i><i></i></span><span class="menu-toggle-label">Menu</span></button>
+      <nav class="global-nav" id="primary-navigation" aria-label="Navigation principale">
+        <a href="/">Accueil</a><a href="/#trilogie">La trilogie</a><a href="/histoire.html">Récits développés</a><a href="/#conducteur">90 épisodes</a><a href="/#personnages">Personnages</a><a href="/#reseaux">Réseaux</a><a href="/#methode">Histoire &amp; fiction</a><a href="/#teaser">Teaser</a><a href="/production.html" aria-current="page">Gestion production</a>
+      </nav>
+      <div class="global-bar-actions"><span class="global-draft"><i></i> Brouillon local</span><a class="global-language" href="/en/production.html" lang="en" hreflang="en">English</a></div>
     </header>
 
     <div class="local-notice" role="note">

@@ -4,7 +4,7 @@ const navigation = menuButton
   : null;
 
 if (menuButton && navigation) {
-  const header = menuButton.closest(".site-header");
+  const header = menuButton.closest(".site-header, .global-site-bar");
   const isEnglish = document.documentElement.lang === "en";
   const labels = isEnglish
     ? { open: "Open menu", close: "Close menu" }
