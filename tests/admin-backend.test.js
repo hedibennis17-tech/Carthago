@@ -9,7 +9,7 @@ import { MODULES } from "../src/production-data.js";
 import { createPublicStore, PUBLIC_FIELDS, sanitizePublicRecord } from "../src/public-fields.js";
 import recordsHandler from "../api/admin/records.js";
 import relationsHandler from "../api/admin/relations.js";
-import episodeMediaHandler from "../api/admin/episode-media.js";
+import episodeMediaHandler, { matchMediaPath } from "../api/admin/episode-media.js";
 import publicRecordsHandler from "../api/public/records.js";
 import sessionHandler from "../api/auth/session.js";
 
@@ -133,6 +133,15 @@ test("l’upload média épisode est refusé sans session administrateur", async
     if (previousToken === undefined) delete process.env.BLOB_READ_WRITE_TOKEN;
     else process.env.BLOB_READ_WRITE_TOKEN = previousToken;
   }
+});
+
+test("les images du storyboard utilisent le chemin Blob script_studio sans champ URL manuel", () => {
+  const pathname = "production-media/script_studio/episode-1/image-1797615867387.jpg";
+  assert.equal(matchMediaPath(pathname)?.[1], "script_studio");
+  assert.equal(matchMediaPath("production-media/script_studio/../episodes/image-1797615867387.jpg"), null);
+  const source = readFileSync(new URL("../src/production.js", import.meta.url), "utf8");
+  assert.match(source, /data-studio-image-upload/);
+  assert.doesNotMatch(source, /Référence image HTTPS/);
 });
 
 test("seule l’adresse administrateur configurée peut ouvrir une session", async () => {

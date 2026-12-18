@@ -77,6 +77,7 @@ const TEXT = {
   uploadButton: t("Choisir un fichier à téléverser", "Choose a file to upload"),
   uploadStarting: t("Préparation du téléversement…", "Preparing upload…"),
   uploadComplete: t("Téléversé. Enregistre la fiche pour publier ce média.", "Uploaded. Save the record to publish this media."),
+  storyboardImageComplete: t("Image téléversée. Enregistre le storyboard pour la rattacher au plan.", "Image uploaded. Save the storyboard to attach it to this shot."),
   uploadFailed: t("Échec du téléversement :", "Upload failed:"),
   uploadFileType: t("Format refusé. Images : JPEG, PNG, WebP, AVIF. Vidéos : MP4, WebM, MOV.", "Unsupported format. Images: JPEG, PNG, WebP, AVIF. Videos: MP4, WebM, MOV."),
   uploadTooLarge: t("Fichier trop volumineux (20 Mo pour une image, 200 Mo pour une vidéo).", "File too large (20 MB for an image, 200 MB for a video)."),
@@ -103,6 +104,7 @@ let localRecoveryReady = true;
 let localRecoverySource = null;
 let scriptStudioTab = "scenario";
 let scriptStudioEpisodeId = "";
+let studioUploadsInProgress = 0;
 
 const moduleNav = $("#module-nav");
 const scopeSelect = $("#series-scope");
@@ -404,7 +406,7 @@ function renderScriptStudio() {
     content = `<div class="script-editor-toolbar"><label class="prod-field script-episode-select"><span>${escapeHtml(t("Épisode associé", "Linked episode"))}</span><select data-studio-episode>${episodeOptions}</select></label><label class="prod-field script-title-field"><span>${escapeHtml(t("Titre de travail", "Working title"))}</span><input data-studio-title value="${escapeHtml(draft.title || episode?.title || "")}" maxlength="500"/></label></div><label class="prod-field wide script-text-field"><span>${escapeHtml(t("Texte du scénario — espace privé administrateur", "Screenplay text — private admin workspace"))}</span><textarea data-studio-script spellcheck="true" placeholder="${escapeHtml(t("Écris ou colle ici le texte du scénario. L’analyse ne crée que des propositions à vérifier.", "Write or paste the screenplay here. Analysis creates suggestions only."))}">${escapeHtml(draft.text)}</textarea></label><div class="script-actions"><button type="button" class="button-primary" data-studio-save>${escapeHtml(t("Enregistrer le scénario", "Save screenplay"))}</button><button type="button" class="button-secondary" data-studio-version>${escapeHtml(t("Créer une version", "Snapshot version"))}</button><button type="button" class="button-secondary" data-studio-analyze>${escapeHtml(t("Analyser le texte", "Analyze text"))}</button><label class="button-secondary script-import">${escapeHtml(t("Importer TXT", "Import TXT"))}<input type="file" accept=".txt,text/plain" data-studio-import/></label><button type="button" class="button-secondary" data-studio-export>${escapeHtml(t("Exporter TXT", "Export TXT"))}</button></div><p class="script-privacy-note">${escapeHtml(t("Le scénario reste privé et n’est jamais projeté sur la page publique. Les sauvegardes JSON d’administration peuvent contenir ce texte : conserve-les de manière sécurisée.", "The screenplay stays private and is never projected to the public page. Admin JSON backups may contain this text; store them securely."))}</p><section class="script-history"><h2>${escapeHtml(t("Versions enregistrées", "Saved versions"))}</h2>${draft.versions.length ? `<ol>${draft.versions.map((version, index) => `<li><strong>${escapeHtml(version.createdAt || "")}</strong> · ${escapeHtml(version.title || t(`Version ${index + 1}`, `Version ${index + 1}`))} · ${String(version.text || "").length} ${escapeHtml(t("caractères", "characters"))}</li>`).join("")}</ol>` : `<p>${escapeHtml(t("Aucune version sauvegardée pour cet épisode.", "No saved snapshots for this episode."))}</p>`}</section>`;
   } else if (scriptStudioTab === "storyboard") {
     const shots = draft.storyboard;
-    content = `<div class="script-editor-toolbar"><label class="prod-field script-episode-select"><span>${escapeHtml(t("Épisode associé", "Linked episode"))}</span><select data-studio-episode>${episodeOptions}</select></label><div><strong>${escapeHtml(episode?.title || "")}</strong><p class="record-summary">${escapeHtml(t("Plans détectés par le parseur; description et médias restent à compléter et valider.", "Parser-detected shots; descriptions and media remain for completion and review."))}</p></div></div>${shots.length ? `<div class="storyboard-list">${shots.map((shot, index) => `<article class="storyboard-card"><div class="storyboard-meta"><strong>${escapeHtml(t("Scène", "Scene"))} ${escapeHtml(shot.sceneNumber)} · ${escapeHtml(t("Plan", "Shot"))} ${escapeHtml(shot.shotNumber)}</strong><span>${escapeHtml(shot.cameraDirection || t("Cadrage à préciser", "Shot to define"))}</span></div><p class="script-source-excerpt">${escapeHtml(shot.sourceExcerpt || "")}</p><label class="prod-field"><span>${escapeHtml(t("Description visuelle (à rédiger)", "Visual description (write here)"))}</span><textarea data-shot-description="${index}" rows="3">${escapeHtml(shot.visualDescription || "")}</textarea></label><label class="prod-field"><span>${escapeHtml(t("Référence image HTTPS (facultatif)", "Image reference HTTPS (optional)"))}</span><input type="url" data-shot-image="${index}" value="${escapeHtml(shot.imageReference || "")}" placeholder="https://…"/></label></article>`).join("")}</div><button type="button" class="button-primary" data-studio-save-storyboard>${escapeHtml(t("Enregistrer le storyboard", "Save storyboard"))}</button>` : `<div class="empty-state"><strong>${escapeHtml(t("Aucun plan proposé", "No proposed shots"))}</strong><p>${escapeHtml(t("Enregistre un scénario puis lance l’analyse; seuls les marqueurs explicitement détectés seront proposés.", "Save a screenplay and run analysis; only explicitly detected markers will be proposed."))}</p><button type="button" class="button-secondary" data-studio-tab="scenario">${escapeHtml(t("Aller au scénario", "Go to script"))}</button></div>`}`;
+    content = `<div class="script-editor-toolbar"><label class="prod-field script-episode-select"><span>${escapeHtml(t("Épisode associé", "Linked episode"))}</span><select data-studio-episode>${episodeOptions}</select></label><div><strong>${escapeHtml(episode?.title || "")}</strong><p class="record-summary">${escapeHtml(t("Plans détectés par le parseur; description et médias restent à compléter et valider.", "Parser-detected shots; descriptions and media remain for completion and review."))}</p></div></div>${shots.length ? `<div class="storyboard-list">${shots.map((shot, index) => `<article class="storyboard-card"><div class="storyboard-meta"><strong>${escapeHtml(t("Scène", "Scene"))} ${escapeHtml(shot.sceneNumber)} · ${escapeHtml(t("Plan", "Shot"))} ${escapeHtml(shot.shotNumber)}</strong><span>${escapeHtml(shot.cameraDirection || t("Cadrage à préciser", "Shot to define"))}</span></div><p class="script-source-excerpt">${escapeHtml(shot.sourceExcerpt || "")}</p><label class="prod-field"><span>${escapeHtml(t("Description visuelle (à rédiger)", "Visual description (write here)"))}</span><textarea data-shot-description="${index}" rows="3">${escapeHtml(shot.visualDescription || "")}</textarea></label><div class="storyboard-image-field"><strong>${escapeHtml(t("Insérer une image dans ce plan", "Insert an image into this shot"))}</strong><div class="storyboard-image-controls"><label class="media-file-picker">${escapeHtml(t("Choisir une image", "Choose an image"))}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" data-studio-image-upload="${index}"/></label><span class="media-upload-status" data-studio-image-status="${index}" aria-live="polite"></span></div><input type="hidden" data-shot-image="${index}" value="${escapeHtml(shot.imageReference || "")}"/><div class="storyboard-image-preview" data-studio-image-preview="${index}">${shot.imageReference ? episodeMediaPreview("media-image", shot.imageReference) : `<span class="media-preview-empty">${escapeHtml(t("Aucune image ajoutée.", "No image added."))}</span>`}</div><small class="media-public-warning">${escapeHtml(TEXT.uploadPublicWarning)}</small></div></article>`).join("")}</div><button type="button" class="button-primary" data-studio-save-storyboard>${escapeHtml(t("Enregistrer le storyboard", "Save storyboard"))}</button>` : `<div class="empty-state"><strong>${escapeHtml(t("Aucun plan proposé", "No proposed shots"))}</strong><p>${escapeHtml(t("Enregistre un scénario puis lance l’analyse; seuls les marqueurs explicitement détectés seront proposés.", "Save a screenplay and run analysis; only explicitly detected markers will be proposed."))}</p><button type="button" class="button-secondary" data-studio-tab="scenario">${escapeHtml(t("Aller au scénario", "Go to script"))}</button></div>`}`;
   } else if (scriptStudioTab === "breakdown") {
     content = `<div class="script-editor-toolbar"><label class="prod-field script-episode-select"><span>${escapeHtml(t("Épisode associé", "Linked episode"))}</span><select data-studio-episode>${episodeOptions}</select></label><div><strong>${escapeHtml(episode?.title || "")}</strong><p class="record-summary">${escapeHtml(t("Les liens exacts sont des suggestions seulement. Aucune quantité, affectation ou fiche maître n’est créée automatiquement.", "Exact-name links are suggestions only. No quantities, assignments, or master records are created automatically."))}</p></div></div>${draft.breakdown.length ? `<div class="breakdown-list">${draft.breakdown.map((proposal, index) => `<article class="breakdown-card"><div><strong>${escapeHtml(proposal.label)}</strong><span class="scope-tag">${escapeHtml(optionLabel(getModule(proposal.moduleId)?.label))} · ${escapeHtml(t("Scène", "Scene"))} ${escapeHtml(proposal.sceneNumber)}</span></div><p class="script-source-excerpt">${escapeHtml(proposal.sourceExcerpt)}</p><label class="prod-field"><span>${escapeHtml(t("Fiche existante correspondante", "Matching existing record"))}</span><select data-breakdown-target="${index}"><option value="">${escapeHtml(t("Choisir une fiche…", "Select a record…"))}</option>${targetRecordOptions(proposal.moduleId, proposal.recordId)}</select></label><label class="prod-field"><span>${escapeHtml(t("Décision de revue", "Review decision"))}</span><select data-breakdown-review="${index}"><option value="proposed" ${proposal.reviewStatus === "proposed" ? "selected" : ""}>${escapeHtml(t("À revoir", "Needs review"))}</option><option value="approved" ${proposal.reviewStatus === "approved" ? "selected" : ""}>${escapeHtml(t("Approuvé par l’admin", "Admin approved"))}</option><option value="rejected" ${proposal.reviewStatus === "rejected" ? "selected" : ""}>${escapeHtml(t("Rejeté", "Rejected"))}</option></select></label></article>`).join("")}</div><button type="button" class="button-primary" data-studio-save-breakdown>${escapeHtml(t("Enregistrer les décisions de revue", "Save review decisions"))}</button>` : `<div class="empty-state"><strong>${escapeHtml(t("Aucune proposition", "No proposals"))}</strong><p>${escapeHtml(t("L’analyse doit d’abord repérer des noms exacts présents dans des fiches existantes.", "Analysis must first find exact names present in existing records."))}</p></div>`}`;
   } else {
@@ -429,6 +431,7 @@ async function loadRemoteRelations(sourceId) {
 }
 
 async function persistStudioDraft({ createVersion = false, analyze = false, saveStoryboard = false, saveBreakdown = false } = {}) {
+  if (studioUploadsInProgress) { showToast(TEXT.uploadInProgress, true); return false; }
   const episode = store.records.episodes.find((item) => item.id === scriptStudioEpisodeId);
   if (!episode) { showToast(t("Aucun épisode disponible.", "No episode available."), true); return false; }
   const previous = studioRecord(scriptStudioEpisodeId);
@@ -704,6 +707,51 @@ function bindEvents() {
     if (jump) navigate(jump.dataset.openModule, jump.dataset.openScope || currentScope);
   });
   mainContent.addEventListener("change", async (event) => {
+    const imageInput = event.target.closest("[data-studio-image-upload]");
+    if (imageInput) {
+      const imageFile = imageInput.files?.[0];
+      if (!imageFile) return;
+      const shotIndex = imageInput.dataset.studioImageUpload;
+      const status = mainContent.querySelector(`[data-studio-image-status="${shotIndex}"]`);
+      const acceptedTypes = ["image/jpeg", "image/png", "image/webp", "image/avif"];
+      if (!acceptedTypes.includes(imageFile.type)) {
+        if (status) status.textContent = TEXT.uploadFileType;
+        imageInput.value = "";
+        return;
+      }
+      if (imageFile.size > 20 * 1024 * 1024) {
+        if (status) status.textContent = TEXT.uploadTooLarge;
+        imageInput.value = "";
+        return;
+      }
+      const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" })[imageFile.type];
+      const episodeSegment = String(scriptStudioEpisodeId || "episode").replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 160);
+      const pathname = `production-media/script_studio/${episodeSegment}/image-${Date.now()}.${extension}`;
+      studioUploadsInProgress += 1;
+      if (status) status.textContent = TEXT.uploadStarting;
+      try {
+        const blob = await upload(pathname, imageFile, {
+          access: "public",
+          handleUploadUrl: "/api/admin/episode-media",
+          contentType: imageFile.type,
+          clientPayload: JSON.stringify({ purpose: "image", moduleId: "script_studio" }),
+          multipart: imageFile.size > 8 * 1024 * 1024,
+          onUploadProgress: ({ percentage }) => { if (status) status.textContent = `${TEXT.uploadStarting} ${Math.round(percentage)}%`; },
+        });
+        const imageValue = mainContent.querySelector(`[data-shot-image="${shotIndex}"]`);
+        const preview = mainContent.querySelector(`[data-studio-image-preview="${shotIndex}"]`);
+        if (!imageValue || !preview) throw new Error(t("Le storyboard a changé avant la fin du téléversement.", "The storyboard changed before the upload finished."));
+        imageValue.value = blob.url;
+        preview.innerHTML = episodeMediaPreview("media-image", blob.url);
+        if (status) status.textContent = TEXT.storyboardImageComplete;
+      } catch (error) {
+        if (status) status.textContent = `${TEXT.uploadFailed} ${error.message}`;
+      } finally {
+        studioUploadsInProgress = Math.max(0, studioUploadsInProgress - 1);
+        imageInput.value = "";
+      }
+      return;
+    }
     const input = event.target.closest("[data-studio-import]");
     const file = input?.files?.[0];
     if (!file) return;

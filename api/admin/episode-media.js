@@ -7,6 +7,11 @@ const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 
+export function matchMediaPath(pathname) {
+  if (typeof pathname !== "string") return null;
+  return pathname.match(/^production-media\/([a-z_-]+)\/([A-Za-z0-9_-]{1,160})\/(image|trailer)-\d{10,}\.(jpg|png|webp|avif|mp4|webm|mov)$/);
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -29,9 +34,7 @@ export default async function handler(req, res) {
         if (!session) throw Object.assign(new Error("Authentification requise."), { status: 401 });
         if (!req.headers.origin || !originAllowed(req)) throw Object.assign(new Error("Origine non autorisée."), { status: 403 });
 
-        const pathMatch = typeof pathname === "string"
-          ? pathname.match(/^production-media\/([a-z-]+)\/([A-Za-z0-9_-]{1,160})\/(image|trailer)-\d{10,}\.(jpg|png|webp|avif|mp4|webm|mov)$/)
-          : null;
+        const pathMatch = matchMediaPath(pathname);
         if (!pathMatch || pathname.length > 300 || pathname.includes("..") || !getModule(pathMatch[1])) {
           throw Object.assign(new Error("Chemin de fichier invalide."), { status: 400 });
         }
