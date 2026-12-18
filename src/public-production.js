@@ -1,6 +1,6 @@
 import { MODULES, getModule } from "./production-data.js";
 import { PUBLIC_FIELDS } from "./public-fields.js";
-import { compareEpisodeRecords, compareSeriesRecords } from "./record-order.js";
+import { compareEpisodeRecords, compareRecordsBySeries } from "./record-order.js";
 
 const lang = document.documentElement.lang === "en" ? "en" : "fr";
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -136,7 +136,7 @@ function renderModule(moduleId) {
     const matchesSearch = !needle || normalize(Object.values(record).join(" ")).includes(needle);
     const matchesStatus = currentStatus === "all" || record.status === currentStatus;
     return matchesSearch && matchesStatus;
-  }).sort((a, b) => moduleId === "episodes" ? compareEpisodeRecords(a, b) : moduleId === "series" ? compareSeriesRecords(a, b) : titleFor(definition, a).localeCompare(titleFor(definition, b), lang));
+  }).sort((a, b) => moduleId === "episodes" ? compareEpisodeRecords(a, b) : compareRecordsBySeries(a, b, titleFor(definition, a), titleFor(definition, b), lang));
   const hasStatus = PUBLIC_FIELDS[moduleId].includes("status");
   const markup = filtered.length ? filtered.map((record) => {
     const details = publicKeys.filter((key) => !["imageUrl", "imageAlt"].includes(key) && record[key] !== undefined && record[key] !== "").map((key) => `<div class="public-field"><dt>${escapeHtml(fieldLabel(definition, key))}</dt><dd>${escapeHtml(fieldValue(definition, key, record[key]))}</dd></div>`).join("");

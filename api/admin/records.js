@@ -1,5 +1,5 @@
 import { neon } from "@neondatabase/serverless";
-import { getModule } from "../../src/production-data.js";
+import { MODULES, getModule } from "../../src/production-data.js";
 import { json, originAllowed, readJson, requireSession } from "../_lib/security.js";
 import { MODULE_IDS, validateRecord } from "../_lib/validation.js";
 
@@ -30,7 +30,7 @@ export default async function handler(req, res) {
         ? await db`SELECT payload FROM carthago.production_records WHERE module_id = ${moduleId} ORDER BY created_at, id`
         : await db`SELECT module_id, payload FROM carthago.production_records ORDER BY module_id, created_at, id`;
       if (moduleId) return json(res, 200, { records: rows.map((row) => row.payload) });
-      const records = Object.fromEntries(["series","episodes","scenes","characters","casting","units","costumes","props","equipment","ships","sets","locations","crew","schedule","budget","research","safety","documents"].map((id) => [id, []]));
+      const records = Object.fromEntries(MODULES.map(({ id }) => [id, []]));
       for (const row of rows) records[row.module_id].push(row.payload);
       return json(res, 200, { schemaVersion: 1, productionSeedVersion: 4, updatedAt: new Date().toISOString(), records });
     }
@@ -40,6 +40,10 @@ export default async function handler(req, res) {
       if (!validModule(moduleId)) return json(res, 400, { error: "Module inconnu." });
       const record = cleanRecord(moduleId, body.record);
       const series = String(record.series || "shared");
+      if (moduleId === "script_studio") {
+        const duplicates = await db`SELECT id FROM carthago.production_records WHERE module_id = 'script_studio' AND payload->>'episodeId' = ${record.episodeId} AND id <> ${record.id} LIMIT 1`;
+        if (duplicates.length) return json(res, 409, { error: "Un document Script Studio existe déjà pour cet épisode." });
+      }
       if (req.method === "POST") {
         await db`INSERT INTO carthago.production_records (id,module_id,series_scope,payload,updated_by) VALUES (${record.id},${moduleId},${series},${JSON.stringify(record)}::jsonb,${session.email})`;
         await db`INSERT INTO carthago.admin_audit_log (actor_email,action,module_id,record_id,summary) VALUES (${session.email},'create',${moduleId},${record.id},${JSON.stringify({ title: record[getModule(moduleId).titleField] || record.title || record.name || "" })}::jsonb)`;

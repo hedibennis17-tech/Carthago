@@ -13,7 +13,9 @@ import {
 } from "./production-data.js";
 import { checkSession, createRemoteRecord, deleteRemoteRecord, importRemoteBackup, loadRemoteStore, login, logout, updateRemoteRecord } from "./admin-api.js";
 import { upload } from "@vercel/blob/client";
-import { compareSeriesRecords } from "./record-order.js";
+import { compareEpisodeRecords, sortRecordsBySeries } from "./record-order.js";
+import { parseScript, parseJsonArray } from "./script-studio.js";
+import { createRemoteRelation, listRemoteRelations } from "./admin-api.js";
 
 const lang = document.documentElement.lang === "en" ? "en" : "fr";
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -98,6 +100,8 @@ let currentStatus = "all";
 let toastTimer;
 let pendingRemoteStore = null;
 let localBackupReady = false;
+let scriptStudioTab = "scenario";
+let scriptStudioEpisodeId = "";
 
 const moduleNav = $("#module-nav");
 const scopeSelect = $("#series-scope");
@@ -270,7 +274,9 @@ function renderModule(moduleId) {
     const matchesStatus = currentStatus === "all" || record.status === currentStatus;
     return matchesSearch && matchesStatus;
   });
-  const sorted = filtered.sort((a, b) => moduleId === "series" ? compareSeriesRecords(a, b) : moduleTitle(definition, a).localeCompare(moduleTitle(definition, b), lang));
+  const sorted = moduleId === "episodes"
+    ? filtered.sort(compareEpisodeRecords)
+    : sortRecordsBySeries(filtered, (record) => moduleTitle(definition, record), lang);
   const recordMarkup = sorted.length ? sorted.map((record) => {
     const title = moduleTitle(definition, record);
     const summary = recordSummary(definition, record);
@@ -291,9 +297,125 @@ function renderModule(moduleId) {
   $("#status-filter", mainContent)?.addEventListener("change", (event) => { currentStatus = event.target.value; renderModule(moduleId); });
 }
 
+function studioEpisodes() {
+  return [...store.records.episodes].sort(compareEpisodeRecords);
+}
+
+function studioRecord(episodeId = scriptStudioEpisodeId) {
+  return store.records.script_studio.find((record) => record.episodeId === episodeId) || null;
+}
+
+function studioDraftFor(episodeId) {
+  const record = studioRecord(episodeId);
+  return {
+    record,
+    title: record?.scriptTitle || "",
+    text: record?.scriptText || "",
+    versions: parseJsonArray(record?.versionsJson),
+    analysis: (() => { try { return JSON.parse(record?.analysisJson || "{}"); } catch { return {}; } })(),
+    storyboard: parseJsonArray(record?.storyboardJson),
+    breakdown: parseJsonArray(record?.breakdownJson),
+  };
+}
+
+function saveDownload(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const anchor = document.createElement("a");
+  anchor.href = url; anchor.download = name; document.body.append(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+}
+
+function targetOptions(selectedModule = "") {
+  return MODULES.filter(({ id }) => id !== "script_studio").map((module) => `<option value="${escapeHtml(module.id)}" ${module.id === selectedModule ? "selected" : ""}>${escapeHtml(optionLabel(module.label))}</option>`).join("");
+}
+
+function targetRecordOptions(moduleId, selectedId = "") {
+  const definition = getModule(moduleId);
+  return (store.records[moduleId] || []).map((record) => `<option value="${escapeHtml(record.id)}" ${record.id === selectedId ? "selected" : ""}>${escapeHtml(moduleTitle(definition, record))}</option>`).join("");
+}
+
+function renderScriptStudio() {
+  const episodes = studioEpisodes();
+  if (!scriptStudioEpisodeId || !episodes.some((episode) => episode.id === scriptStudioEpisodeId)) scriptStudioEpisodeId = episodes[0]?.id || "";
+  const episode = episodes.find((item) => item.id === scriptStudioEpisodeId);
+  const draft = studioDraftFor(scriptStudioEpisodeId);
+  const tabs = [["scenario", t("Scénario", "Script")], ["storyboard", t("Storyboard", "Storyboard")], ["breakdown", t("Dépouillement", "Breakdown")], ["sync", t("Synchronisation", "Sync")]];
+  const episodeOptions = episodes.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === scriptStudioEpisodeId ? "selected" : ""}>S${escapeHtml(item.series)} · E${String(item.episodeNumber).padStart(2, "0")} — ${escapeHtml(item.title)}</option>`).join("");
+  let content = "";
+  if (scriptStudioTab === "scenario") {
+    content = `<div class="script-editor-toolbar"><label class="prod-field script-episode-select"><span>${escapeHtml(t("Épisode associé", "Linked episode"))}</span><select data-studio-episode>${episodeOptions}</select></label><label class="prod-field script-title-field"><span>${escapeHtml(t("Titre de travail", "Working title"))}</span><input data-studio-title value="${escapeHtml(draft.title || episode?.title || "")}" maxlength="500"/></label></div><label class="prod-field wide script-text-field"><span>${escapeHtml(t("Texte du scénario — espace privé administrateur", "Screenplay text — private admin workspace"))}</span><textarea data-studio-script spellcheck="true" placeholder="${escapeHtml(t("Écris ou colle ici le texte du scénario. L’analyse ne crée que des propositions à vérifier.", "Write or paste the screenplay here. Analysis creates suggestions only."))}">${escapeHtml(draft.text)}</textarea></label><div class="script-actions"><button type="button" class="button-primary" data-studio-save>${escapeHtml(t("Enregistrer le scénario", "Save screenplay"))}</button><button type="button" class="button-secondary" data-studio-version>${escapeHtml(t("Créer une version", "Snapshot version"))}</button><button type="button" class="button-secondary" data-studio-analyze>${escapeHtml(t("Analyser le texte", "Analyze text"))}</button><label class="button-secondary script-import">${escapeHtml(t("Importer TXT", "Import TXT"))}<input type="file" accept=".txt,text/plain" data-studio-import/></label><button type="button" class="button-secondary" data-studio-export>${escapeHtml(t("Exporter TXT", "Export TXT"))}</button></div><p class="script-privacy-note">${escapeHtml(t("Le scénario reste privé et n’est jamais projeté sur la page publique. Les sauvegardes JSON d’administration peuvent contenir ce texte : conserve-les de manière sécurisée.", "The screenplay stays private and is never projected to the public page. Admin JSON backups may contain this text; store them securely."))}</p><section class="script-history"><h2>${escapeHtml(t("Versions enregistrées", "Saved versions"))}</h2>${draft.versions.length ? `<ol>${draft.versions.map((version, index) => `<li><strong>${escapeHtml(version.createdAt || "")}</strong> · ${escapeHtml(version.title || t(`Version ${index + 1}`, `Version ${index + 1}`))} · ${String(version.text || "").length} ${escapeHtml(t("caractères", "characters"))}</li>`).join("")}</ol>` : `<p>${escapeHtml(t("Aucune version sauvegardée pour cet épisode.", "No saved snapshots for this episode."))}</p>`}</section>`;
+  } else if (scriptStudioTab === "storyboard") {
+    const shots = draft.storyboard;
+    content = `<div class="script-editor-toolbar"><label class="prod-field script-episode-select"><span>${escapeHtml(t("Épisode associé", "Linked episode"))}</span><select data-studio-episode>${episodeOptions}</select></label><div><strong>${escapeHtml(episode?.title || "")}</strong><p class="record-summary">${escapeHtml(t("Plans détectés par le parseur; description et médias restent à compléter et valider.", "Parser-detected shots; descriptions and media remain for completion and review."))}</p></div></div>${shots.length ? `<div class="storyboard-list">${shots.map((shot, index) => `<article class="storyboard-card"><div class="storyboard-meta"><strong>${escapeHtml(t("Scène", "Scene"))} ${escapeHtml(shot.sceneNumber)} · ${escapeHtml(t("Plan", "Shot"))} ${escapeHtml(shot.shotNumber)}</strong><span>${escapeHtml(shot.cameraDirection || t("Cadrage à préciser", "Shot to define"))}</span></div><p class="script-source-excerpt">${escapeHtml(shot.sourceExcerpt || "")}</p><label class="prod-field"><span>${escapeHtml(t("Description visuelle (à rédiger)", "Visual description (write here)"))}</span><textarea data-shot-description="${index}" rows="3">${escapeHtml(shot.visualDescription || "")}</textarea></label><label class="prod-field"><span>${escapeHtml(t("Référence image HTTPS (facultatif)", "Image reference HTTPS (optional)"))}</span><input type="url" data-shot-image="${index}" value="${escapeHtml(shot.imageReference || "")}" placeholder="https://…"/></label></article>`).join("")}</div><button type="button" class="button-primary" data-studio-save-storyboard>${escapeHtml(t("Enregistrer le storyboard", "Save storyboard"))}</button>` : `<div class="empty-state"><strong>${escapeHtml(t("Aucun plan proposé", "No proposed shots"))}</strong><p>${escapeHtml(t("Enregistre un scénario puis lance l’analyse; seuls les marqueurs explicitement détectés seront proposés.", "Save a screenplay and run analysis; only explicitly detected markers will be proposed."))}</p><button type="button" class="button-secondary" data-studio-tab="scenario">${escapeHtml(t("Aller au scénario", "Go to script"))}</button></div>`}`;
+  } else if (scriptStudioTab === "breakdown") {
+    content = `<div class="script-editor-toolbar"><label class="prod-field script-episode-select"><span>${escapeHtml(t("Épisode associé", "Linked episode"))}</span><select data-studio-episode>${episodeOptions}</select></label><div><strong>${escapeHtml(episode?.title || "")}</strong><p class="record-summary">${escapeHtml(t("Les liens exacts sont des suggestions seulement. Aucune quantité, affectation ou fiche maître n’est créée automatiquement.", "Exact-name links are suggestions only. No quantities, assignments, or master records are created automatically."))}</p></div></div>${draft.breakdown.length ? `<div class="breakdown-list">${draft.breakdown.map((proposal, index) => `<article class="breakdown-card"><div><strong>${escapeHtml(proposal.label)}</strong><span class="scope-tag">${escapeHtml(optionLabel(getModule(proposal.moduleId)?.label))} · ${escapeHtml(t("Scène", "Scene"))} ${escapeHtml(proposal.sceneNumber)}</span></div><p class="script-source-excerpt">${escapeHtml(proposal.sourceExcerpt)}</p><label class="prod-field"><span>${escapeHtml(t("Fiche existante correspondante", "Matching existing record"))}</span><select data-breakdown-target="${index}"><option value="">${escapeHtml(t("Choisir une fiche…", "Select a record…"))}</option>${targetRecordOptions(proposal.moduleId, proposal.recordId)}</select></label><label class="prod-field"><span>${escapeHtml(t("Décision de revue", "Review decision"))}</span><select data-breakdown-review="${index}"><option value="proposed" ${proposal.reviewStatus === "proposed" ? "selected" : ""}>${escapeHtml(t("À revoir", "Needs review"))}</option><option value="approved" ${proposal.reviewStatus === "approved" ? "selected" : ""}>${escapeHtml(t("Approuvé par l’admin", "Admin approved"))}</option><option value="rejected" ${proposal.reviewStatus === "rejected" ? "selected" : ""}>${escapeHtml(t("Rejeté", "Rejected"))}</option></select></label></article>`).join("")}</div><button type="button" class="button-primary" data-studio-save-breakdown>${escapeHtml(t("Enregistrer les décisions de revue", "Save review decisions"))}</button>` : `<div class="empty-state"><strong>${escapeHtml(t("Aucune proposition", "No proposals"))}</strong><p>${escapeHtml(t("L’analyse doit d’abord repérer des noms exacts présents dans des fiches existantes.", "Analysis must first find exact names present in existing records."))}</p></div>`}`;
+  } else {
+    const approved = draft.breakdown.filter((item) => item.reviewStatus === "approved" && item.recordId);
+    content = `<div class="script-editor-toolbar"><label class="prod-field script-episode-select"><span>${escapeHtml(t("Épisode associé", "Linked episode"))}</span><select data-studio-episode>${episodeOptions}</select></label><div><strong>${escapeHtml(episode?.title || "")}</strong><p class="record-summary">${escapeHtml(t("La synchronisation exige une approbation explicite par proposition et enregistre un lien auditable vers une fiche existante.", "Sync requires explicit approval per proposal and writes an auditable link to an existing record."))}</p></div></div><div class="sync-summary"><strong>${approved.length}</strong> ${escapeHtml(t("proposition(s) approuvée(s) à synchroniser", "approved proposal(s) ready to sync"))}</div><button type="button" class="button-primary" data-studio-sync ${approved.length ? "" : "disabled"}>${escapeHtml(t("Synchroniser les propositions approuvées", "Sync approved proposals"))}</button><section class="script-history"><h2>${escapeHtml(t("Liens confirmés dans le backend", "Confirmed backend relations"))}</h2><div data-studio-relations>${escapeHtml(t("Chargement des relations…", "Loading relations…"))}</div></section><p class="script-privacy-note">${escapeHtml(t("La synchronisation ne modifie pas le texte du scénario ni les fiches cibles; elle crée uniquement des relations confirmées après revue admin.", "Sync does not modify screenplay text or target records; it only creates confirmed relations after admin review."))}</p>`;
+  }
+
+  mainContent.innerHTML = `<div class="page-kicker">CARTHAGO ONE · ${escapeHtml(t("ESPACE ADMINISTRATEUR PRIVÉ", "PRIVATE ADMIN WORKSPACE"))}</div><div class="page-head"><div><h1 class="page-title">${escapeHtml(t("Scénarios & écriture", "Script Studio"))}</h1><p class="page-description">${escapeHtml(t("Écriture, storyboard, dépouillement et synchronisation contrôlée, épisode par épisode.", "Writing, storyboard, breakdown, and controlled sync, episode by episode."))}</p></div></div><nav class="script-tabs" aria-label="${escapeHtml(t("Vues Script Studio", "Script Studio views"))}">${tabs.map(([id, label]) => `<button type="button" data-studio-tab="${id}" aria-current="${scriptStudioTab === id ? "page" : "false"}">${escapeHtml(label)}</button>`).join("")}</nav><section class="script-workspace">${content}</section>`;
+
+  mainContent.querySelectorAll("[data-studio-tab]").forEach((button) => button.addEventListener("click", () => { scriptStudioTab = button.dataset.studioTab; renderScriptStudio(); }));
+  mainContent.querySelectorAll("[data-studio-episode]").forEach((select) => select.addEventListener("change", () => { scriptStudioEpisodeId = select.value; renderScriptStudio(); }));
+  if (scriptStudioTab === "sync" && draft.record) loadRemoteRelations(draft.record.id);
+}
+
+async function loadRemoteRelations(sourceId) {
+  const target = $(`[data-studio-relations]`, mainContent);
+  if (!target) return;
+  try {
+    const { relations = [] } = await listRemoteRelations(sourceId);
+    target.innerHTML = relations.length ? `<ul>${relations.map((relation) => `<li>${escapeHtml(relation.legacy_label)} → ${escapeHtml(optionLabel(getModule(relation.target_module_id)?.label))} · ${escapeHtml(relation.validation_status)}</li>`).join("")}</ul>` : `<p>${escapeHtml(t("Aucun lien confirmé pour le moment.", "No confirmed relations yet."))}</p>`;
+  } catch (error) { target.textContent = error.message; }
+}
+
+async function persistStudioDraft({ createVersion = false, analyze = false, saveStoryboard = false, saveBreakdown = false } = {}) {
+  const episode = store.records.episodes.find((item) => item.id === scriptStudioEpisodeId);
+  if (!episode) { showToast(t("Aucun épisode disponible.", "No episode available."), true); return false; }
+  const previous = studioRecord(scriptStudioEpisodeId);
+  const title = $("[data-studio-title]", mainContent)?.value || previous?.scriptTitle || episode.title;
+  const textControl = $("[data-studio-script]", mainContent);
+  const text = textControl ? textControl.value : previous?.scriptText || "";
+  let versions = parseJsonArray(previous?.versionsJson);
+  if (createVersion && previous?.scriptText) versions = [...versions, { id: `version-${Date.now()}`, title: previous.scriptTitle || title, text: previous.scriptText, createdAt: new Date().toISOString() }];
+  let analysis = {};
+  try { analysis = JSON.parse(previous?.analysisJson || "{}"); } catch { /* preserve as empty analysis */ }
+  let storyboard = parseJsonArray(previous?.storyboardJson);
+  let breakdown = parseJsonArray(previous?.breakdownJson);
+  if (analyze) {
+    analysis = parseScript(text, store.records);
+    storyboard = analysis.storyboard;
+    breakdown = analysis.breakdown;
+  }
+  if (saveStoryboard) {
+    storyboard = storyboard.map((shot, index) => ({ ...shot, visualDescription: $(`[data-shot-description="${index}"]`, mainContent)?.value || "", imageReference: $(`[data-shot-image="${index}"]`, mainContent)?.value || "" }));
+  }
+  if (saveBreakdown) {
+    breakdown = breakdown.map((proposal, index) => ({ ...proposal, recordId: $(`[data-breakdown-target="${index}"]`, mainContent)?.value || proposal.recordId, reviewStatus: $(`[data-breakdown-review="${index}"]`, mainContent)?.value || "proposed" }));
+  }
+  const values = { series: String(episode.series), episodeId: episode.id, scriptTitle: title, scriptText: text, versionsJson: JSON.stringify(versions), analysisJson: JSON.stringify(analysis), storyboardJson: JSON.stringify(storyboard), breakdownJson: JSON.stringify(breakdown), lastAnalyzedAt: analyze ? analysis.analyzedAt : previous?.lastAnalyzedAt || "", parserVersion: analyze ? analysis.parserVersion : previous?.parserVersion || "", status: previous?.status || "draft" };
+  const next = previous ? updateRecord(store, "script_studio", previous.id, values) : createRecord(store, "script_studio", values);
+  return persist(next);
+}
+
+async function syncApprovedProposals() {
+  const record = studioRecord(scriptStudioEpisodeId);
+  if (!record) { showToast(t("Enregistre d’abord le scénario et les propositions.", "Save the screenplay and proposals first."), true); return; }
+  const proposals = parseJsonArray(record.breakdownJson).filter((item) => item.reviewStatus === "approved" && item.recordId);
+  if (!proposals.length) return;
+  try {
+    for (const proposal of proposals) {
+      await createRemoteRelation({ sourceRecordId: record.id, targetRecordId: proposal.recordId, targetModule: proposal.moduleId, sceneLabel: `Scène ${proposal.sceneNumber}`, sourceExcerpt: proposal.sourceExcerpt });
+    }
+    showToast(t("Relations approuvées synchronisées.", "Approved relations synchronized."));
+    loadRemoteRelations(record.id);
+  } catch (error) { showToast(error.message, true); }
+}
+
 function render() {
   renderNav();
   if (currentModule === "dashboard") renderDashboard();
+  else if (currentModule === "script_studio") renderScriptStudio();
   else renderModule(currentModule);
   scopeSelect.value = currentScope;
 }
@@ -502,6 +624,17 @@ function bindEvents() {
     render();
   });
   mainContent.addEventListener("click", (event) => {
+    if (event.target.closest("[data-studio-save]")) return persistStudioDraft();
+    if (event.target.closest("[data-studio-version]")) return persistStudioDraft({ createVersion: true });
+    if (event.target.closest("[data-studio-analyze]")) return persistStudioDraft({ analyze: true }).then((ok) => { if (ok) { scriptStudioTab = "breakdown"; renderScriptStudio(); } });
+    if (event.target.closest("[data-studio-save-storyboard]")) return persistStudioDraft({ saveStoryboard: true });
+    if (event.target.closest("[data-studio-save-breakdown]")) return persistStudioDraft({ saveBreakdown: true });
+    if (event.target.closest("[data-studio-sync]")) return syncApprovedProposals();
+    if (event.target.closest("[data-studio-export]")) {
+      const episode = store.records.episodes.find((item) => item.id === scriptStudioEpisodeId);
+      const text = $("[data-studio-script]", mainContent)?.value ?? studioRecord(scriptStudioEpisodeId)?.scriptText ?? "";
+      return saveDownload(`carthago-${episode?.id || "scenario"}.txt`, text, "text/plain;charset=utf-8");
+    }
     const add = event.target.closest("[data-add-record]");
     if (add) return openEditor(currentModule);
     const edit = event.target.closest("[data-edit]");
@@ -510,6 +643,21 @@ function bindEvents() {
     if (remove) return removeRecord(currentModule, remove.dataset.delete);
     const jump = event.target.closest("[data-open-module]");
     if (jump) navigate(jump.dataset.openModule, jump.dataset.openScope || currentScope);
+  });
+  mainContent.addEventListener("change", async (event) => {
+    const input = event.target.closest("[data-studio-import]");
+    const file = input?.files?.[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) showToast(TEXT.importSize, true);
+    else {
+      const text = await file.text();
+      const existing = studioRecord(scriptStudioEpisodeId);
+      const episode = store.records.episodes.find((item) => item.id === scriptStudioEpisodeId);
+      const values = { series: String(episode?.series || "1"), episodeId: scriptStudioEpisodeId, scriptTitle: existing?.scriptTitle || episode?.title || "", scriptText: text, versionsJson: existing?.versionsJson || "[]", analysisJson: existing?.analysisJson || "{}", storyboardJson: existing?.storyboardJson || "[]", breakdownJson: existing?.breakdownJson || "[]", status: existing?.status || "draft" };
+      const next = existing ? updateRecord(store, "script_studio", existing.id, values) : createRecord(store, "script_studio", values);
+      await persist(next);
+    }
+    input.value = "";
   });
   $("#export-data").addEventListener("click", exportData);
   $("#import-file").addEventListener("change", async (event) => {

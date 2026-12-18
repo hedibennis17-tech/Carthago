@@ -20,3 +20,5 @@ export const createRemoteRecord = (module, record) => request("/admin/records", 
 export const updateRemoteRecord = (module, record) => request("/admin/records", { method: "PUT", body: JSON.stringify({ module, record }) });
 export const deleteRemoteRecord = (module, id) => request(`/admin/records?module=${encodeURIComponent(module)}&id=${encodeURIComponent(id)}`, { method: "DELETE" });
 export const importRemoteBackup = (backup) => request("/admin/import", { method: "POST", body: JSON.stringify(backup) });
+export const listRemoteRelations = (sourceId) => request(`/admin/relations?sourceId=${encodeURIComponent(sourceId)}`);
+export const createRemoteRelation = (relation) => request("/admin/relations", { method: "POST", body: JSON.stringify(relation) });

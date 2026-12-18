@@ -7,6 +7,7 @@ import { validateRecord } from "../api/_lib/validation.js";
 import { MODULES } from "../src/production-data.js";
 import { createPublicStore, PUBLIC_FIELDS, sanitizePublicRecord } from "../src/public-fields.js";
 import recordsHandler from "../api/admin/records.js";
+import relationsHandler from "../api/admin/relations.js";
 import episodeMediaHandler from "../api/admin/episode-media.js";
 import publicRecordsHandler from "../api/public/records.js";
 import sessionHandler from "../api/auth/session.js";
@@ -68,8 +69,9 @@ test("les fiches épisode acceptent un résumé long, les rôles, les lieux et l
   assert.equal(cleaned.trailerUrl, "https://abc.public.blob.vercel-storage.com/trailer.mp4");
 });
 
-test("les champs obligatoires des 18 formulaires sont validés côté API", () => {
-  assert.equal(MODULES.length, 18);
+test("les 18 modules existants et l’espace Script Studio sont validés côté API", () => {
+  assert.equal(MODULES.length, 19);
+  assert.equal(MODULES.filter(({ id }) => id !== "script_studio").length, 18);
   for (const module of MODULES) {
     assert.equal(module.fields.find((field) => field.key === "imageUrl")?.type, "media-image", `${module.id}: image téléversable`);
     assert.ok(module.fields.some((field) => field.key === "imageAlt"), `${module.id}: texte alternatif disponible`);
@@ -97,6 +99,19 @@ test("toutes les méthodes admin restent bloquées sans session avant tout accè
     const res = mockResponse();
     await recordsHandler(req, res);
     assert.equal(res.statusCode, 401, `${method} admin refusé sans session`);
+    assert.match(res.body, /Authentification requise/);
+  }
+});
+
+test("les relations de dépouillement restent bloquées sans session avant tout accès à Neon", async () => {
+  for (const method of ["GET", "POST", "PUT", "DELETE"]) {
+    const req = new EventEmitter();
+    req.method = method;
+    req.headers = { host: "carthago.test" };
+    req.query = { sourceId: "script-episode-1" };
+    const res = mockResponse();
+    await relationsHandler(req, res);
+    assert.equal(res.statusCode, 401, `${method} relations refusée sans session`);
     assert.match(res.body, /Authentification requise/);
   }
 });
@@ -153,9 +168,9 @@ test("seule l’adresse administrateur configurée peut ouvrir une session", asy
   }
 });
 
-test("la projection publique couvre précisément les 18 rubriques et ignore les champs privés", () => {
+test("la projection publique couvre les 18 rubriques et exclut le Script Studio privé", () => {
   assert.equal(Object.keys(PUBLIC_FIELDS).length, 18);
-  assert.deepEqual(new Set(Object.keys(PUBLIC_FIELDS)), new Set(MODULES.map(({ id }) => id)));
+  assert.deepEqual(new Set(Object.keys(PUBLIC_FIELDS)), new Set(MODULES.filter(({ id }) => id !== "script_studio").map(({ id }) => id)));
   const privateFields = {
     series: ["producerNotes"], episodes: ["shootingDay"], scenes: ["location", "sourceRef", "approvals", "safetyStatus"],
     characters: ["performer", "availability", "sourceNotes"], casting: ["performer", "availability", "attendance", "contractStatus", "notes"],
@@ -183,6 +198,10 @@ test("la projection publique couvre précisément les 18 rubriques et ignore les
     }
     payload.status = "ready";
     const clean = sanitizePublicRecord(module.id, payload);
+    if (module.id === "script_studio") {
+      assert.equal(clean, null, "le Script Studio privé n’a aucune projection publique");
+      continue;
+    }
     assert.ok(clean, `${module.id}: une projection publique existe`);
     assert.ok(Object.keys(clean).every((key) => PUBLIC_FIELDS[module.id].includes(key)), `${module.id}: seules les clés autorisées sortent`);
     for (const key of privateFields[module.id] || []) assert.equal(clean[key], undefined, `${module.id}: ${key} reste masqué`);
@@ -235,12 +254,14 @@ test("la réponse publique expose les 18 tableaux et n’inclut aucune rubrique 
     { module_id: "series", payload: { id: "s4", series: "1", name: "Complete", status: "done" } },
     { module_id: "series", payload: { id: "s5", series: "2", name: "Blocked", status: "blocked" } },
     { module_id: "series", payload: { id: "s6", series: "3", name: "Archived", status: "archived" } },
+    { module_id: "script_studio", payload: { id: "script-private", series: "1", scriptText: "Texte confidentiel" } },
     { module_id: "unknown", payload: { id: "x", secret: "ignore" } },
-  ], MODULES);
-  assert.deepEqual(Object.keys(store.records), MODULES.map(({ id }) => id));
+  ], MODULES.filter(({ id }) => id !== "script_studio"));
+  assert.deepEqual(Object.keys(store.records), MODULES.filter(({ id }) => id !== "script_studio").map(({ id }) => id));
   assert.equal(store.records.series.length, 6);
   assert.deepEqual(store.records.series.map((record) => record.status), ["ready", "draft", "planned", "done", "blocked", "archived"]);
   assert.equal(store.records.series[0].producerNotes, undefined);
+  assert.equal(JSON.stringify(store.records).includes("Texte confidentiel"), false);
   assert.equal(sanitizePublicRecord("series", { id: "s2", series: "2", name: "Draft", status: "draft" }).name, "Draft");
 });
 

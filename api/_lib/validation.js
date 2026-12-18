@@ -1,6 +1,6 @@
-import { getModule } from "../../src/production-data.js";
+import { MODULES, getModule } from "../../src/production-data.js";
 
-export const MODULE_IDS = ["series","episodes","scenes","characters","casting","units","costumes","props","equipment","ships","sets","locations","crew","schedule","budget","research","safety","documents"];
+export const MODULE_IDS = MODULES.map(({ id }) => id);
 
 export function validateRecord(moduleId, record) {
   const definition = getModule(moduleId);

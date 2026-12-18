@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS carthago.schema_migrations (
 CREATE TABLE IF NOT EXISTS carthago.production_records (
   id text PRIMARY KEY,
   module_id text NOT NULL CHECK (module_id IN (
-    'series','episodes','scenes','characters','casting','units','costumes','props','equipment','ships','sets','locations','crew','schedule','budget','research','safety','documents'
+    'series','episodes','scenes','characters','casting','units','costumes','props','equipment','ships','sets','locations','crew','schedule','budget','research','safety','documents','script_studio'
   )),
   series_scope text NOT NULL DEFAULT 'shared',
   payload jsonb NOT NULL,

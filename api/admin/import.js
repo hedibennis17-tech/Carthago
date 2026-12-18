@@ -19,9 +19,12 @@ export default async function handler(req, res) {
     const store = migrateStore(candidate);
     const recordsToImport = MODULES.flatMap(({ id: moduleId }) => store.records[moduleId].map((record) => ({ moduleId, record: validateRecord(moduleId, record) })));
     const ids = new Set();
+    const scriptedEpisodes = new Set();
     for (const { record } of recordsToImport) {
       if (ids.has(record.id)) return json(res, 400, { error: `Identifiant dupliqué dans la sauvegarde : ${record.id}.` });
       ids.add(record.id);
+      if (record.episodeId && scriptedEpisodes.has(record.episodeId)) return json(res, 400, { error: `Plusieurs documents Script Studio ciblent l’épisode ${record.episodeId}.` });
+      if (record.episodeId) scriptedEpisodes.add(record.episodeId);
     }
     const sql = neon(process.env.DATABASE_URL);
     const bulkRows = recordsToImport.map(({ moduleId, record }) => ({

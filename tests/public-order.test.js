@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sortEpisodeRecords, sortSeriesRecords } from "../src/record-order.js";
+import { sortEpisodeRecords, sortRecordsBySeries, sortSeriesRecords } from "../src/record-order.js";
 
 test("les épisodes sont triés série 1, 2, 3 puis par numéro, pas par titre", () => {
   const records = [
@@ -22,4 +22,15 @@ test("les fiches des séries sont ordonnées 1, 2, 3, pas 3, 2, 1", () => {
     { id: "series-1", series: "1", name: "Première Guerre" },
   ];
   assert.deepEqual(sortSeriesRecords(records).map(({ series }) => series), ["1", "2", "3"]);
+});
+
+test("les autres modules regroupent par série 1, 2, 3 puis bibliothèque partagée", () => {
+  const records = [
+    { id: "three", series: "3", title: "Alpha" },
+    { id: "shared", series: "shared", title: "Aardvark" },
+    { id: "two", series: "2", title: "Beta" },
+    { id: "one-z", series: "1", title: "Zulu" },
+    { id: "one-a", series: "1", title: "Alpha" },
+  ];
+  assert.deepEqual(sortRecordsBySeries(records, (record) => record.title).map(({ id }) => id), ["one-a", "one-z", "two", "three", "shared"]);
 });

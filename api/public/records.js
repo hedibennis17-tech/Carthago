@@ -13,8 +13,9 @@ export default async function handler(req, res) {
   if (!process.env.DATABASE_URL) return json(res, 503, { error: "La base de production est indisponible." });
   try {
     const db = neon(process.env.DATABASE_URL);
-    const rows = await db`SELECT module_id, payload FROM carthago.production_records ORDER BY module_id, created_at, id LIMIT ${MAX_PUBLIC_ROWS + 1}`;
-    return json(res, 200, { ...createPublicStore(rows.slice(0, MAX_PUBLIC_ROWS), MODULES), truncated: rows.length > MAX_PUBLIC_ROWS });
+    const rows = await db`SELECT module_id, payload FROM carthago.production_records WHERE module_id <> 'script_studio' ORDER BY module_id, created_at, id LIMIT ${MAX_PUBLIC_ROWS + 1}`;
+    const publicModules = MODULES.filter(({ id }) => id !== "script_studio");
+    return json(res, 200, { ...createPublicStore(rows.slice(0, MAX_PUBLIC_ROWS), publicModules), truncated: rows.length > MAX_PUBLIC_ROWS });
   } catch {
     console.error("public-production read failed");
     return json(res, 503, { error: "Les données publiques ne sont pas disponibles pour le moment." });
