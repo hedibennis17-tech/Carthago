@@ -1,10 +1,11 @@
 import { SERIES, EPISODES, CHARACTERS, SOURCES } from "./content.js";
 import { INITIAL_COSTUMES, INITIAL_RESEARCH, INITIAL_SHIPS, INITIAL_UNITS } from "./production-inventory.js";
 import { INITIAL_WEAPON_REFERENCES } from "./weapon-visuals.js";
+import { SCENE_BREAKDOWN_SOURCE } from "./scene-breakdowns.js";
 
 export const STORAGE_KEY = "carthago-one.production.v1";
 export const SCHEMA_VERSION = 1;
-export const PRODUCTION_SEED_VERSION = 2;
+export const PRODUCTION_SEED_VERSION = 4;
 
 const workflowOptions = [
   { value: "draft", fr: "Brouillon", en: "Draft" },
@@ -93,10 +94,17 @@ export const MODULES = [
     field("characters", "Personnages", "Characters", "textarea"),
     field("extras", "Figurants / unités", "Extras / units", "textarea"),
     field("departments", "Départements requis", "Required departments", "textarea"),
+    field("sourceSceneNumber", "Numéro imprimé dans la source", "Printed source scene number", "number"),
+    field("sourceRef", "Provenance précise dans le DOCX", "Exact DOCX source reference", "textarea"),
+    field("sourceVariant", "État du repère source", "Source marker status", "select", [
+      { value: "canonical", fr: "Repère de base — à vérifier", en: "Base marker — review" },
+      { value: "source-number-reuse", fr: "Numéro réutilisé — variante à arbitrer", en: "Reused number — variant to resolve" },
+    ]),
+    field("alignmentNote", "Rattachement au synopsis", "Synopsis alignment", "textarea"),
     field("continuity", "Raccord / continuité", "Continuity notes", "textarea"),
     field("approvals", "Validations obligatoires", "Required approvals", "textarea"),
     field("safetyStatus", "Validation sécurité", "Safety approval", "select", safetyOptions),
-  ], ["episodeRef", "location", "safetyStatus"]),
+  ], ["episodeRef", "location", "sourceRef"]),
 
   moduleDef("characters", { fr: "Personnages", en: "Characters" }, { fr: "Identité, camp, fonction, chronologie, apparence, costumes, accessoires, interprète et présence.", en: "Identity, side, function, chronology, appearance, costumes, props, performer, and availability." }, "name", [
     field("name", "Nom", "Name", "text", null, true),
@@ -297,6 +305,14 @@ export const MODULES = [
     field("reviewer", "Historien / relecteur", "Historian / reviewer"),
     field("validationDate", "Date de validation", "Validation date", "date"),
     field("corrections", "Commentaires / corrections", "Comments / corrections", "textarea"),
+    field("imageUrl", "URL directe d’image (si réutilisable)", "Direct image URL (if reusable)"),
+    field("imageAlt", "Texte alternatif", "Image alt text"),
+    field("imageSourceTitle", "Titre de la source visuelle", "Image source title"),
+    field("imageSourceUrl", "Page source de l’image", "Image source page"),
+    field("imageCredit", "Crédit / auteur", "Credit / author"),
+    field("imageLicense", "Licence / conditions", "License / terms"),
+    field("imageLicenseUrl", "Lien de licence", "License URL"),
+    field("imageHistoricalFit", "Limites chronologiques et historiques", "Historical and chronological limits", "textarea"),
   ], ["historicalStatus", "sourceTitle", "region"]),
 
   moduleDef("safety", { fr: "Sécurité & inspections", en: "Safety & inspections" }, { fr: "Suivi des inspections, responsables, autorisations et contrôles de plateau; aucune procédure d’armement n’est fournie.", en: "Track inspections, leads, permits, and set controls; no weapon-handling procedures are provided." }, "inspection", [
@@ -374,6 +390,38 @@ export function createDemoStore() {
     shootingDay: "",
     status: "draft",
   }));
+  records.scenes = SCENE_BREAKDOWN_SOURCE.map((item) => {
+    const episode = EPISODES.find((candidate) => candidate.series === 1 && candidate.number === item.episodeNumber);
+    const episodeNumber = String(item.episodeNumber).padStart(2, "0");
+    const sceneNumber = String(item.orderInEpisode).padStart(3, "0");
+    const sceneCode = `S1E${episodeNumber}-SC${sceneNumber}`;
+    const episodeRef = `S1 · E${episodeNumber} — ${episode?.title || "Épisode à vérifier"}`;
+    const variantNote = item.sourceVariant === "source-number-reuse"
+      ? `Le document réutilise le numéro imprimé SCÈNE ${item.sourceSceneNumber}. Variante conservée séparément pour arbitrage; ne pas la fusionner ni la considérer comme validée.`
+      : `Repère de base parmi les numéros imprimés; vérifier les passages voisins et les éventuelles versions concurrentes avant validation.`;
+    return {
+      id: `scene-seed-${sceneCode.toLowerCase()}`,
+      series: "1",
+      sceneCode,
+      episodeRef,
+      sequence: `Repère source SCÈNE ${item.sourceSceneNumber} · unité ${sceneNumber}`,
+      heading: item.sourceHeading,
+      location: item.sourceHeading,
+      timeOfDay: item.timeOfDay,
+      estimatedMinutes: "",
+      characters: "À relever dans le passage source; aucune présence n’est déduite du seul en-tête.",
+      extras: "",
+      departments: "À déterminer lors du breakdown de production.",
+      sourceSceneNumber: item.sourceSceneNumber,
+      sourceRef: item.sourceRef,
+      sourceVariant: item.sourceVariant,
+      alignmentNote: `Affectation de travail au synopsis de l’épisode ${item.episodeNumber} « ${episode?.title || "à vérifier"} ». Vérifier la cohérence de l’action et de l’ordre avant validation.`,
+      continuity: `${variantNote} Extrait structurel du scénario fourni, non validé comme fait historique; personnages, durée et raccords restent à relever dans le document.`,
+      approvals: "Relecture du scénario et vérification historique requises.",
+      safetyStatus: "not_checked",
+      status: "draft",
+    };
+  });
   records.units = INITIAL_UNITS.map((item) => ({ ...item }));
   records.ships = INITIAL_SHIPS.map((item) => ({ ...item }));
   records.costumes = INITIAL_COSTUMES.map((item) => ({ ...item }));
@@ -430,6 +478,8 @@ export function migrateStore(parsed) {
     for (const moduleId of ["units", "ships", "costumes", "research"]) mergeMissing(moduleId);
   }
   if (seedVersion < 2) mergeMissing("props");
+  if (seedVersion < 3) mergeMissing("research");
+  if (seedVersion < 4) mergeMissing("scenes");
   return { ...parsed, productionSeedVersion: PRODUCTION_SEED_VERSION, records };
 }
 

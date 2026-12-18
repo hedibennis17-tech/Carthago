@@ -47,6 +47,16 @@ Présenter de façon professionnelle à un producteur (Netflix, Paramount, Amazo
 - **Limite de confidentialité :** le prototype ne possède ni authentification ni chiffrement; ne pas y enregistrer coordonnées personnelles, pièces contractuelles, données bancaires ou informations financières confidentielles. Le navigateur peut effacer les données; l’utilisateur doit exporter ses sauvegardes.
 - Les champs d’échéances, d’autorisations, d’horaires et de budget sont des outils de saisie, pas un calendrier, système comptable ou contrôle juridique automatisé.
 
+## Migration relationnelle partagée — conception en brouillon
+
+- Le propriétaire demande de préparer une architecture de production centralisée à partir du cahier des charges fourni. Le présent site demeure toutefois un prototype local tant qu’une migration authentifiée et relationnelle n’a pas été implémentée et vérifiée.
+- Le schéma cible relie séries, épisodes, séquences, scènes, personnages, interprètes, factions, armées, unités, grades/commandements, mercenaires, costumes, équipements, navires/équipages, animaux, lieux/décors, batailles/événements, sources, images, départements et affectations par relations explicites. Les références en texte libre de l’actuel prototype ne valent pas relations validées.
+- Le cahier des charges fourni est la source du périmètre fonctionnel. Les faits, licences, effectifs, stocks, affectations, budgets et disponibilités doivent toutefois être vérifiés avant de devenir données confirmées. Les champs inconnus restent « à vérifier » ou vides.
+- Les liens visuels transmis sont conservés comme références utilisateur à vérifier : pages de référence, pas nécessairement fichiers directs. N’embarquer ni télécharger une image ni afficher une licence vérifiée sans confirmation de sa provenance, de ses droits et de sa pertinence.
+- La migration est documentée dans `docs/production-data-migration-plan.md`. Elle doit préserver l’export d’origine, importer les anciennes sauvegardes sans écrasement, distinguer les correspondances candidates des relations approuvées et isoler les tests de schéma/écritures.
+- La configuration observée a le serveur et la base gérée désactivés. Les activer nécessite une décision opérationnelle distincte : la base gérée est partagée entre développement et publication, sans copie de développement indépendante ni restauration ponctuelle documentée. Rien n’est activé par la présente étape de conception.
+- Les nouvelles fiches restent en brouillon et en français/anglais. Aucun changement de base, push vers `main` ou publication publique n’est autorisé sans demande explicite.
+
 ## Versions linguistiques
 
 - Version française conservée; miroir anglais statique sous `/en/` et `/en/history.html`, plus espace de production sous `/en/production.html`.
@@ -61,7 +71,7 @@ Présenter de façon professionnelle à un producteur (Netflix, Paramount, Amazo
 - Hannibal est rappelé d’Italie en 203 av. J.-C., perd à Zama en 202 et Carthage accepte la paix en 201. Sa lettre à son épouse, son bébé et un retour motivé par la famille sont des choix fictifs.
 - Hannibal meurt vers 183 av. J.-C., avant la troisième guerre punique (149–146); il ne peut être acteur vivant du siège final.
 - La chute finale concerne la cité et l’État carthaginois; éviter le raccourci « disparition de tout un empire mondial ».
-- Le document joint est une transcription/traduction partiellement corrompue et contient aussi du contexte macédonien. Ses propositions fonctionnelles de production sont reprises comme exigences de prototype; ses noms, dates, lieux, chiffres et visuels ne sont pas acceptés comme données historiques sans vérification. Les liens d’images temporaires ne sont pas utilisés comme visuels du site.
+- Le document joint décrit le système de production souhaité. Ses propositions fonctionnelles sont reprises comme exigences; ses faits historiques, dates, lieux, chiffres et images sont à vérifier. Les références visuelles récemment fournies (Wikimedia Commons, Metropolitan Museum et Google Arts & Culture) restent des liens de source à examiner : elles ne prouvent ni la licence d’utilisation ni la justesse chronologique d’un objet.
 
 ## Livraison
 

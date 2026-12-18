@@ -30,6 +30,16 @@ Structure visée :
 
 `build.js` copie les pages de la racine, `src/`, `assets/` et `public/` dans `dist/`; les nouvelles pages publiques sont donc disponibles au build sans backend.
 
+## Évolution proposée : base de production partagée
+
+Le prototype local ne suffit pas à la synchronisation inter-appareils ni à l’intégrité relationnelle. La cible proposée est une application Web avec API serveur, authentification/permissions, base relationnelle MySQL gérée et stockage séparé pour les médias. Le code navigateur ne reçoit jamais le DSN de la base. Les migrations sont versionnées et additives; les associations plusieurs-à-plusieurs sont stockées par tables de jointure avec leur propre statut, source et notes de validation.
+
+Le schéma fonctionnel visé couvre le graphe narratif (séries, saisons, épisodes, séquences, scènes), les personnes/personnages/casting, factions/armées/unités/rangs/commandement/mercenaires, costumes/armes/protection/artillerie/navires/équipages/animaux, lieux/décors/objets, événements/batailles, sources/images/validations historiques, et les outils d’équipe/planning/inventaire/sécurité/budget. Les liaisons de production restent distinctes des faits historiques.
+
+La migration et le tableau de couverture sont décrits dans `docs/production-data-migration-plan.md`. **Aucune migration technique n’est encore exécutée.** La base gérée n’est pas activée : sa configuration fait partager les données de développement et de publication, sans base de test séparée. Il faudra utiliser un environnement de test isolé pour les migrations/écritures. Les exports JSON locaux restent l’entrée de migration et doivent être explicitement importés par le propriétaire; le serveur ne peut pas lire le `localStorage` d’un autre navigateur.
+
+Les références d’images reçues sont conservées sous forme de pages sources à vérifier. Le stockage média ne reçoit pas ces images avant confirmation de la licence, de l’attribution et de la pertinence historique; l’état et la décision de validation sont attachés à chaque référence.
+
 ## Direction artistique
 
 Trois directions envisagées (probabilités faibles, choix créatif parmi plusieurs pistes) : archive éditoriale de musée (0,07), fresque picturale épique (0,05), dossier de renseignement documentaire contemporain (0,04). Choix : **archive éditoriale de musée**, avec une image d’ouverture cinématographique pour la vitrine et une interface plus opérationnelle pour le centre de gestion.

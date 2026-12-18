@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { EPISODES } from "../src/content.js";
 import {
   MODULES,
   PRODUCTION_SEED_VERSION,
@@ -30,9 +31,29 @@ test("le prototype démarre avec trois séries, 90 épisodes, des personnages et
   assert.equal(store.records.episodes.length, 90);
   assert.ok(store.records.characters.length >= 12);
   assert.ok(store.records.research.length >= 5);
+  assert.ok(store.records.research.some((item) => item.id === "source-user-naval-ram-aegates"));
+  assert.ok(store.records.research.some((item) => item.id === "source-user-punic-stela-baal"));
   assert.equal(getScopedRecords(store, "episodes", "1").length, 30);
   assert.equal(getScopedRecords(store, "episodes", "3").length, 30);
   assert.equal(getScopedRecords(store, "research", "2").length, store.records.research.length);
+});
+
+test("250 fiches de scène sourcées couvrent les 30 épisodes de la série 1 en brouillon", () => {
+  const scenes = createDemoStore().records.scenes;
+  assert.equal(scenes.length, 250);
+  assert.equal(new Set(scenes.map((scene) => scene.id)).size, 250);
+  assert.equal(new Set(scenes.map((scene) => scene.sceneCode)).size, 250);
+  assert.ok(scenes.every((scene) => scene.series === "1" && scene.status === "draft"));
+  assert.ok(scenes.every((scene) => scene.sourceRef.includes("Amilcarcoeurdelion.docx") && /p\. \d+/.test(scene.sourceRef)));
+  assert.ok(scenes.every((scene) => scene.sourceSceneNumber >= 1 && scene.sourceSceneNumber <= 250));
+  assert.equal(scenes.filter((scene) => scene.sourceVariant === "source-number-reuse").length, 29);
+  for (let episodeNumber = 1; episodeNumber <= 30; episodeNumber += 1) {
+    const episode = EPISODES.find((item) => item.series === 1 && item.number === episodeNumber);
+    const episodeScenes = scenes.filter((scene) => scene.episodeRef.includes(`E${String(episodeNumber).padStart(2, "0")} — ${episode.title}`));
+    assert.ok(episodeScenes.length > 0, `au moins une scène pour S1E${episodeNumber}`);
+    assert.ok(episodeScenes.every((scene) => scene.alignmentNote.includes(episode.title)));
+  }
+  assert.ok(scenes.every((scene) => scene.safetyStatus === "not_checked" && scene.estimatedMinutes === ""));
 });
 
 test("les fiches de production sont filtrées par série et partagées sans mélanger les épisodes", () => {
@@ -48,14 +69,14 @@ test("les fiches de production sont filtrées par série et partagées sans mél
 test("CRUD conserve la structure et refuse les modules inconnus", () => {
   let store = createDemoStore();
   store = createRecord(store, "scenes", { series: "1", sceneCode: "S1-E01-SC01", heading: "Arrivée au port", ignored: "not stored" });
-  const created = store.records.scenes[0];
+  const created = store.records.scenes.at(-1);
   assert.equal(created.sceneCode, "S1-E01-SC01");
   assert.equal("ignored" in created, false);
   store = updateRecord(store, "scenes", created.id, { status: "planned", location: "Port reconstitué" });
-  assert.equal(store.records.scenes[0].status, "planned");
-  assert.equal(store.records.scenes[0].location, "Port reconstitué");
+  assert.equal(store.records.scenes.at(-1).status, "planned");
+  assert.equal(store.records.scenes.at(-1).location, "Port reconstitué");
   store = deleteRecord(store, "scenes", created.id);
-  assert.equal(store.records.scenes.length, 0);
+  assert.equal(store.records.scenes.length, 250);
   assert.throws(() => createRecord(store, "unknown", {}), /Unknown production module/);
 });
 
@@ -115,6 +136,7 @@ test("la migration locale ajoute les fiches de départ sans écraser les donnée
   oldStore.records.ships = [];
   oldStore.records.costumes = [];
   oldStore.records.props = [{ id: "user-prop", series: "1", assetName: "Fiche locale conservée" }];
+  oldStore.records.research = [{ id: "user-research", series: "shared", subject: "Fiche historique conservée" }];
   saveStore(storage, oldStore);
 
   const migrated = loadStore(storage);
@@ -122,13 +144,32 @@ test("la migration locale ajoute les fiches de départ sans écraser les donnée
   assert.equal(migrated.records.units.length, 12);
   assert.equal(migrated.records.ships.length, 7);
   assert.equal(migrated.records.costumes.length, 14);
+  assert.equal(migrated.records.scenes.length, 250);
   assert.equal(migrated.records.props.length, 18);
   assert.ok(migrated.records.props.some((item) => item.id === "user-prop"));
+  assert.ok(migrated.records.research.some((item) => item.id === "user-research"));
+  assert.equal(migrated.records.research.filter((item) => item.id.startsWith("source-user-")).length, 5);
   assert.equal(migrated.productionSeedVersion, PRODUCTION_SEED_VERSION);
   saveStore(storage, migrated);
   assert.equal(loadStore(storage).records.units.length, 12);
   assert.equal(loadStore(storage).records.props.length, 18);
+  assert.equal(loadStore(storage).records.research.filter((item) => item.id.startsWith("source-user-")).length, 5);
   assert.equal(storage.getItem(STORAGE_KEY) !== null, true);
+});
+
+test("la migration de scènes ajoute les fiches manquantes tout en préservant les scènes locales", () => {
+  const oldStore = createDemoStore();
+  oldStore.productionSeedVersion = 3;
+  oldStore.records.scenes = [
+    { id: "scene-user-local", series: "1", sceneCode: "PERSONNEL-01", heading: "Fiche locale conservée" },
+    { id: "scene-seed-s1e01-sc001", series: "1", sceneCode: "S1E01-SC001", heading: "Version locale modifiée" },
+  ];
+  const migrated = migrateStore(oldStore);
+  assert.equal(migrated.productionSeedVersion, 4);
+  assert.equal(migrated.records.scenes.length, 251);
+  assert.ok(migrated.records.scenes.some((scene) => scene.id === "scene-user-local"));
+  assert.equal(migrated.records.scenes.find((scene) => scene.id === "scene-seed-s1e01-sc001").heading, "Version locale modifiée");
+  assert.equal(migrateStore(migrated).records.scenes.length, 251);
 });
 
 test("l’import d’une ancienne sauvegarde ajoute les références visuelles sans écraser les fiches locales", () => {
@@ -140,4 +181,22 @@ test("l’import d’une ancienne sauvegarde ajoute les références visuelles s
   assert.equal(imported.records.props.length, 18);
   assert.ok(imported.records.props.some((item) => item.id === "backup-prop"));
   assert.equal(migrateStore(imported).records.props.length, 18);
+});
+
+test("les références reçues séparent images réutilisables, reconstitutions et sources sans image", () => {
+  const records = createDemoStore().records.research.filter((item) => item.id.startsWith("source-user-"));
+  assert.equal(records.length, 5);
+  const ram = records.find((item) => item.id === "source-user-naval-ram-aegates");
+  const corvus = records.find((item) => item.id === "source-user-corvus-reconstruction");
+  const helmet = records.find((item) => item.id === "source-user-met-corinthian-helmet");
+  const stela = records.find((item) => item.id === "source-user-punic-stela-baal");
+  assert.ok(ram.referenceImages.includes("Sb2s3"));
+  assert.ok(ram.referenceImages.includes("CC BY-SA 4.0"));
+  assert.ok(corvus.referenceImages.includes("Lutatius"));
+  assert.ok(corvus.corrections.includes("trirème"));
+  assert.ok(helmet.referenceImages.includes("Aucune image"));
+  assert.ok(helmet.period.includes("VIe–Ve"));
+  assert.ok(stela.referenceImages.includes("© Trustees"));
+  assert.ok(stela.corrections.includes("postérieure"));
+  assert.ok(records.every((item) => item.status === "draft"));
 });
