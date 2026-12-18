@@ -6,6 +6,8 @@
 
 Présenter de façon professionnelle à un producteur (Netflix, Paramount, Amazon ou autre) une trilogie historique télévisée sur les guerres puniques. Le site comprend une vitrine de pitch claire et responsive et, dans un espace séparé, un prototype de gestion de production.
 
+- Les accueils français et anglais proposent un accès direct à la gestion de production. Sur mobile, les rubriques principales sont rassemblées dans un menu hamburger accessible, qui conserve les liens vers les sections narratives, les récits développés, la gestion et le changement de langue.
+
 ## Format du projet
 
 - Trois séries de 30 épisodes chacune, 90 épisodes au total.

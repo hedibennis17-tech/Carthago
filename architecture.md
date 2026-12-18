@@ -2,7 +2,7 @@
 
 ## Produit et structure
 
-Site de présentation bilingue français/anglais, sous forme de dossier éditorial responsive et consultable au clavier, complété par un prototype local de gestion de production. Chaque langue possède une page d’accueil (`/` et `/en/`), une page de récit développé (`/histoire.html` et `/en/history.html`) et une page de gestion (`/production.html` et `/en/production.html`). Les contenus narratifs demeurent séparés des composants d’interface dans `src/content.js` et `src/content.en.js`.
+Site de présentation bilingue français/anglais, sous forme de dossier éditorial responsive et consultable au clavier, complété par un prototype local de gestion de production. Chaque langue possède une page d’accueil (`/` et `/en/`), une page de récit développé (`/histoire.html` et `/en/history.html`) et une page de gestion (`/production.html` et `/en/production.html`). Les accueils offrent un lien direct vers la gestion et une navigation hamburger accessible sur petit écran, avec les rubriques complètes et le sélecteur de langue.
 
 La vitrine narrative reste statique. L’espace de gestion fonctionne côté navigateur, sans API, compte, serveur, base de données ou chiffrement. Il sauvegarde les fiches dans `localStorage` sous une clé versionnée; les origines FR et EN partagent les données sur un même profil de navigateur. Le modèle organise trois espaces par série et une bibliothèque historique partagée. Les sauvegardes JSON peuvent être exportées/importées. Le prototype avertit que les données locales ne sont ni privées ni synchronisées; il ne faut pas y stocker de données personnelles/confidentielles.
 
@@ -15,6 +15,7 @@ Structure visée :
 - `public/production.html` et `public/en/production.html` : espaces de gestion bilingues.
 - `src/content.js` et `src/content.en.js` : séries, 90 épisodes, personnages, règles, teaser, notes historiques et sources.
 - `src/app.js` et `src/app.en.js` : rendu et interactions localisés des vitrines.
+- `src/mobile-menu.js` : ouverture/fermeture clavier et pointeur du menu mobile bilingue.
 - `src/production-data.js` : schéma client, données de démarrage, validation de sauvegarde, migration additive de l’inventaire et opérations CRUD pures.
 - `src/production-inventory.js` : fiches de référence préchargées pour unités, navires et costumes de la série 1, avec statut historique et sources.
 - `src/weapon-visuals.js` : références visuelles d’armes préchargées avec crédits, licences, dates, réserves historiques et chemins d’images locaux.

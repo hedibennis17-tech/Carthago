@@ -10,6 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="/src/styles.css" />
     <script type="module" src="/src/app.js"></script>
+    <script type="module" src="/src/mobile-menu.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Aller au contenu</a>
@@ -18,7 +19,10 @@
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
         <span class="brand-name">LES GUERRES<br />PUNIQUES</span>
       </a>
-      <nav class="main-nav" aria-label="Navigation principale">
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation" aria-label="Ouvrir le menu">
+        <span class="menu-icon" aria-hidden="true"><i></i><i></i><i></i></span><span class="menu-toggle-label">Menu</span>
+      </button>
+      <nav class="main-nav" id="primary-navigation" aria-label="Navigation principale">
         <a href="#trilogie">La trilogie</a>
         <a href="/histoire.html">Récits développés</a>
         <a href="#conducteur">90 épisodes</a>
@@ -40,6 +44,7 @@
           <p class="hero-copy">Trois guerres. Des générations prises dans les décisions de Rome et de Carthage. Une saga où les batailles changent le monde — et où les familles en portent le prix.</p>
           <div class="hero-actions">
             <a class="button button-gold" href="#trilogie">Explorer la trilogie <span aria-hidden="true">↘</span></a>
+            <a class="text-link light-link production-cta" href="/production.html">Ouvrir l’espace de production <span aria-hidden="true">→</span></a>
             <a class="text-link light-link" href="#conducteur">Voir le conducteur <span aria-hidden="true">→</span></a>
           </div>
           <div class="hero-meta"><span>Document de développement</span><span class="meta-separator">/</span><span>Version de travail — ouverte aux révisions</span></div>
