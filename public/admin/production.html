@@ -40,8 +40,6 @@
           <label class="prod-field" for="admin-password"><span>Mot de passe</span><input id="admin-password" name="password" type="password" autocomplete="current-password" required /></label>
           <button class="button-primary" type="submit">Se connecter</button>
           <p id="admin-login-error" class="login-error" role="alert" hidden></p>
-          <button class="button-secondary" id="export-local-backup" type="button" hidden>Télécharger une sauvegarde locale</button>
-          <button class="button-danger" id="continue-with-remote" type="button" hidden>Continuer avec les données Neon après sauvegarde</button>
         </form>
       </div>
     </section>
@@ -61,6 +59,7 @@
         <div class="sidebar-tools">
           <button class="tool-button" id="export-data" type="button">Exporter une sauvegarde JSON</button>
           <label class="tool-button import-button" for="import-file">Importer une sauvegarde JSON<input id="import-file" type="file" accept="application/json,.json" /></label>
+          <button class="tool-button" id="download-local-recovery" type="button" hidden>Télécharger l’archive locale récupérée</button>
           <button class="tool-button" id="admin-logout" type="button">Se déconnecter</button>
           <a class="sidebar-back" href="/">← Retour au dossier de série</a>
         </div>

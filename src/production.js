@@ -1,5 +1,6 @@
 import {
   MODULES,
+  STORAGE_KEY,
   createDemoStore,
   createRecord,
   deleteRecord,
@@ -98,8 +99,8 @@ let currentScope = "all";
 let currentSearch = "";
 let currentStatus = "all";
 let toastTimer;
-let pendingRemoteStore = null;
-let localBackupReady = false;
+let localRecoveryReady = true;
+let localRecoverySource = null;
 let scriptStudioTab = "scenario";
 let scriptStudioEpisodeId = "";
 
@@ -111,6 +112,60 @@ const toast = $("#toast");
 const loginPanel = $("#admin-login");
 const workspacePanel = $("#admin-workspace");
 const loginForm = $("#admin-login-form");
+const LOCAL_RECOVERY_DB = "carthago-one-admin-recovery-v1";
+const LOCAL_RECOVERY_STORE = "snapshots";
+const LOCAL_RECOVERY_KEY = "pre-neon-switch";
+const LOCAL_RECOVERY_MARKER = "carthago-one.local-recovery-archived.v1";
+
+function storeLocalRecoverySnapshot(rawStore) {
+  if (!rawStore) return Promise.resolve(true);
+  if (!globalThis.indexedDB) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let request;
+    try { request = indexedDB.open(LOCAL_RECOVERY_DB, 1); }
+    catch { resolve(false); return; }
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(LOCAL_RECOVERY_STORE)) db.createObjectStore(LOCAL_RECOVERY_STORE, { keyPath: "key" });
+    };
+    request.onerror = () => resolve(false);
+    request.onsuccess = () => {
+      const db = request.result;
+      let transaction;
+      try {
+        transaction = db.transaction(LOCAL_RECOVERY_STORE, "readwrite");
+        transaction.objectStore(LOCAL_RECOVERY_STORE).put({ key: LOCAL_RECOVERY_KEY, archivedAt: new Date().toISOString(), rawStore });
+      } catch { db.close(); resolve(false); return; }
+      transaction.oncomplete = () => {
+        db.close();
+        try { localStorage.setItem(LOCAL_RECOVERY_MARKER, "saved"); } catch { /* The IndexedDB copy is already durable. */ }
+        resolve(true);
+      };
+      transaction.onerror = transaction.onabort = () => { db.close(); resolve(false); };
+    };
+  });
+}
+
+function readLocalRecoverySnapshot() {
+  if (!globalThis.indexedDB) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let request;
+    try { request = indexedDB.open(LOCAL_RECOVERY_DB, 1); }
+    catch { resolve(null); return; }
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(LOCAL_RECOVERY_STORE)) db.createObjectStore(LOCAL_RECOVERY_STORE, { keyPath: "key" });
+    };
+    request.onerror = () => resolve(null);
+    request.onsuccess = () => {
+      const db = request.result;
+      const transaction = db.transaction(LOCAL_RECOVERY_STORE, "readonly");
+      const get = transaction.objectStore(LOCAL_RECOVERY_STORE).get(LOCAL_RECOVERY_KEY);
+      get.onsuccess = () => { const value = get.result?.rawStore || null; db.close(); resolve(value); };
+      get.onerror = () => { db.close(); resolve(null); };
+    };
+  });
+}
 
 function showToast(message, isError = false) {
   toast.textContent = message;
@@ -123,6 +178,10 @@ function showToast(message, isError = false) {
 async function persist(next, message = TEXT.saved) {
   const previous = store;
   try {
+    if (!localRecoveryReady) {
+      localRecoveryReady = await storeLocalRecoverySnapshot(localRecoverySource);
+      if (!localRecoveryReady) throw new Error(t("La sauvegarde automatique locale n’a pas abouti; aucune modification n’a été envoyée.", "Automatic local recovery could not be saved; no changes were sent."));
+    }
     for (const { id: moduleId } of MODULES) {
       const before = new Map(previous.records[moduleId].map((record) => [record.id, record]));
       const after = new Map(next.records[moduleId].map((record) => [record.id, record]));
@@ -693,33 +752,10 @@ async function start() {
       errorBox.hidden = false;
     } finally { button.disabled = false; }
   });
-  $("#export-local-backup")?.addEventListener("click", () => {
-    try {
-      const local = loadStore(localStorage);
-      const blob = new Blob([JSON.stringify(exportBackup(local), null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `carthago-one-local-before-neon-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.append(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
-      localBackupReady = true;
-      $("#continue-with-remote").disabled = false;
-      $("#admin-login-error").textContent = t("Sauvegarde locale téléchargée. Vous pouvez maintenant confirmer la bascule vers Neon.", "Local backup downloaded. You can now confirm switching to Neon.");
-    } catch (error) {
-      $("#admin-login-error").textContent = error.message;
-    }
-  });
-  $("#continue-with-remote")?.addEventListener("click", () => {
-    if (!pendingRemoteStore || !localBackupReady) return;
-    try {
-      store = saveStore(localStorage, pendingRemoteStore);
-      pendingRemoteStore = null;
-      loginPanel.hidden = true;
-      workspacePanel.hidden = false;
-      $("#export-local-backup").hidden = true;
-      $("#continue-with-remote").hidden = true;
-      render();
-    } catch (error) { showToast(error.message, true); }
+  $("#download-local-recovery")?.addEventListener("click", async () => {
+    const raw = await readLocalRecoverySnapshot();
+    if (!raw) { showToast(t("Aucune archive locale récupérable n’est disponible.", "No recoverable local archive is available."), true); return; }
+    saveDownload(`carthago-one-local-recovery-${new Date().toISOString().slice(0, 10)}.json`, raw, "application/json");
   });
   checkSession().then(loadAuthenticatedWorkspace).catch(() => { loginPanel.hidden = false; workspacePanel.hidden = true; });
 }
@@ -728,58 +764,26 @@ async function loadAuthenticatedWorkspace() {
   try {
     let localStore;
     try { localStore = loadStore(localStorage); } catch { localStore = createDemoStore(); }
+    const rawLocalStore = localStorage.getItem(STORAGE_KEY);
     const remote = await loadRemoteStore();
     const localCount = Object.values(localStore.records).reduce((sum, rows) => sum + rows.length, 0);
     const remoteCount = Object.values(remote.records).reduce((sum, rows) => sum + rows.length, 0);
-    const localRecords = Object.entries(localStore.records).flatMap(([moduleId, rows]) => rows.map((record) => ({ moduleId, record })));
-    const remoteById = new Map(Object.entries(remote.records).flatMap(([moduleId, rows]) => rows.map((record) => [`${moduleId}:${record.id}`, record])));
-    const content = (moduleId, record) => JSON.stringify(Object.fromEntries(getModule(moduleId).fields.map(({ key }) => [key, record[key] ?? null])));
-    const conflicts = localRecords.filter(({ moduleId, record }) => {
-      const serverRecord = remoteById.get(`${moduleId}:${record.id}`);
-      return serverRecord && content(moduleId, record) !== content(moduleId, serverRecord);
-    });
-    const localMissing = localRecords.some(({ moduleId, record }) => !remoteById.has(`${moduleId}:${record.id}`));
-    const preserveAndPause = (message) => {
-      pendingRemoteStore = remote;
-      localBackupReady = false;
-      const errorBox = $("#admin-login-error");
-      errorBox.textContent = message;
-      errorBox.hidden = false;
-      $("#export-local-backup").hidden = false;
-      $("#continue-with-remote").hidden = false;
-      $("#continue-with-remote").disabled = true;
-      loginPanel.hidden = false;
-      workspacePanel.hidden = true;
-    };
-    if (conflicts.length) {
-      preserveAndPause(t(
-        `${conflicts.length} fiche(s) locale(s) diffèrent de Neon. Téléchargez d’abord la sauvegarde locale; la bascule ne remplacera rien avant votre confirmation.`,
-        `${conflicts.length} local record(s) differ from Neon. Download a local backup first; nothing will be replaced before your confirmation.`,
-      ));
-      return;
-    }
-    if (localMissing && remoteCount) {
-      if (window.confirm(t(
-        "Des fiches locales ne sont pas dans Neon. Voulez-vous fusionner les fiches manquantes ? Les identifiants déjà présents ne seront jamais écrasés.",
-        "Some local records are not in Neon. Merge the missing records? Existing IDs will never be overwritten.",
-      ))) {
-        await importRemoteBackup(exportBackup(localStore));
-        store = saveStore(localStorage, await loadRemoteStore());
+    if (remoteCount > 0) {
+      if (rawLocalStore && localCount > 0) {
+        localRecoverySource = rawLocalStore;
+        const savedSnapshot = await readLocalRecoverySnapshot();
+        localRecoveryReady = savedSnapshot === rawLocalStore || await storeLocalRecoverySnapshot(rawLocalStore);
       } else {
-        preserveAndPause(t("La base n’a pas été activée dans l’interface pour éviter de perdre des fiches locales. Téléchargez une sauvegarde puis confirmez la bascule.", "The workspace is paused to avoid losing local records. Download a backup, then confirm switching."));
-        return;
+        localRecoverySource = null;
+        localRecoveryReady = true;
       }
-    } else if (remoteCount) {
-      store = saveStore(localStorage, remote);
-    } else if (localCount && window.confirm(t(
-      "Neon est vide. Importer maintenant les fiches présentes dans ce navigateur ? Les données existantes seront conservées.",
-      "Neon is empty. Import the records currently in this browser? Existing data will be preserved.",
-    ))) {
-      await importRemoteBackup(exportBackup(localStore));
-      store = saveStore(localStorage, await loadRemoteStore());
+      store = remote;
+      if (localRecoveryReady) store = saveStore(localStorage, remote);
+      const recoveryButton = $("#download-local-recovery");
+      if (recoveryButton) recoveryButton.hidden = !(await readLocalRecoverySnapshot());
     } else {
       store = localStore;
-      showToast(TEXT.noData);
+      if (localCount) showToast(TEXT.noData);
     }
     loginPanel.hidden = true;
     workspacePanel.hidden = false;

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { scryptSync } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { getSession, setSession, verifyAdminPassword } from "../api/_lib/security.js";
 import { validateRecord } from "../api/_lib/validation.js";
 import { MODULES } from "../src/production-data.js";
@@ -274,4 +275,15 @@ test("l’endpoint public refuse toute méthode autre que GET sans accéder à l
     assert.equal(res.headers.Allow, "GET");
     assert.match(JSON.parse(res.body).error, /lecture seule/);
   }
+});
+
+test("les divergences locales n’empêchent plus l’accès admin et l’archive locale reste récupérable", () => {
+  const source = readFileSync(new URL("../src/production.js", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../public/admin/production.html", import.meta.url), "utf8");
+  assert.match(source, /storeLocalRecoverySnapshot/);
+  assert.match(source, /store = remote/);
+  assert.doesNotMatch(source, /Téléchargez d’abord la sauvegarde locale/);
+  assert.doesNotMatch(source, /preserveAndPause/);
+  assert.doesNotMatch(page, /export-local-backup|continue-with-remote/);
+  assert.match(page, /download-local-recovery/);
 });
