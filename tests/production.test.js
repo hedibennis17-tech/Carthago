@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import {
   MODULES,
+  PRODUCTION_SEED_VERSION,
   STORAGE_KEY,
   createDemoStore,
   createRecord,
@@ -10,6 +12,7 @@ import {
   getScopedRecords,
   isValidStore,
   loadStore,
+  migrateStore,
   parseBackup,
   saveStore,
   updateRecord,
@@ -81,6 +84,29 @@ test("l’inventaire de départ couvre unités, flotte et costumes de la série 
   assert.ok(store.records.costumes.every((item) => item.historicalStatus));
 });
 
+test("la bibliothèque d’armes contient des images locales créditées sans inventaire ni scène inventés", () => {
+  const records = createDemoStore().records.props;
+  assert.equal(records.length, 17);
+  assert.equal(new Set(records.map((item) => item.id)).size, records.length);
+  for (const item of records) {
+    assert.equal(item.series, "1");
+    assert.equal(item.status, "draft");
+    assert.equal(item.quantity, "");
+    assert.equal(item.sceneRefs, "");
+    assert.ok(item.episodeRefs.includes("bibliothèque visuelle"));
+    assert.ok(item.imageUrl.startsWith("/assets/weapons/"));
+    assert.ok(existsSync(new URL(`../public${item.imageUrl}`, import.meta.url)));
+    assert.ok(item.imageAlt);
+    assert.ok(item.imageSourceTitle);
+    assert.ok(item.imageSourceUrl.startsWith("https://"));
+    assert.ok(item.imageCredit);
+    assert.ok(item.imageLicense);
+    assert.ok(item.imageHistoricalFit);
+  }
+  assert.ok(records.some((item) => item.historicalStatus === "to_review"));
+  assert.ok(records.some((item) => item.historicalStatus === "reconstruction"));
+});
+
 test("la migration locale ajoute les fiches de départ sans écraser les données ni les réinsérer", () => {
   const storage = new MemoryStorage();
   const oldStore = createDemoStore();
@@ -88,6 +114,7 @@ test("la migration locale ajoute les fiches de départ sans écraser les donnée
   oldStore.records.units = [{ id: "user-unit", series: "1", unitName: "Fiche locale conservée" }];
   oldStore.records.ships = [];
   oldStore.records.costumes = [];
+  oldStore.records.props = [{ id: "user-prop", series: "1", assetName: "Fiche locale conservée" }];
   saveStore(storage, oldStore);
 
   const migrated = loadStore(storage);
@@ -95,8 +122,22 @@ test("la migration locale ajoute les fiches de départ sans écraser les donnée
   assert.equal(migrated.records.units.length, 12);
   assert.equal(migrated.records.ships.length, 7);
   assert.equal(migrated.records.costumes.length, 14);
-  assert.equal(migrated.productionSeedVersion, 1);
+  assert.equal(migrated.records.props.length, 18);
+  assert.ok(migrated.records.props.some((item) => item.id === "user-prop"));
+  assert.equal(migrated.productionSeedVersion, PRODUCTION_SEED_VERSION);
   saveStore(storage, migrated);
   assert.equal(loadStore(storage).records.units.length, 12);
+  assert.equal(loadStore(storage).records.props.length, 18);
   assert.equal(storage.getItem(STORAGE_KEY) !== null, true);
+});
+
+test("l’import d’une ancienne sauvegarde ajoute les références visuelles sans écraser les fiches locales", () => {
+  const oldStore = createDemoStore();
+  oldStore.productionSeedVersion = 1;
+  oldStore.records.props = [{ id: "backup-prop", series: "1", assetName: "Accessoire saisi par l’utilisateur" }];
+  const imported = parseBackup(JSON.stringify(exportBackup(oldStore)));
+  assert.equal(imported.productionSeedVersion, PRODUCTION_SEED_VERSION);
+  assert.equal(imported.records.props.length, 18);
+  assert.ok(imported.records.props.some((item) => item.id === "backup-prop"));
+  assert.equal(migrateStore(imported).records.props.length, 18);
 });

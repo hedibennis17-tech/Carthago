@@ -17,11 +17,13 @@ Structure visée :
 - `src/app.js` et `src/app.en.js` : rendu et interactions localisés des vitrines.
 - `src/production-data.js` : schéma client, données de démarrage, validation de sauvegarde, migration additive de l’inventaire et opérations CRUD pures.
 - `src/production-inventory.js` : fiches de référence préchargées pour unités, navires et costumes de la série 1, avec statut historique et sources.
+- `src/weapon-visuals.js` : références visuelles d’armes préchargées avec crédits, licences, dates, réserves historiques et chemins d’images locaux.
 - `src/production.js` : interface de gestion, filtres, dialogue d’édition, import/export JSON et persistance locale.
 - `src/production.css` : système visuel responsive du centre de gestion.
 - `src/styles.css` : système visuel de la vitrine narrative.
 - `public/manus-routes.json` et `manus-routes.json` : six routes déclarées pour la prévisualisation.
 - `public/assets/carthage-ruins.jpg` : photo de ruines avec crédit/licence.
+- `public/assets/weapons/` : images d’artefacts et de reconstitutions sous licences vérifiées; `ATTRIBUTIONS.md` contient les crédits, licences, modifications et limites d’usage historique.
 - Visuel de couverture existant : image de concept, pas une reconstitution historique.
 
 `build.js` copie les pages de la racine, `src/`, `assets/` et `public/` dans `dist/`; les nouvelles pages publiques sont donc disponibles au build sans backend.
@@ -46,6 +48,9 @@ Trois directions envisagées (probabilités faibles, choix créatif parmi plusie
 
 - L’image d’ouverture générée par IA représente une scène conceptuelle; elle n’est ni photographie ni reconstitution certifiée.
 - La photo `public/assets/carthage-ruins.jpg` porte le crédit « Neil Rickards, CC BY 2.0, via Wikimedia Commons » et la légende « vestiges actuels de Carthage ».
+- La bibliothèque d’armes utilise des copies locales redimensionnées, sans recadrage ni annotation. Les fiches relient chaque image à sa source, son crédit et sa licence; elles signalent explicitement les artefacts tardifs, les datations incertaines et les reconstructions.
+- Les images d’armes sont des références et non un inventaire. Quantités et scènes restent vides; une migration de seed additive versionnée ajoute les fiches visuelles sans écraser le `localStorage` existant ni les sauvegardes importées.
+- Des lacunes restent visibles : aucune image libre de provenance et droits vérifiés n’a été retenue pour des armes spécifiquement puniques/libyennes, l’équipement numide, certains types de projectiles, plusieurs armes hellénistiques ou plusieurs types de bouclier.
 - Les images temporaires repérées dans le document de production joint ne sont pas réutilisées; leur disponibilité, leur provenance et leurs licences ne sont pas établies.
 - Les sources historiques de départ sont indiquées dans la vitrine et préchargées dans le registre local comme références à contrôler.
 

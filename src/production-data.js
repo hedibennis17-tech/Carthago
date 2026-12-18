@@ -1,8 +1,10 @@
 import { SERIES, EPISODES, CHARACTERS, SOURCES } from "./content.js";
 import { INITIAL_COSTUMES, INITIAL_RESEARCH, INITIAL_SHIPS, INITIAL_UNITS } from "./production-inventory.js";
+import { INITIAL_WEAPON_REFERENCES } from "./weapon-visuals.js";
 
 export const STORAGE_KEY = "carthago-one.production.v1";
 export const SCHEMA_VERSION = 1;
+export const PRODUCTION_SEED_VERSION = 2;
 
 const workflowOptions = [
   { value: "draft", fr: "Brouillon", en: "Draft" },
@@ -156,7 +158,7 @@ export const MODULES = [
     field("continuity", "Raccord / entretien", "Continuity / care", "textarea"),
   ], ["costumeCode", "character", "camp", "condition"]),
 
-  moduleDef("props", { fr: "Accessoires & armes de scène", en: "Props & weapon props" }, { fr: "Objets de plateau par département, responsable, scènes, stockage, transport et inspection de sécurité.", en: "Set items by department, lead, scenes, storage, transport, and safety inspection." }, "assetName", [
+  moduleDef("props", { fr: "Accessoires & armes de scène", en: "Props & weapon props" }, { fr: "Accessoires de plateau et bibliothèque d’images libres; les fiches visuelles ne sont ni un stock ni des affectations de scène.", en: "Set props and an open-image reference library; visual records are not inventory or scene assignments." }, "assetName", [
     field("assetName", "Nom de l’objet", "Item name", "text", null, true),
     field("department", "Département", "Department"),
     field("category", "Catégorie", "Category"),
@@ -164,12 +166,22 @@ export const MODULES = [
     field("quantity", "Quantité", "Quantity", "number"),
     field("responsible", "Responsable désigné", "Assigned custodian"),
     field("episodeRefs", "Scènes / épisodes affectés", "Assigned scenes / episodes", "textarea"),
+    field("sceneRefs", "Scènes liées", "Linked scenes", "textarea"),
     field("storage", "Stockage sécurisé", "Secure storage", "textarea"),
     field("transportPlan", "Transport / transfert", "Transport / handoff", "textarea"),
     field("inspectionDate", "Date d’inspection", "Inspection date", "date"),
     field("safetyStatus", "Statut d’inspection", "Inspection status", "select", safetyOptions),
     field("condition", "État", "Condition"),
     field("historicalReference", "Référence / statut historique", "Historical reference / status", "textarea"),
+    field("imageUrl", "Chemin / URL de l’image", "Image path / URL"),
+    field("imageAlt", "Texte alternatif de l’image", "Image alt text", "textarea"),
+    field("imageSourceTitle", "Titre de la source visuelle", "Image source title"),
+    field("imageSourceUrl", "Lien de la source visuelle", "Image source link"),
+    field("imageCredit", "Crédit photo", "Image credit", "textarea"),
+    field("imageLicense", "Licence / conditions d’utilisation", "License / reuse terms", "textarea"),
+    field("imageLicenseUrl", "Lien de licence", "License URL"),
+    field("imageChanges", "Modifications de l’image", "Image changes", "textarea"),
+    field("imageHistoricalFit", "Limites historiques de l’image", "Historical limits of image", "textarea"),
   ], ["department", "category", "safetyStatus"]),
 
   moduleDef("equipment", { fr: "Matériel technique", en: "Technical equipment" }, { fr: "Matériel image, son, éclairage, transport, sécurité et autres équipements de plateau.", en: "Camera, sound, lighting, transport, safety, and other production equipment." }, "equipmentName", [
@@ -365,6 +377,7 @@ export function createDemoStore() {
   records.units = INITIAL_UNITS.map((item) => ({ ...item }));
   records.ships = INITIAL_SHIPS.map((item) => ({ ...item }));
   records.costumes = INITIAL_COSTUMES.map((item) => ({ ...item }));
+  records.props = INITIAL_WEAPON_REFERENCES.map((item) => ({ ...item }));
   records.characters = CHARACTERS.map((item, index) => ({
     id: `character-${index + 1}`,
     series: "shared",
@@ -390,7 +403,7 @@ export function createDemoStore() {
   })).concat(INITIAL_RESEARCH.map((item) => ({ ...item })));
   return {
     schemaVersion: SCHEMA_VERSION,
-    productionSeedVersion: 1,
+    productionSeedVersion: PRODUCTION_SEED_VERSION,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     records,
@@ -400,6 +413,24 @@ export function createDemoStore() {
 export function isValidStore(value) {
   if (!value || typeof value !== "object" || value.schemaVersion !== SCHEMA_VERSION || !value.records || typeof value.records !== "object") return false;
   return MODULES.every(({ id }) => Array.isArray(value.records[id]) && value.records[id].every((item) => item && typeof item === "object" && typeof item.id === "string"));
+}
+
+export function migrateStore(parsed) {
+  if (!isValidStore(parsed)) throw new Error("Local data uses an unsupported structure. Keep it unchanged and restore from a valid backup.");
+  const seedVersion = Number(parsed.productionSeedVersion) || 0;
+  if (seedVersion >= PRODUCTION_SEED_VERSION) return parsed;
+  const starter = createDemoStore();
+  const records = { ...parsed.records };
+  const mergeMissing = (moduleId) => {
+    const existing = new Set(records[moduleId].map((item) => item.id));
+    const missing = starter.records[moduleId].filter((item) => !existing.has(item.id));
+    records[moduleId] = [...records[moduleId], ...missing];
+  };
+  if (seedVersion < 1) {
+    for (const moduleId of ["units", "ships", "costumes", "research"]) mergeMissing(moduleId);
+  }
+  if (seedVersion < 2) mergeMissing("props");
+  return { ...parsed, productionSeedVersion: PRODUCTION_SEED_VERSION, records };
 }
 
 export function loadStore(storage) {
@@ -412,15 +443,7 @@ export function loadStore(storage) {
     throw new Error("Local data is not valid JSON. Keep it unchanged and restore from a valid backup.");
   }
   if (!isValidStore(parsed)) throw new Error("Local data uses an unsupported structure. Keep it unchanged and restore from a valid backup.");
-  if ((parsed.productionSeedVersion || 0) >= 1) return parsed;
-  const starter = createDemoStore();
-  const records = { ...parsed.records };
-  for (const moduleId of ["units", "ships", "costumes", "research"]) {
-    const existing = new Set(records[moduleId].map((item) => item.id));
-    const missing = starter.records[moduleId].filter((item) => !existing.has(item.id));
-    records[moduleId] = [...records[moduleId], ...missing];
-  }
-  return { ...parsed, productionSeedVersion: 1, records };
+  return migrateStore(parsed);
 }
 
 export function saveStore(storage, store) {
@@ -439,7 +462,7 @@ export function parseBackup(text) {
   }
   const candidate = parsed?.data?.records ? parsed.data : parsed;
   if (!isValidStore(candidate)) throw new Error("Backup version or module structure is not supported.");
-  return candidate;
+  return migrateStore(candidate);
 }
 
 export function exportBackup(store) {

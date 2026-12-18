@@ -77,6 +77,7 @@ const TEXT = {
   importConfirm: t("Remplacer toutes les données locales par cette sauvegarde ? Exporte d’abord les données actuelles si tu veux les conserver.", "Replace all local data with this backup? Export current data first if you want to keep it."),
   importSize: t("La sauvegarde dépasse la taille maximale de 10 Mo.", "The backup exceeds the 10 MB file-size limit."),
   unsupported: t("Ce navigateur ne prend pas en charge les fenêtres de formulaire. Essaie un navigateur récent.", "This browser does not support the form dialog. Try a recent browser."),
+  weaponLibraryNotice: t("Bibliothèque visuelle uniquement : ces images montrent des objets de collection ou des reconstitutions libres, pas un stock d’armes de plateau. Crédits, licences et limites chronologiques sont indiqués sur chaque fiche. Aucune scène précise n’est affectée. Des lacunes restent sans image libre de provenance vérifiée : armes puniques/libyennes spécifiques, équipement numide, arcs et flèches, funda elle-même, verutum, phalarica, sarissa, dory complet et plusieurs types de boucliers.", "Visual library only: these images show collection objects or openly licensed reconstructions, not an inventory of set weapons. Each record lists credits, licenses, and chronological limits. No specific scene is assigned. Some gaps remain without a verified openly reusable image: specifically Punic/Libyan weapons, Numidian equipment, bows and arrows, the sling itself, verutum, phalarica, sarissa, a complete dory, and several shield types."),
 };
 
 let store;
@@ -213,6 +214,36 @@ function recordSummary(definition, record) {
   }).filter(Boolean).slice(0, 3).join(" · ");
 }
 
+function safeImageUrl(value = "") {
+  const raw = String(value).trim();
+  if (raw.startsWith("/assets/") && !raw.startsWith("//") && !raw.includes("..")) return raw;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function safeExternalUrl(value = "") {
+  try {
+    const url = new URL(String(value).trim());
+    return url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function renderReferenceImage(record) {
+  const imageUrl = safeImageUrl(record.imageUrl);
+  if (!imageUrl) return "";
+  const sourceUrl = safeExternalUrl(record.imageSourceUrl);
+  const licenseUrl = safeExternalUrl(record.imageLicenseUrl);
+  const sourceTitle = record.imageSourceTitle || t("Page source", "Source page");
+  const licenseText = record.imageLicense || t("Licence non renseignée", "License not provided");
+  return `<figure class="record-reference-image"><img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(record.imageAlt || moduleTitle(getModule("props"), record))}" loading="lazy" decoding="async"/><figcaption>${sourceUrl ? `<a class="image-source-link" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(sourceTitle)} ↗</a>` : `<span class="image-source-link">${escapeHtml(sourceTitle)}</span>`}<p class="image-credit"><strong>${escapeHtml(t("Crédit", "Credit"))} :</strong> ${escapeHtml(record.imageCredit || t("À compléter", "To be completed"))}</p><p class="image-license"><strong>${escapeHtml(t("Licence", "License"))} :</strong> ${licenseUrl ? `<a href="${escapeHtml(licenseUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(licenseText)}</a>` : escapeHtml(licenseText)}</p>${record.imageHistoricalFit ? `<p class="image-historical-fit">${escapeHtml(record.imageHistoricalFit)}</p>` : ""}${record.imageChanges ? `<small class="image-changes">${escapeHtml(record.imageChanges)}</small>` : ""}</figcaption></figure>`;
+}
+
 function renderModule(moduleId) {
   const definition = getModule(moduleId);
   if (!definition) return renderDashboard();
@@ -228,12 +259,15 @@ function renderModule(moduleId) {
     const title = moduleTitle(definition, record);
     const summary = recordSummary(definition, record);
     const status = record.status || "draft";
-    return `<article class="record-row"><div class="record-main"><span class="record-eyebrow">${escapeHtml(TEXT.scopeLabel(record.series || "shared"))}</span><h2 class="record-title">${escapeHtml(title)}</h2><p class="record-summary">${escapeHtml(summary || definition.description[lang])}</p><div class="record-meta"><span class="status-tag" data-status="${escapeHtml(status)}">${escapeHtml(currentStatusLabel(status))}</span>${record.historicalStatus ? `<span class="scope-tag">${escapeHtml(fieldValueLabel(definition, "historicalStatus", record.historicalStatus))}</span>` : ""}</div></div><div class="record-actions"><button class="button-secondary small-button" type="button" data-edit="${escapeHtml(record.id)}">${escapeHtml(TEXT.edit)}</button><button class="button-danger small-button" type="button" data-delete="${escapeHtml(record.id)}">${escapeHtml(TEXT.delete)}</button></div></article>`;
+    const image = moduleId === "props" ? renderReferenceImage(record) : "";
+    return `<article class="record-row${image ? " record-with-image" : ""}">${image}<div class="record-main"><span class="record-eyebrow">${escapeHtml(TEXT.scopeLabel(record.series || "shared"))}</span><h2 class="record-title">${escapeHtml(title)}</h2><p class="record-summary">${escapeHtml(summary || definition.description[lang])}</p><div class="record-meta"><span class="status-tag" data-status="${escapeHtml(status)}">${escapeHtml(currentStatusLabel(status))}</span>${record.historicalStatus ? `<span class="scope-tag">${escapeHtml(fieldValueLabel(definition, "historicalStatus", record.historicalStatus))}</span>` : ""}</div></div><div class="record-actions"><button class="button-secondary small-button" type="button" data-edit="${escapeHtml(record.id)}">${escapeHtml(TEXT.edit)}</button><button class="button-danger small-button" type="button" data-delete="${escapeHtml(record.id)}">${escapeHtml(TEXT.delete)}</button></div></article>`;
   }).join("") : `<div class="empty-state"><strong>${escapeHtml(TEXT.noResultsTitle)}</strong><p>${escapeHtml(TEXT.noResultsText)}</p><button class="button-primary" type="button" data-add-record>${escapeHtml(TEXT.addFirst)}</button></div>`;
+  const libraryNotice = moduleId === "props" ? `<aside class="weapon-library-notice"><strong>${escapeHtml(t("Repères d’usage", "Reference guide"))}</strong><p>${escapeHtml(TEXT.weaponLibraryNotice)}</p><a href="/assets/weapons/ATTRIBUTIONS.md" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Voir le registre complet des crédits et licences", "View the complete credits and licenses register"))} ↗</a></aside>` : "";
 
   mainContent.innerHTML = `
     <div class="page-kicker">${escapeHtml(t("ESPACE", "WORKSPACE"))} · ${escapeHtml(TEXT.scopeLabel(currentScope))}</div>
     <div class="page-head"><div><h1 class="page-title">${escapeHtml(optionLabel(definition.label))}</h1><p class="page-description">${escapeHtml(definition.description[lang])}</p></div><button class="button-primary" type="button" data-add-record>${escapeHtml(TEXT.newRecord)}</button></div>
+    ${libraryNotice}
     <div class="module-toolbar"><div class="filter-group"><input class="search-input" id="record-search" type="search" value="${escapeHtml(currentSearch)}" placeholder="${escapeHtml(TEXT.search)}" aria-label="${escapeHtml(TEXT.search)}"/><select class="filter-select" id="status-filter" aria-label="${escapeHtml(TEXT.allStatuses)}"><option value="all">${escapeHtml(TEXT.allStatuses)}</option>${["draft", "planned", "in_progress", "ready", "blocked", "done", "archived"].map((status) => `<option value="${status}" ${currentStatus === status ? "selected" : ""}>${escapeHtml(currentStatusLabel(status))}</option>`).join("")}</select></div><span class="record-count">${escapeHtml(TEXT.found(filtered.length))} · ${rows.length} ${escapeHtml(t("dans l’espace", "in workspace"))}</span></div>
     <div class="record-list">${recordMarkup}</div>`;
 
