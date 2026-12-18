@@ -342,7 +342,7 @@ function openEditor(moduleId, recordId = null) {
     const next = record ? updateRecord(store, moduleId, record.id, values) : createRecord(store, moduleId, values);
     if (await persist(next)) dialog.close();
   });
-  $("[data-close-dialog]", dialog).forEach((button) => button.addEventListener("click", () => dialog.close()));
+  dialog.querySelectorAll("[data-close-dialog]").forEach((button) => button.addEventListener("click", () => dialog.close()));
   const deleteButton = $("[data-dialog-delete]", dialog);
   if (deleteButton && record) deleteButton.addEventListener("click", () => removeRecord(moduleId, record.id));
   dialog.showModal();
