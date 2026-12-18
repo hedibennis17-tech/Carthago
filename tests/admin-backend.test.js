@@ -5,7 +5,7 @@ import { scryptSync } from "node:crypto";
 import { getSession, setSession, verifyAdminPassword } from "../api/_lib/security.js";
 import { validateRecord } from "../api/_lib/validation.js";
 import { MODULES } from "../src/production-data.js";
-import { createPublicStore, PUBLIC_FIELDS, PUBLIC_STATUSES, sanitizePublicRecord } from "../src/public-fields.js";
+import { createPublicStore, PUBLIC_FIELDS, sanitizePublicRecord } from "../src/public-fields.js";
 import recordsHandler from "../api/admin/records.js";
 import publicRecordsHandler from "../api/public/records.js";
 import sessionHandler from "../api/auth/session.js";
@@ -116,7 +116,6 @@ test("seule l’adresse administrateur configurée peut ouvrir une session", asy
 
 test("la projection publique couvre précisément les 18 rubriques et ignore les champs privés", () => {
   assert.equal(Object.keys(PUBLIC_FIELDS).length, 18);
-  assert.deepEqual(PUBLIC_STATUSES, ["ready", "done"]);
   assert.deepEqual(new Set(Object.keys(PUBLIC_FIELDS)), new Set(MODULES.map(({ id }) => id)));
   const privateFields = {
     series: ["producerNotes"], episodes: ["shootingDay"], scenes: ["location", "sourceRef", "approvals", "safetyStatus"],
@@ -175,13 +174,15 @@ test("la réponse publique expose les 18 tableaux et n’inclut aucune rubrique 
     { module_id: "series", payload: { id: "s2", series: "2", name: "Draft", status: "draft" } },
     { module_id: "series", payload: { id: "s3", series: "3", name: "Planned", status: "planned" } },
     { module_id: "series", payload: { id: "s4", series: "1", name: "Complete", status: "done" } },
+    { module_id: "series", payload: { id: "s5", series: "2", name: "Blocked", status: "blocked" } },
+    { module_id: "series", payload: { id: "s6", series: "3", name: "Archived", status: "archived" } },
     { module_id: "unknown", payload: { id: "x", secret: "ignore" } },
   ], MODULES);
   assert.deepEqual(Object.keys(store.records), MODULES.map(({ id }) => id));
-  assert.equal(store.records.series.length, 2);
-  assert.deepEqual(store.records.series.map((record) => record.status), ["ready", "done"]);
+  assert.equal(store.records.series.length, 6);
+  assert.deepEqual(store.records.series.map((record) => record.status), ["ready", "draft", "planned", "done", "blocked", "archived"]);
   assert.equal(store.records.series[0].producerNotes, undefined);
-  assert.equal(sanitizePublicRecord("series", { id: "s2", series: "2", name: "Draft", status: "draft" }), null);
+  assert.equal(sanitizePublicRecord("series", { id: "s2", series: "2", name: "Draft", status: "draft" }).name, "Draft");
 });
 
 test("l’endpoint public refuse toute méthode autre que GET sans accéder à la base", async () => {

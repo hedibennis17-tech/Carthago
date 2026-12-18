@@ -19,8 +19,6 @@ export const PUBLIC_FIELDS = Object.freeze({
   documents: ["series"],
 });
 
-export const PUBLIC_STATUSES = Object.freeze(["ready", "done"]);
-
 const EMAIL = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const PHONE = /(?<![A-Z0-9])(?:\+?\d[\d ().-]{7,}\d)(?![A-Z0-9])/gi;
 
@@ -48,7 +46,6 @@ function publicUrl(value, { image = false } = {}) {
 export function sanitizePublicRecord(moduleId, record) {
   const allowed = PUBLIC_FIELDS[moduleId];
   if (!allowed || !record || typeof record !== "object" || Array.isArray(record)) return null;
-  if (!PUBLIC_STATUSES.includes(record.status)) return null;
   const result = {};
   for (const key of allowed) {
     const value = record[key];
@@ -72,7 +69,6 @@ export function createPublicStore(rows, modules) {
   const records = Object.fromEntries(modules.map(({ id }) => [id, []]));
   for (const row of rows) {
     if (!records[row.module_id]) continue;
-    if (!PUBLIC_STATUSES.includes(row.payload?.status)) continue;
     const clean = sanitizePublicRecord(row.module_id, row.payload);
     if (clean) records[row.module_id].push(clean);
   }
