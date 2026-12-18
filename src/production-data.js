@@ -52,7 +52,12 @@ const statusField = field("status", "État de production", "Production status", 
 const historyField = field("historicalStatus", "Statut historique", "Historical status", "select", historyOptions);
 
 function moduleDef(id, label, description, titleField, fields, listFields = []) {
-  const completeFields = [seriesField, ...fields];
+  const mediaFields = [...fields];
+  const imageFieldIndex = mediaFields.findIndex((item) => item.key === "imageUrl");
+  if (imageFieldIndex >= 0) mediaFields[imageFieldIndex] = { ...mediaFields[imageFieldIndex], type: "media-image" };
+  else mediaFields.push(field("imageUrl", "Image principale — URL ou téléversement", "Main image — URL or upload", "media-image"));
+  if (!mediaFields.some((item) => item.key === "imageAlt")) mediaFields.push(field("imageAlt", "Description de l’image", "Image description"));
+  const completeFields = [seriesField, ...mediaFields];
   if (!completeFields.some((item) => item.key === "status")) completeFields.push(statusField);
   return { id, label, description, titleField, fields: completeFields, listFields };
 }

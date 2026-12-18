@@ -1,5 +1,6 @@
 import { handleUpload } from "@vercel/blob/client";
 import { getSession, json, originAllowed } from "../_lib/security.js";
+import { getModule } from "../../src/production-data.js";
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"];
 const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
@@ -28,22 +29,29 @@ export default async function handler(req, res) {
         if (!session) throw Object.assign(new Error("Authentification requise."), { status: 401 });
         if (!req.headers.origin || !originAllowed(req)) throw Object.assign(new Error("Origine non autorisée."), { status: 403 });
 
-        if (typeof pathname !== "string" || pathname.length > 300 || pathname.startsWith("/") || pathname.includes("..") || pathname.includes("\\") || !pathname.startsWith("episode-media/episodes/")) {
+        const pathMatch = typeof pathname === "string"
+          ? pathname.match(/^production-media\/([a-z-]+)\/([A-Za-z0-9_-]{1,160})\/(image|trailer)-\d{10,}\.(jpg|png|webp|avif|mp4|webm|mov)$/)
+          : null;
+        if (!pathMatch || pathname.length > 300 || pathname.includes("..") || !getModule(pathMatch[1])) {
           throw Object.assign(new Error("Chemin de fichier invalide."), { status: 400 });
         }
 
         let payload;
         try { payload = JSON.parse(clientPayload || "{}"); }
         catch { throw Object.assign(new Error("Type de média invalide."), { status: 400 }); }
-        const isImage = payload.purpose === "image";
-        const isTrailer = payload.purpose === "trailer";
-        if (!isImage && !isTrailer) throw Object.assign(new Error("Type de média invalide."), { status: 400 });
+        const [, moduleId, , purpose, extension] = pathMatch;
+        const isImage = purpose === "image";
+        const isTrailer = purpose === "trailer";
+        const allowedExtensions = isImage ? ["jpg", "png", "webp", "avif"] : ["mp4", "webm", "mov"];
+        if ((!isImage && !isTrailer) || (isTrailer && moduleId !== "episodes") || payload.moduleId !== moduleId || payload.purpose !== purpose || !allowedExtensions.includes(extension)) {
+          throw Object.assign(new Error("Type de média invalide."), { status: 400 });
+        }
 
         return {
           allowedContentTypes: isImage ? IMAGE_TYPES : VIDEO_TYPES,
           maximumSizeInBytes: isImage ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES,
           addRandomSuffix: true,
-          tokenPayload: JSON.stringify({ purpose: payload.purpose }),
+          tokenPayload: JSON.stringify({ purpose, moduleId }),
         };
       },
     });

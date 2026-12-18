@@ -13,6 +13,7 @@ import {
 } from "./production-data.js";
 import { checkSession, createRemoteRecord, deleteRemoteRecord, importRemoteBackup, loadRemoteStore, login, logout, updateRemoteRecord } from "./admin-api.js";
 import { upload } from "@vercel/blob/client";
+import { compareSeriesRecords } from "./record-order.js";
 
 const lang = document.documentElement.lang === "en" ? "en" : "fr";
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -76,7 +77,7 @@ const TEXT = {
   uploadFailed: t("Échec du téléversement :", "Upload failed:"),
   uploadFileType: t("Format refusé. Images : JPEG, PNG, WebP, AVIF. Vidéos : MP4, WebM, MOV.", "Unsupported format. Images: JPEG, PNG, WebP, AVIF. Videos: MP4, WebM, MOV."),
   uploadTooLarge: t("Fichier trop volumineux (20 Mo pour une image, 200 Mo pour une vidéo).", "File too large (20 MB for an image, 200 MB for a video)."),
-  uploadNeedsEpisode: t("Renseigne d’abord le numéro de série et le numéro d’épisode.", "Enter the series and episode number first."),
+  uploadPublicWarning: t("Stockage Blob à URL publique : téléverse uniquement des images partageables. Aucun document, visage, site sensible ou contenu confidentiel.", "Blob storage URLs are public: upload only shareable images. No documents, faces, sensitive locations, or confidential content."),
   uploadInProgress: t("Attends la fin du téléversement avant d’enregistrer.", "Wait for the upload to finish before saving."),
   duplicateEpisode: t("Ce numéro d’épisode existe déjà dans cette série.", "This episode number already exists in this series."),
   mediaPreview: t("L’aperçu du média apparaîtra ici.", "The media preview will appear here."),
@@ -269,7 +270,7 @@ function renderModule(moduleId) {
     const matchesStatus = currentStatus === "all" || record.status === currentStatus;
     return matchesSearch && matchesStatus;
   });
-  const sorted = filtered.sort((a, b) => moduleTitle(definition, a).localeCompare(moduleTitle(definition, b), lang));
+  const sorted = filtered.sort((a, b) => moduleId === "series" ? compareSeriesRecords(a, b) : moduleTitle(definition, a).localeCompare(moduleTitle(definition, b), lang));
   const recordMarkup = sorted.length ? sorted.map((record) => {
     const title = moduleTitle(definition, record);
     const summary = recordSummary(definition, record);
@@ -328,7 +329,7 @@ function renderInput(item, value, id, moduleId) {
   if (item.type === "media-image" || item.type === "media-video") {
     const isImage = item.type === "media-image";
     const accept = isImage ? "image/jpeg,image/png,image/webp,image/avif" : "video/mp4,video/webm,video/quicktime";
-    return `<div class="prod-field wide episode-media-field"><label for="${id}"><span>${escapeHtml(label)}</span></label><input id="${id}" name="${escapeHtml(item.key)}" type="url" value="${escapeHtml(value)}" placeholder="https://…" data-media-url="${escapeHtml(item.key)}"/><div class="media-upload-row"><label class="media-file-picker">${escapeHtml(TEXT.uploadButton)}<input type="file" accept="${accept}" data-media-upload="${escapeHtml(item.key)}"/></label><span class="media-upload-status" data-media-status="${escapeHtml(item.key)}" aria-live="polite"></span></div><div class="media-preview" data-media-preview="${escapeHtml(item.key)}">${episodeMediaPreview(item.type, value)}</div></div>`;
+    return `<div class="prod-field wide episode-media-field"><label for="${id}"><span>${escapeHtml(label)}</span></label><input id="${id}" name="${escapeHtml(item.key)}" type="url" value="${escapeHtml(value)}" placeholder="https://…" data-media-url="${escapeHtml(item.key)}"/><div class="media-upload-row"><label class="media-file-picker">${escapeHtml(TEXT.uploadButton)}<input type="file" accept="${accept}" data-media-upload="${escapeHtml(item.key)}"/></label><span class="media-upload-status" data-media-status="${escapeHtml(item.key)}" aria-live="polite"></span></div>${isImage ? `<small class="media-public-warning">${escapeHtml(TEXT.uploadPublicWarning)}</small>` : ""}<div class="media-preview" data-media-preview="${escapeHtml(item.key)}">${episodeMediaPreview(item.type, value)}</div></div>`;
   }
   if (item.type === "textarea") {
     const rows = moduleId === "episodes" ? (item.key === "synopsis" ? 10 : ["roles", "locations", "objective"].includes(item.key) ? 5 : 4) : 3;
@@ -359,6 +360,7 @@ function openEditor(moduleId, recordId = null) {
   dialog.innerHTML = `<form method="dialog" id="record-form" class="dialog-inner"><div class="dialog-head"><div><h2 id="dialog-title">${escapeHtml(record ? TEXT.editTitle : TEXT.addTitle)} · ${escapeHtml(optionLabel(definition.label))}</h2><p>${escapeHtml(TEXT.formNote)}</p></div><button class="dialog-close" type="button" data-close-dialog aria-label="${escapeHtml(TEXT.cancel)}">×</button></div><div class="form-grid">${fields}</div><div class="dialog-actions"><button class="button-danger small-button" type="button" data-dialog-delete ${record ? "" : "hidden"}>${escapeHtml(TEXT.delete)}</button><div class="dialog-actions-right"><button class="button-secondary" type="button" data-close-dialog>${escapeHtml(TEXT.cancel)}</button><button class="button-primary" type="submit">${escapeHtml(record ? TEXT.save : TEXT.create)}</button></div></div></form>`;
   const form = $("#record-form", dialog);
   let uploadingMedia = false;
+  const uploadFolder = String(record?.id || `draft-${globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2)}`).replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 160);
   form.querySelectorAll("[data-media-url]").forEach((control) => control.addEventListener("input", () => {
     const key = control.dataset.mediaUrl;
     const preview = form.querySelector(`[data-media-preview="${key}"]`);
@@ -374,14 +376,11 @@ function openEditor(moduleId, recordId = null) {
     const maximum = isImage ? 20 * 1024 * 1024 : 200 * 1024 * 1024;
     const status = form.querySelector(`[data-media-status="${key}"]`);
     const urlControl = form.elements.namedItem(key);
-    const series = form.elements.namedItem("series")?.value;
-    const episodeNumber = Number(form.elements.namedItem("episodeNumber")?.value);
     if (!acceptedTypes.includes(file.type)) { if (status) status.textContent = TEXT.uploadFileType; fileControl.value = ""; return; }
     if (file.size > maximum) { if (status) status.textContent = TEXT.uploadTooLarge; fileControl.value = ""; return; }
-    if (!series || !Number.isInteger(episodeNumber) || episodeNumber < 1) { if (status) status.textContent = TEXT.uploadNeedsEpisode; fileControl.value = ""; return; }
     const purpose = isImage ? "image" : "trailer";
     const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" })[file.type];
-    const pathname = `episode-media/episodes/series-${encodeURIComponent(series)}/episode-${episodeNumber}/${purpose}-${Date.now()}.${extension}`;
+    const pathname = `production-media/${moduleId}/${uploadFolder}/${purpose}-${Date.now()}.${extension}`;
     uploadingMedia = true;
     if (status) status.textContent = TEXT.uploadStarting;
     try {
@@ -389,7 +388,7 @@ function openEditor(moduleId, recordId = null) {
         access: "public",
         handleUploadUrl: "/api/admin/episode-media",
         contentType: file.type,
-        clientPayload: JSON.stringify({ purpose }),
+        clientPayload: JSON.stringify({ purpose, moduleId }),
         multipart: file.size > 8 * 1024 * 1024,
         onUploadProgress: ({ percentage }) => { if (status) status.textContent = `${TEXT.uploadStarting} ${Math.round(percentage)}%`; },
       });

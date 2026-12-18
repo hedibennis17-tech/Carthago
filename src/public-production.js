@@ -1,5 +1,6 @@
 import { MODULES, getModule } from "./production-data.js";
 import { PUBLIC_FIELDS } from "./public-fields.js";
+import { compareEpisodeRecords, compareSeriesRecords } from "./record-order.js";
 
 const lang = document.documentElement.lang === "en" ? "en" : "fr";
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -73,6 +74,24 @@ function titleFor(definition, record) {
   return `${TEXT.title} · ${String(record.id || "").slice(-8)}`;
 }
 
+function safePublicImageUrl(value = "") {
+  const raw = String(value).trim();
+  if (raw.startsWith("/assets/") && !raw.startsWith("//") && !raw.includes("..")) return raw;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function renderPublicImage(record) {
+  const src = safePublicImageUrl(record.imageUrl);
+  if (!src) return "";
+  const alt = record.imageAlt || record.title || record.name || record.assetName || record.subject || "";
+  return `<figure class="episode-public-image"><img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async"/></figure>`;
+}
+
 function fieldLabel(definition, key) {
   const field = definition.fields.find((item) => item.key === key);
   return field?.label?.[lang] || field?.label?.fr || key;
@@ -117,15 +136,16 @@ function renderModule(moduleId) {
     const matchesSearch = !needle || normalize(Object.values(record).join(" ")).includes(needle);
     const matchesStatus = currentStatus === "all" || record.status === currentStatus;
     return matchesSearch && matchesStatus;
-  }).sort((a, b) => titleFor(definition, a).localeCompare(titleFor(definition, b), lang));
+  }).sort((a, b) => moduleId === "episodes" ? compareEpisodeRecords(a, b) : moduleId === "series" ? compareSeriesRecords(a, b) : titleFor(definition, a).localeCompare(titleFor(definition, b), lang));
   const hasStatus = PUBLIC_FIELDS[moduleId].includes("status");
   const markup = filtered.length ? filtered.map((record) => {
-    const details = publicKeys.filter((key) => record[key] !== undefined && record[key] !== "").map((key) => `<div class="public-field"><dt>${escapeHtml(fieldLabel(definition, key))}</dt><dd>${escapeHtml(fieldValue(definition, key, record[key]))}</dd></div>`).join("");
+    const details = publicKeys.filter((key) => !["imageUrl", "imageAlt"].includes(key) && record[key] !== undefined && record[key] !== "").map((key) => `<div class="public-field"><dt>${escapeHtml(fieldLabel(definition, key))}</dt><dd>${escapeHtml(fieldValue(definition, key, record[key]))}</dd></div>`).join("");
+    const image = publicKeys.includes("imageUrl") ? renderPublicImage(record) : "";
     const status = record.status || record.historicalStatus;
     const statusField = definition.fields.find((item) => item.key === (record.status ? "status" : "historicalStatus"));
     const statusLabel = statusField?.options?.find((item) => item.value === status)?.[lang] || status;
     const emptyMessage = moduleId === "safety" ? TEXT.safety : moduleId === "documents" ? TEXT.document : moduleId === "budget" ? TEXT.budget : moduleId === "crew" ? TEXT.crew : TEXT.restricted;
-    return `<article class="record-row public-record"><div class="record-main"><span class="record-eyebrow">${escapeHtml(scopeLabel(record.series || "shared"))}</span><h2 class="record-title">${escapeHtml(titleFor(definition, record))}</h2>${details ? `<dl class="public-record-fields">${details}</dl>` : `<p class="record-summary">${escapeHtml(emptyMessage)}</p>`}<div class="record-meta">${status && statusLabel ? `<span class="status-tag" data-status="${escapeHtml(status)}">${escapeHtml(statusLabel)}</span>` : ""}${record.series ? `<span class="scope-tag">${escapeHtml(scopeLabel(record.series))}</span>` : ""}</div></div></article>`;
+    return `<article class="record-row public-record"><div class="record-main"><span class="record-eyebrow">${escapeHtml(scopeLabel(record.series || "shared"))}</span><h2 class="record-title">${escapeHtml(titleFor(definition, record))}</h2>${image}${details ? `<dl class="public-record-fields">${details}</dl>` : image ? "" : `<p class="record-summary">${escapeHtml(emptyMessage)}</p>`}<div class="record-meta">${status && statusLabel ? `<span class="status-tag" data-status="${escapeHtml(status)}">${escapeHtml(statusLabel)}</span>` : ""}${record.series ? `<span class="scope-tag">${escapeHtml(scopeLabel(record.series))}</span>` : ""}</div></div></article>`;
   }).join("") : `<div class="empty-state"><strong>${escapeHtml(TEXT.empty)}</strong></div>`;
   const statusFilter = hasStatus ? `<select class="filter-select" id="status-filter" aria-label="${escapeHtml(TEXT.allStatuses)}"><option value="all">${escapeHtml(TEXT.allStatuses)}</option>${["draft", "planned", "in_progress", "ready", "blocked", "done", "archived"].map((status) => {
     const field = definition.fields.find((item) => item.key === "status");

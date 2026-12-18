@@ -71,6 +71,8 @@ test("les fiches épisode acceptent un résumé long, les rôles, les lieux et l
 test("les champs obligatoires des 18 formulaires sont validés côté API", () => {
   assert.equal(MODULES.length, 18);
   for (const module of MODULES) {
+    assert.equal(module.fields.find((field) => field.key === "imageUrl")?.type, "media-image", `${module.id}: image téléversable`);
+    assert.ok(module.fields.some((field) => field.key === "imageAlt"), `${module.id}: texte alternatif disponible`);
     const record = { id: `test-${module.id}` };
     for (const field of module.fields) {
       if (!field.required) continue;
@@ -221,6 +223,8 @@ test("les médias épisode sûrs sont exposés publiquement et les coordonnées 
   assert.match(clean.synopsis, /\[coordonnée masquée\]/);
   assert.equal(clean.producerNotes, undefined);
   assert.equal(sanitizePublicRecord("episodes", { id: "bad", series: "1", status: "ready", imageUrl: "http://abc.public.blob.vercel-storage.com/image.jpg" }).imageUrl, undefined);
+  assert.equal(sanitizePublicRecord("casting", { id: "cast-1", series: "1", imageUrl: safeImage }).imageUrl, undefined);
+  assert.equal(sanitizePublicRecord("documents", { id: "doc-1", series: "1", imageUrl: safeImage }).imageUrl, undefined);
 });
 
 test("la réponse publique expose les 18 tableaux et n’inclut aucune rubrique inconnue", () => {
