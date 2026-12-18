@@ -67,6 +67,12 @@ export function sanitizePublicRecord(moduleId, record) {
   return Object.keys(result).length ? result : null;
 }
 
+export function isValidPublicStore(value) {
+  const records = value?.records;
+  if (!records || typeof records !== "object" || Array.isArray(records)) return false;
+  return Object.keys(PUBLIC_FIELDS).every((moduleId) => Array.isArray(records[moduleId]));
+}
+
 export function createPublicStore(rows, modules) {
   const records = Object.fromEntries(modules.map(({ id }) => [id, []]));
   for (const row of rows) {

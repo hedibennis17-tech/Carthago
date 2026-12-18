@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { getSession, setSession, verifyAdminPassword } from "../api/_lib/security.js";
 import { validateRecord } from "../api/_lib/validation.js";
 import { MODULES } from "../src/production-data.js";
-import { createPublicStore, PUBLIC_FIELDS, sanitizePublicRecord } from "../src/public-fields.js";
+import { createPublicStore, isValidPublicStore, PUBLIC_FIELDS, sanitizePublicRecord } from "../src/public-fields.js";
 import recordsHandler from "../api/admin/records.js";
 import relationsHandler from "../api/admin/relations.js";
 import episodeMediaHandler, { matchMediaPath } from "../api/admin/episode-media.js";
@@ -268,6 +268,8 @@ test("la réponse publique expose les 18 tableaux et n’inclut aucune rubrique 
     { module_id: "unknown", payload: { id: "x", secret: "ignore" } },
   ], MODULES.filter(({ id }) => id !== "script_studio"));
   assert.deepEqual(Object.keys(store.records), MODULES.filter(({ id }) => id !== "script_studio").map(({ id }) => id));
+  assert.equal(isValidPublicStore(store), true, "le validateur accepte les modules publics sans exposer Script Studio");
+  assert.equal(isValidPublicStore({ ...store, records: { ...store.records, episodes: undefined } }), false, "un module public manquant invalide la réponse");
   assert.equal(store.records.series.length, 6);
   assert.deepEqual(store.records.series.map((record) => record.status), ["ready", "draft", "planned", "done", "blocked", "archived"]);
   assert.equal(store.records.series[0].producerNotes, undefined);

@@ -1,5 +1,5 @@
 import { MODULES, getModule } from "./production-data.js";
-import { PUBLIC_FIELDS } from "./public-fields.js";
+import { isValidPublicStore, PUBLIC_FIELDS } from "./public-fields.js";
 import { compareEpisodeRecords, compareRecordsBySeries } from "./record-order.js";
 
 const lang = document.documentElement.lang === "en" ? "en" : "fr";
@@ -172,7 +172,7 @@ async function loadPublicRecords() {
     const response = await fetch("/api/public/records", { method: "GET", cache: "no-store", credentials: "same-origin", headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error("unavailable");
     const data = await response.json();
-    if (!data.records || MODULES.some((item) => !Array.isArray(data.records[item.id]))) throw new Error("invalid response");
+    if (!isValidPublicStore(data)) throw new Error("invalid response");
     records = data.records;
     truncated = Boolean(data.truncated);
     notice.classList.remove("is-loading");
