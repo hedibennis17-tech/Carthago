@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 import { scryptSync } from "node:crypto";
 import { getSession, setSession, verifyAdminPassword } from "../api/_lib/security.js";
 import { validateRecord } from "../api/_lib/validation.js";
+import { MODULES } from "../src/production-data.js";
 import recordsHandler from "../api/admin/records.js";
 
 function mockResponse() {
@@ -43,6 +44,24 @@ test("server validation enforces required fields and module select options", () 
   assert.throws(() => validateRecord("series", { id: "s1", series: "1", status: "draft" }), /obligatoire/);
   assert.throws(() => validateRecord("series", { id: "s1", series: "9", name: "Test", status: "draft" }), /Option invalide/);
   assert.equal(validateRecord("series", { id: "s1", series: "1", name: "Test", status: "draft" }).name, "Test");
+});
+
+test("les champs obligatoires des 18 formulaires sont validés côté API", () => {
+  assert.equal(MODULES.length, 18);
+  for (const module of MODULES) {
+    const record = { id: `test-${module.id}` };
+    for (const field of module.fields) {
+      if (!field.required) continue;
+      record[field.key] = field.type === "number" ? 1
+        : field.type === "select" ? field.options[0].value
+          : field.type === "date" ? "2026-01-01" : "Fiche de test";
+    }
+    const cleaned = validateRecord(module.id, record);
+    assert.equal(cleaned.id, record.id, `${module.id}: l’identifiant est conservé`);
+    for (const field of module.fields.filter((item) => item.required)) {
+      assert.equal(cleaned[field.key], record[field.key], `${module.id}: ${field.key} est validé`);
+    }
+  }
 });
 
 test("the records endpoint rejects unauthenticated access before touching the database", async () => {
