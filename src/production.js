@@ -17,6 +17,7 @@ import { upload } from "@vercel/blob/client";
 import { compareEpisodeRecords, sortRecordsBySeries } from "./record-order.js";
 import { addStoryboardScene, deleteStoryboardShot, duplicateStoryboardShot, parseScript, parseJsonArray, syncStoryboardAnalysis } from "./script-studio.js";
 import { createRemoteRelation, listRemoteRelations } from "./admin-api.js";
+import { filterGoogleServices, renderGoogleServicesCards } from "./google-services-view.js";
 
 const lang = document.documentElement.lang === "en" ? "en" : "fr";
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -92,6 +93,13 @@ const TEXT = {
   importSize: t("La sauvegarde dépasse la taille maximale de 10 Mo.", "The backup exceeds the 10 MB file-size limit."),
   unsupported: t("Ce navigateur ne prend pas en charge les fenêtres de formulaire. Essaie un navigateur récent.", "This browser does not support the form dialog. Try a recent browser."),
   weaponLibraryNotice: t("Bibliothèque visuelle uniquement : ces images montrent des objets de collection ou des reconstitutions libres, pas un stock d’armes de plateau. Crédits, licences et limites chronologiques sont indiqués sur chaque fiche. Aucune scène précise n’est affectée. Des lacunes restent sans image libre de provenance vérifiée : armes puniques/libyennes spécifiques, équipement numide, arcs et flèches, funda elle-même, verutum, phalarica, sarissa, dory complet et plusieurs types de boucliers.", "Visual library only: these images show collection objects or openly licensed reconstructions, not an inventory of set weapons. Each record lists credits, licenses, and chronological limits. No specific scene is assigned. Some gaps remain without a verified openly reusable image: specifically Punic/Libyan weapons, Numidian equipment, bows and arrows, the sling itself, verutum, phalarica, sarissa, a complete dory, and several shield types."),
+  googleServices: t("Services Google", "Google services"),
+  googleServicesDescription: t("Répertoire informatif des outils Google et des flux possibles pour CARTHAGO ONE.", "Informational directory of Google tools and possible CARTHAGO ONE workflows."),
+  googleServicesNotice: t("Aucune intégration Google n’est connectée à CARTHAGO ONE. Ce répertoire est en lecture seule; aucun compte, API ou service payant n’est activé.", "No Google integration is connected to CARTHAGO ONE. This directory is read-only; no account, API, or paid service is enabled."),
+  googleColabNotice: t("Google Colab est inclus dans votre avantage AI Pro. Utilisez les ressources incluses réellement disponibles : aucun GPU payant ni unité de calcul payante n’est requis ou activé.", "Google Colab is included with your AI Pro benefit. Use included resources that are actually available: no paid GPU or paid compute unit is required or enabled."),
+  googleServicesSearch: t("Rechercher un service Google…", "Search Google services…"),
+  googleServicesNoResults: t("Aucun service Google ne correspond à cette recherche.", "No Google service matches this search."),
+  googleServicesFound: (count) => t(`${count} service${count === 1 ? "" : "s"} Google`, `${count} Google service${count === 1 ? "" : "s"}`),
 };
 
 let store;
@@ -228,10 +236,10 @@ function moduleCount(moduleId, scope = currentScope) {
 }
 
 function renderNav() {
-  const rows = [{ id: "dashboard", label: { fr: TEXT.dashboard, en: TEXT.dashboard }, count: null }, ...MODULES];
+  const rows = [{ id: "dashboard", label: { fr: TEXT.dashboard, en: TEXT.dashboard }, count: null }, ...MODULES, { id: "google_services", label: { fr: TEXT.googleServices, en: TEXT.googleServices }, count: null }];
   moduleNav.innerHTML = rows.map((item, index) => {
     const label = item.id === "dashboard" ? TEXT.dashboard : optionLabel(item.label);
-    const count = item.id === "dashboard" ? null : moduleCount(item.id);
+    const count = item.id === "dashboard" || item.id === "google_services" ? null : moduleCount(item.id);
     return `<button type="button" data-module="${escapeHtml(item.id)}" aria-current="${currentModule === item.id ? "page" : "false"}"><span class="nav-number">${String(index).padStart(2, "0")}</span><span>${escapeHtml(label)}</span>${count === null ? "" : `<span class="nav-count">${count}</span>`}</button>`;
   }).join("");
 }
@@ -280,6 +288,23 @@ function renderDashboard() {
 function currentStatusLabel(value) {
   const field = MODULES.find((item) => item.fields.some((candidate) => candidate.key === "status"))?.fields.find((item) => item.key === "status");
   return field?.options?.find((option) => option.value === value)?.[lang] || value || t("Sans état", "No status");
+}
+
+function updateGoogleServicesResults() {
+  const list = $("#google-services-list", mainContent);
+  if (list) list.innerHTML = renderGoogleServicesCards(currentSearch, lang, TEXT.googleServicesNoResults);
+  const count = $("#google-services-count", mainContent);
+  if (count) count.textContent = TEXT.googleServicesFound(filterGoogleServices(currentSearch, lang).length);
+}
+
+function renderGoogleServices() {
+  mainContent.innerHTML = `
+    <div class="page-head"><div><div class="page-kicker">CARTHAGO ONE · ${escapeHtml(t("CENTRE DE PRODUCTION", "PRODUCTION DESK"))}</div><h1 class="page-title">${escapeHtml(TEXT.googleServices)}</h1><p class="page-description">${escapeHtml(TEXT.googleServicesDescription)}</p></div><span class="draft-pill">${escapeHtml(t("LECTURE SEULE", "READ ONLY"))}</span></div>
+    <section class="google-services-notice" role="note"><strong>${escapeHtml(t("État de connexion", "Connection status"))}</strong><p>${escapeHtml(TEXT.googleServicesNotice)}</p><p class="google-colab-note">${escapeHtml(TEXT.googleColabNotice)}</p></section>
+    <div class="google-services-toolbar"><label for="google-services-search">${escapeHtml(TEXT.googleServicesSearch)}</label><input id="google-services-search" data-google-services-search type="search" class="search-input" autocomplete="off"/><span id="google-services-count" class="record-count"></span></div>
+    <div id="google-services-list" class="google-services-grid" aria-live="polite"></div>`;
+  $("#google-services-search", mainContent).value = currentSearch;
+  updateGoogleServicesResults();
 }
 
 function fieldValueLabel(definition, key, value) {
@@ -502,8 +527,10 @@ function render() {
   renderNav();
   if (currentModule === "dashboard") renderDashboard();
   else if (currentModule === "script_studio") renderScriptStudio();
+  else if (currentModule === "google_services") renderGoogleServices();
   else renderModule(currentModule);
   scopeSelect.value = currentScope;
+  scopeSelect.disabled = currentModule === "google_services";
 }
 
 function defaultFieldValue(definition, item) {
@@ -686,7 +713,7 @@ async function importData(file) {
 }
 
 function navigate(moduleId, scope = currentScope) {
-  currentModule = getModule(moduleId) || moduleId === "dashboard" ? moduleId : "dashboard";
+  currentModule = getModule(moduleId) || ["dashboard", "google_services"].includes(moduleId) ? moduleId : "dashboard";
   currentScope = scope;
   currentSearch = "";
   currentStatus = "all";
@@ -745,6 +772,12 @@ function bindEvents() {
     if (remove) return removeRecord(currentModule, remove.dataset.delete);
     const jump = event.target.closest("[data-open-module]");
     if (jump) navigate(jump.dataset.openModule, jump.dataset.openScope || currentScope);
+  });
+  mainContent.addEventListener("input", (event) => {
+    const searchInput = event.target.closest("[data-google-services-search]");
+    if (!searchInput) return;
+    currentSearch = searchInput.value;
+    updateGoogleServicesResults();
   });
   mainContent.addEventListener("change", async (event) => {
     const imageInput = event.target.closest("[data-studio-image-upload]");
@@ -823,7 +856,7 @@ async function start() {
   const params = new URLSearchParams(window.location.search);
   const savedModule = params.get("module");
   const savedScope = params.get("scope");
-  if (savedModule && (savedModule === "dashboard" || getModule(savedModule))) currentModule = savedModule;
+  if (savedModule && (savedModule === "dashboard" || savedModule === "google_services" || getModule(savedModule))) currentModule = savedModule;
   if (["all", "shared", "1", "2", "3"].includes(savedScope)) currentScope = savedScope;
   bindEvents();
   loginForm?.addEventListener("submit", async (event) => {
