@@ -1,6 +1,5 @@
 import {
   MODULES,
-  STORAGE_KEY,
   createDemoStore,
   createRecord,
   deleteRecord,
@@ -12,6 +11,7 @@ import {
   saveStore,
   updateRecord,
 } from "./production-data.js";
+import { checkSession, createRemoteRecord, deleteRemoteRecord, importRemoteBackup, loadRemoteStore, login, logout, updateRemoteRecord } from "./admin-api.js";
 
 const lang = document.documentElement.lang === "en" ? "en" : "fr";
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -21,7 +21,7 @@ const normalize = (value) => String(value ?? "").normalize("NFD").replace(/[\u03
 
 const TEXT = {
   dashboard: t("Tableau de bord", "Dashboard"),
-  dashboardDescription: t("Vue d’ensemble des trois productions, du conducteur et des fiches enregistrées sur cet appareil.", "Overview of the three productions, the series outline, and records saved on this device."),
+  dashboardDescription: t("Vue d’ensemble des productions et des fiches synchronisées avec la base de production.", "Overview of production and records synchronized with the production database."),
   series: t("Séries", "Series"),
   episodes: t("Épisodes", "Episodes"),
   characters: t("Personnages", "Characters"),
@@ -50,16 +50,14 @@ const TEXT = {
   addTitle: t("Nouvelle fiche", "New record"),
   editTitle: t("Modifier la fiche", "Edit record"),
   required: t("Les champs obligatoires doivent être remplis.", "Required fields must be completed."),
-  confirmDelete: t("Supprimer cette fiche de ce navigateur ? Cette action ne peut pas être annulée.", "Delete this record from this browser? This cannot be undone."),
-  saved: t("Modifications enregistrées sur cet appareil.", "Changes saved on this device."),
-  imported: t("Sauvegarde importée et enregistrée sur cet appareil.", "Backup imported and saved on this device."),
+  confirmDelete: t("Supprimer cette fiche de la base de production ? Cette action ne peut pas être annulée.", "Delete this record from the production database? This cannot be undone."),
+  saved: t("Modifications synchronisées avec la base de production.", "Changes synchronized with the production database."),
+  imported: t("Sauvegarde fusionnée avec la base. Les fiches déjà présentes n’ont pas été écrasées.", "Backup merged into the database. Existing records were not overwritten."),
   exported: t("Sauvegarde JSON téléchargée.", "JSON backup downloaded."),
   invalidFile: t("Fichier invalide ou version de sauvegarde non reconnue.", "Invalid file or unsupported backup version."),
   storageError: t("Le navigateur ne peut pas enregistrer ces données. Vérifie l’espace disponible et exporte une sauvegarde.", "The browser could not save these data. Check available storage and export a backup."),
-  readOnly: t("Lecture seule : les données locales semblent endommagées ou indisponibles. Importe une sauvegarde valide pour les restaurer.", "Read-only: local data appears damaged or unavailable. Import a valid backup to restore it."),
-  noData: t("Aucune donnée locale n’a été trouvée; un jeu de départ du dossier a été chargé.", "No local data was found; a starter dataset from the dossier was loaded."),
-  localOnly: t("Sauvegarde locale active", "Local save active"),
-  localBlocked: t("Stockage local indisponible", "Local storage unavailable"),
+  noData: t("Base distante vide; les données de départ restent locales tant qu’elles ne sont pas importées.", "Remote database is empty; starter data remains local until explicitly imported."),
+  adminSession: t("Session administrateur sécurisée", "Secure administrator session"),
   scopeAll: t("Vue générale · toutes les séries", "Overview · all series"),
   scopeShared: t("Bibliothèque partagée", "Shared library"),
   scopeSeries: (number) => t(`Série ${number}`, `Series ${number}`),
@@ -73,8 +71,8 @@ const TEXT = {
   recent: t("Modifications récentes", "Recent changes"),
   productionModules: t("Modules de production", "Production modules"),
   found: (count) => t(`${count} fiche${count === 1 ? "" : "s"}`, `${count} record${count === 1 ? "" : "s"}`),
-  formNote: t("Les informations restent dans le stockage local de ce navigateur; aucune donnée n’est transmise à un serveur.", "Information stays in this browser’s local storage; no data is sent to a server."),
-  importConfirm: t("Remplacer toutes les données locales par cette sauvegarde ? Exporte d’abord les données actuelles si tu veux les conserver.", "Replace all local data with this backup? Export current data first if you want to keep it."),
+  formNote: t("Les modifications sont enregistrées dans la base de production authentifiée.", "Changes are saved to the authenticated production database."),
+  importConfirm: t("Fusionner cette sauvegarde dans la base ? Les identifiants déjà présents seront ignorés, jamais écrasés.", "Merge this backup into the database? Existing IDs will be skipped, never overwritten."),
   importSize: t("La sauvegarde dépasse la taille maximale de 10 Mo.", "The backup exceeds the 10 MB file-size limit."),
   unsupported: t("Ce navigateur ne prend pas en charge les fenêtres de formulaire. Essaie un navigateur récent.", "This browser does not support the form dialog. Try a recent browser."),
   weaponLibraryNotice: t("Bibliothèque visuelle uniquement : ces images montrent des objets de collection ou des reconstitutions libres, pas un stock d’armes de plateau. Crédits, licences et limites chronologiques sont indiqués sur chaque fiche. Aucune scène précise n’est affectée. Des lacunes restent sans image libre de provenance vérifiée : armes puniques/libyennes spécifiques, équipement numide, arcs et flèches, funda elle-même, verutum, phalarica, sarissa, dory complet et plusieurs types de boucliers.", "Visual library only: these images show collection objects or openly licensed reconstructions, not an inventory of set weapons. Each record lists credits, licenses, and chronological limits. No specific scene is assigned. Some gaps remain without a verified openly reusable image: specifically Punic/Libyan weapons, Numidian equipment, bows and arrows, the sling itself, verutum, phalarica, sarissa, a complete dory, and several shield types."),
@@ -85,29 +83,18 @@ let currentModule = "dashboard";
 let currentScope = "all";
 let currentSearch = "";
 let currentStatus = "all";
-let persistenceBlocked = false;
 let toastTimer;
+let pendingRemoteStore = null;
+let localBackupReady = false;
 
 const moduleNav = $("#module-nav");
 const scopeSelect = $("#series-scope");
 const mainContent = $("#main-content");
 const dialog = $("#editor-dialog");
 const toast = $("#toast");
-
-function initStore() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    store = loadStore(localStorage);
-    if (!raw) {
-      store = saveStore(localStorage, store);
-      showToast(TEXT.noData);
-    }
-  } catch (error) {
-    store = createDemoStore();
-    persistenceBlocked = true;
-    showToast(TEXT.readOnly, true);
-  }
-}
+const loginPanel = $("#admin-login");
+const workspacePanel = $("#admin-workspace");
+const loginForm = $("#admin-login-form");
 
 function showToast(message, isError = false) {
   toast.textContent = message;
@@ -117,19 +104,36 @@ function showToast(message, isError = false) {
   toastTimer = setTimeout(() => { toast.hidden = true; }, 5200);
 }
 
-function persist(next, message = TEXT.saved) {
-  if (persistenceBlocked) {
-    showToast(TEXT.readOnly, true);
-    return false;
-  }
+async function persist(next, message = TEXT.saved) {
+  const previous = store;
   try {
+    for (const { id: moduleId } of MODULES) {
+      const before = new Map(previous.records[moduleId].map((record) => [record.id, record]));
+      const after = new Map(next.records[moduleId].map((record) => [record.id, record]));
+      for (const [id, record] of after) {
+        const old = before.get(id);
+        if (!old) await createRemoteRecord(moduleId, record);
+        else if (JSON.stringify(old) !== JSON.stringify(record)) {
+          try { await updateRemoteRecord(moduleId, record); }
+          catch (error) {
+            if (!/introuvable|not found/i.test(error.message)) throw error;
+            await createRemoteRecord(moduleId, record);
+          }
+        }
+      }
+      for (const id of before.keys()) {
+        if (!after.has(id)) {
+          try { await deleteRemoteRecord(moduleId, id); }
+          catch (error) { if (!/introuvable|not found/i.test(error.message)) throw error; }
+        }
+      }
+    }
     store = saveStore(localStorage, next);
     render();
     showToast(message);
     return true;
   } catch (error) {
-    persistenceBlocked = true;
-    showToast(TEXT.storageError, true);
+    showToast(`${t("Échec de synchronisation :", "Sync failed:")} ${error.message}`, true);
     return false;
   }
 }
@@ -179,7 +183,7 @@ function renderDashboard() {
   const recentMarkup = recent.length ? `<div class="recent-list">${recent.map(({ item, record }) => `<div class="recent-item"><strong>${escapeHtml(moduleTitle(item, record))}</strong><span>${escapeHtml(optionLabel(item.label))} · ${escapeHtml(TEXT.scopeLabel(record.series || "shared"))}</span></div>`).join("")}</div>` : `<p class="record-summary">${escapeHtml(TEXT.noRecent)}</p>`;
 
   mainContent.innerHTML = `
-    <div class="page-head"><div><div class="page-kicker">CARTHAGO ONE · ${escapeHtml(t("CENTRE DE PRODUCTION", "PRODUCTION DESK"))}</div><h1 class="page-title">${escapeHtml(TEXT.dashboard)}</h1><p class="page-description">${escapeHtml(TEXT.dashboardDescription)}</p></div><span class="draft-pill">${escapeHtml(persistenceBlocked ? TEXT.localBlocked : TEXT.localOnly)}</span></div>
+    <div class="page-head"><div><div class="page-kicker">CARTHAGO ONE · ${escapeHtml(t("CENTRE DE PRODUCTION", "PRODUCTION DESK"))}</div><h1 class="page-title">${escapeHtml(TEXT.dashboard)}</h1><p class="page-description">${escapeHtml(TEXT.dashboardDescription)}</p></div><span class="draft-pill">${escapeHtml(TEXT.adminSession)}</span></div>
     <section class="dash-kpis" aria-label="${escapeHtml(t("Indicateurs du projet", "Project indicators"))}">
       <div class="kpi-card"><span class="kpi-value">${seriesData.length}</span><span class="kpi-label">${escapeHtml(TEXT.seriesPlural)}</span></div>
       <div class="kpi-card"><span class="kpi-value">${totalEpisodes}</span><span class="kpi-label">${escapeHtml(TEXT.totalEpisodes)}</span></div>
@@ -323,7 +327,7 @@ function openEditor(moduleId, recordId = null) {
   }).join("");
   dialog.innerHTML = `<form method="dialog" id="record-form" class="dialog-inner"><div class="dialog-head"><div><h2 id="dialog-title">${escapeHtml(record ? TEXT.editTitle : TEXT.addTitle)} · ${escapeHtml(optionLabel(definition.label))}</h2><p>${escapeHtml(TEXT.formNote)}</p></div><button class="dialog-close" type="button" data-close-dialog aria-label="${escapeHtml(TEXT.cancel)}">×</button></div><div class="form-grid">${fields}</div><div class="dialog-actions"><button class="button-danger small-button" type="button" data-dialog-delete ${record ? "" : "hidden"}>${escapeHtml(TEXT.delete)}</button><div class="dialog-actions-right"><button class="button-secondary" type="button" data-close-dialog>${escapeHtml(TEXT.cancel)}</button><button class="button-primary" type="submit">${escapeHtml(record ? TEXT.save : TEXT.create)}</button></div></div></form>`;
   const form = $("#record-form", dialog);
-  form.addEventListener("submit", (event) => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!form.reportValidity()) {
       showToast(TEXT.required, true);
@@ -336,7 +340,7 @@ function openEditor(moduleId, recordId = null) {
       values[item.key] = item.type === "number" && value !== "" ? Number(value) : value;
     }
     const next = record ? updateRecord(store, moduleId, record.id, values) : createRecord(store, moduleId, values);
-    if (persist(next)) dialog.close();
+    if (await persist(next)) dialog.close();
   });
   $("[data-close-dialog]", dialog).forEach((button) => button.addEventListener("click", () => dialog.close()));
   const deleteButton = $("[data-dialog-delete]", dialog);
@@ -344,11 +348,11 @@ function openEditor(moduleId, recordId = null) {
   dialog.showModal();
 }
 
-function removeRecord(moduleId, recordId) {
+async function removeRecord(moduleId, recordId) {
   if (!window.confirm(TEXT.confirmDelete)) return;
   try {
     const next = deleteRecord(store, moduleId, recordId);
-    if (persist(next)) dialog.open && dialog.close();
+    if (await persist(next)) dialog.open && dialog.close();
   } catch (error) {
     showToast(error.message, true);
   }
@@ -380,14 +384,14 @@ async function importData(file) {
   if (!window.confirm(TEXT.importConfirm)) return;
   try {
     const candidate = parseBackup(await file.text());
-    store = saveStore(localStorage, candidate);
-    persistenceBlocked = false;
+    const result = await importRemoteBackup(exportBackup(candidate));
+    store = saveStore(localStorage, await loadRemoteStore());
     currentModule = "dashboard";
     currentScope = "all";
     currentSearch = "";
     currentStatus = "all";
     render();
-    showToast(TEXT.imported);
+    showToast(`${TEXT.imported} ${result.imported} ${t("ajoutées", "added")}, ${result.skipped} ${t("ignorées", "skipped")}.`);
   } catch (error) {
     showToast(error.message || TEXT.invalidFile, true);
   }
@@ -432,20 +436,133 @@ function bindEvents() {
     await importData(event.target.files?.[0]);
     event.target.value = "";
   });
+  $("#admin-logout")?.addEventListener("click", async () => {
+    try { await logout(); } finally { workspacePanel.hidden = true; loginPanel.hidden = false; }
+  });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
   });
 }
 
-function start() {
-  initStore();
+async function start() {
   const params = new URLSearchParams(window.location.search);
   const savedModule = params.get("module");
   const savedScope = params.get("scope");
   if (savedModule && (savedModule === "dashboard" || getModule(savedModule))) currentModule = savedModule;
   if (["all", "shared", "1", "2", "3"].includes(savedScope)) currentScope = savedScope;
   bindEvents();
-  render();
+  loginForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const errorBox = $("#admin-login-error");
+    errorBox.hidden = true;
+    const button = loginForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      await login(loginForm.elements.email.value, loginForm.elements.password.value);
+      await loadAuthenticatedWorkspace();
+    } catch (error) {
+      errorBox.textContent = error.message;
+      errorBox.hidden = false;
+    } finally { button.disabled = false; }
+  });
+  $("#export-local-backup")?.addEventListener("click", () => {
+    try {
+      const local = loadStore(localStorage);
+      const blob = new Blob([JSON.stringify(exportBackup(local), null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `carthago-one-local-before-neon-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.append(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+      localBackupReady = true;
+      $("#continue-with-remote").disabled = false;
+      $("#admin-login-error").textContent = t("Sauvegarde locale téléchargée. Vous pouvez maintenant confirmer la bascule vers Neon.", "Local backup downloaded. You can now confirm switching to Neon.");
+    } catch (error) {
+      $("#admin-login-error").textContent = error.message;
+    }
+  });
+  $("#continue-with-remote")?.addEventListener("click", () => {
+    if (!pendingRemoteStore || !localBackupReady) return;
+    try {
+      store = saveStore(localStorage, pendingRemoteStore);
+      pendingRemoteStore = null;
+      loginPanel.hidden = true;
+      workspacePanel.hidden = false;
+      $("#export-local-backup").hidden = true;
+      $("#continue-with-remote").hidden = true;
+      render();
+    } catch (error) { showToast(error.message, true); }
+  });
+  checkSession().then(loadAuthenticatedWorkspace).catch(() => { loginPanel.hidden = false; workspacePanel.hidden = true; });
+}
+
+async function loadAuthenticatedWorkspace() {
+  try {
+    let localStore;
+    try { localStore = loadStore(localStorage); } catch { localStore = createDemoStore(); }
+    const remote = await loadRemoteStore();
+    const localCount = Object.values(localStore.records).reduce((sum, rows) => sum + rows.length, 0);
+    const remoteCount = Object.values(remote.records).reduce((sum, rows) => sum + rows.length, 0);
+    const localRecords = Object.entries(localStore.records).flatMap(([moduleId, rows]) => rows.map((record) => ({ moduleId, record })));
+    const remoteById = new Map(Object.entries(remote.records).flatMap(([moduleId, rows]) => rows.map((record) => [`${moduleId}:${record.id}`, record])));
+    const content = (moduleId, record) => JSON.stringify(Object.fromEntries(getModule(moduleId).fields.map(({ key }) => [key, record[key] ?? null])));
+    const conflicts = localRecords.filter(({ moduleId, record }) => {
+      const serverRecord = remoteById.get(`${moduleId}:${record.id}`);
+      return serverRecord && content(moduleId, record) !== content(moduleId, serverRecord);
+    });
+    const localMissing = localRecords.some(({ moduleId, record }) => !remoteById.has(`${moduleId}:${record.id}`));
+    const preserveAndPause = (message) => {
+      pendingRemoteStore = remote;
+      localBackupReady = false;
+      const errorBox = $("#admin-login-error");
+      errorBox.textContent = message;
+      errorBox.hidden = false;
+      $("#export-local-backup").hidden = false;
+      $("#continue-with-remote").hidden = false;
+      $("#continue-with-remote").disabled = true;
+      loginPanel.hidden = false;
+      workspacePanel.hidden = true;
+    };
+    if (conflicts.length) {
+      preserveAndPause(t(
+        `${conflicts.length} fiche(s) locale(s) diffèrent de Neon. Téléchargez d’abord la sauvegarde locale; la bascule ne remplacera rien avant votre confirmation.`,
+        `${conflicts.length} local record(s) differ from Neon. Download a local backup first; nothing will be replaced before your confirmation.`,
+      ));
+      return;
+    }
+    if (localMissing && remoteCount) {
+      if (window.confirm(t(
+        "Des fiches locales ne sont pas dans Neon. Voulez-vous fusionner les fiches manquantes ? Les identifiants déjà présents ne seront jamais écrasés.",
+        "Some local records are not in Neon. Merge the missing records? Existing IDs will never be overwritten.",
+      ))) {
+        await importRemoteBackup(exportBackup(localStore));
+        store = saveStore(localStorage, await loadRemoteStore());
+      } else {
+        preserveAndPause(t("La base n’a pas été activée dans l’interface pour éviter de perdre des fiches locales. Téléchargez une sauvegarde puis confirmez la bascule.", "The workspace is paused to avoid losing local records. Download a backup, then confirm switching."));
+        return;
+      }
+    } else if (remoteCount) {
+      store = saveStore(localStorage, remote);
+    } else if (localCount && window.confirm(t(
+      "Neon est vide. Importer maintenant les fiches présentes dans ce navigateur ? Les données existantes seront conservées.",
+      "Neon is empty. Import the records currently in this browser? Existing data will be preserved.",
+    ))) {
+      await importRemoteBackup(exportBackup(localStore));
+      store = saveStore(localStorage, await loadRemoteStore());
+    } else {
+      store = localStore;
+      showToast(TEXT.noData);
+    }
+    loginPanel.hidden = true;
+    workspacePanel.hidden = false;
+    render();
+  } catch (error) {
+    loginPanel.hidden = false;
+    workspacePanel.hidden = true;
+    const errorBox = $("#admin-login-error");
+    errorBox.textContent = error.message;
+    errorBox.hidden = false;
+  }
 }
 
 start();

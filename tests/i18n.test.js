@@ -39,7 +39,9 @@ test("the French production desk exists and both language home pages link to it"
   const homeEn = await readFile(new URL("../public/en/index.html", import.meta.url), "utf8");
   const productionFr = await readFile(new URL("../public/production.html", import.meta.url), "utf8");
   assert.match(productionFr, /<html lang="fr">/);
-  assert.match(productionFr, /localStorage|données sur cet appareil/i);
+  assert.match(productionFr, /Connexion requise/i);
+  assert.match(productionFr, /admin-login-form/);
+  assert.match(productionFr, /id="admin-workspace" hidden/);
   assert.match(homeFr, /href="\/production\.html"/);
   assert.match(homeEn, /href="\/en\/production\.html"/);
 });

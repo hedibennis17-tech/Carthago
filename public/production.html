@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#14242d" />
+    <meta name="robots" content="noindex,nofollow" />
     <meta name="description" content="Prototype local Carthago One pour organiser les trois séries, les épisodes et la production historique et cinématographique." />
     <title>Centre de production — Carthago One</title>
     <link rel="stylesheet" href="/src/site-nav.css" />
@@ -24,12 +25,28 @@
       <div class="global-bar-actions"><span class="global-draft"><i></i> Brouillon local</span><a class="global-language" href="/en/production.html" lang="en" hreflang="en">English</a></div>
     </header>
 
-    <div class="local-notice" role="note">
-      <strong>Prototype local — données sur cet appareil uniquement.</strong>
-      <span>Pas de compte, de synchronisation ni de chiffrement. N’y stocke pas de coordonnées personnelles, contrats ou informations financières confidentielles. Exporte régulièrement une sauvegarde JSON.</span>
+    <div class="local-notice" role="note" id="backend-notice">
+      <strong>Administration sécurisée · CARTHAGO ONE</strong>
+      <span>Connexion requise. Les données administratives sont servies par l’API privée.</span>
     </div>
 
-    <div class="prod-layout">
+    <section class="admin-login" id="admin-login" aria-labelledby="admin-login-title" hidden>
+      <div class="admin-login-card">
+        <p class="eyebrow">CARTHAGO ONE · ADMIN</p>
+        <h1 id="admin-login-title">Connexion à l’espace de production</h1>
+        <p>Accès réservé. Vos données de session sont protégées par un cookie HTTP-only.</p>
+        <form id="admin-login-form">
+          <label class="prod-field" for="admin-email"><span>Adresse administrateur</span><input id="admin-email" name="email" type="email" autocomplete="username" required /></label>
+          <label class="prod-field" for="admin-password"><span>Mot de passe</span><input id="admin-password" name="password" type="password" autocomplete="current-password" required /></label>
+          <button class="button-primary" type="submit">Se connecter</button>
+          <p id="admin-login-error" class="login-error" role="alert" hidden></p>
+          <button class="button-secondary" id="export-local-backup" type="button" hidden>Télécharger une sauvegarde locale</button>
+          <button class="button-danger" id="continue-with-remote" type="button" hidden>Continuer avec les données Neon après sauvegarde</button>
+        </form>
+      </div>
+    </section>
+
+    <div class="prod-layout" id="admin-workspace" hidden>
       <aside class="prod-sidebar" aria-label="Navigation de production">
         <div class="sidebar-heading"><span class="eyebrow">ESPACE DE TRAVAIL</span><label for="series-scope">Périmètre</label>
           <select id="series-scope" aria-label="Choisir un espace de série">
@@ -44,6 +61,7 @@
         <div class="sidebar-tools">
           <button class="tool-button" id="export-data" type="button">Exporter une sauvegarde JSON</button>
           <label class="tool-button import-button" for="import-file">Importer une sauvegarde JSON<input id="import-file" type="file" accept="application/json,.json" /></label>
+          <button class="tool-button" id="admin-logout" type="button">Se déconnecter</button>
           <a class="sidebar-back" href="/">← Retour au dossier de série</a>
         </div>
       </aside>
