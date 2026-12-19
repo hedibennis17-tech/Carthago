@@ -207,6 +207,10 @@ test("la projection publique couvre les 18 rubriques et exclut le Script Studio 
               : `value-${field.key}`;
     }
     payload.status = "ready";
+    if (module.id === "script_studio") {
+      payload.analysisJson = JSON.stringify({ manualGemini: { scenes: [{ summary: "analyse privée" }] } });
+      payload.breakdownJson = JSON.stringify([{ label: "proposition privée", reviewStatus: "proposed" }]);
+    }
     const clean = sanitizePublicRecord(module.id, payload);
     if (module.id === "script_studio") {
       assert.equal(clean, null, "le Script Studio privé n’a aucune projection publique");

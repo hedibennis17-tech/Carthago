@@ -15,7 +15,7 @@ import {
 import { checkSession, createRemoteRecord, deleteRemoteRecord, importRemoteBackup, loadRemoteStore, login, logout, updateRemoteRecord } from "./admin-api.js";
 import { upload } from "@vercel/blob/client";
 import { compareEpisodeRecords, sortRecordsBySeries } from "./record-order.js";
-import { addStoryboardScene, deleteStoryboardShot, duplicateStoryboardShot, parseScript, parseJsonArray, syncStoryboardAnalysis } from "./script-studio.js";
+import { addStoryboardScene, createGeminiManualPrompt, deleteStoryboardShot, duplicateStoryboardShot, parseGeminiManualResponse, parseScript, parseJsonArray, syncStoryboardAnalysis } from "./script-studio.js";
 import { createRemoteRelation, listRemoteRelations } from "./admin-api.js";
 import { filterGoogleServices, renderGoogleServicesCards } from "./google-services-view.js";
 
@@ -419,6 +419,83 @@ function targetRecordOptions(moduleId, selectedId = "") {
   return (store.records[moduleId] || []).map((record) => `<option value="${escapeHtml(record.id)}" ${record.id === selectedId ? "selected" : ""}>${escapeHtml(moduleTitle(definition, record))}</option>`).join("");
 }
 
+function renderManualGeminiPanel(draft, episode) {
+  const manual = draft.analysis?.manualGemini;
+  const savedResults = Array.isArray(manual?.scenes) && manual.scenes.length
+    ? `<section class="script-history manual-ai-results"><h2>${escapeHtml(t("Dernière analyse manuelle · propositions à vérifier", "Latest manual analysis · proposals to review"))}</h2>${manual.scenes.map((scene) => `<article class="manual-ai-result"><h3>${escapeHtml(`S${scene.sceneNumber} · ${scene.heading}`)}</h3>${scene.summary ? `<p>${escapeHtml(scene.summary)}</p>` : ""}<p class="script-source-excerpt">${escapeHtml(scene.sourceExcerpt)}</p>${scene.characters?.length ? `<p><strong>${escapeHtml(t("Personnages proposés :", "Suggested characters:"))}</strong> ${scene.characters.map(escapeHtml).join(", ")}</p>` : ""}${scene.locations?.length ? `<p><strong>${escapeHtml(t("Lieux proposés :", "Suggested locations:"))}</strong> ${scene.locations.map(escapeHtml).join(", ")}</p>` : ""}${scene.historicalQuestions?.length ? `<ul>${scene.historicalQuestions.map((item) => `<li>${escapeHtml(item.question)}<p class="script-source-excerpt">${escapeHtml(item.sourceExcerpt)}</p></li>`).join("")}</ul>` : ""}</article>`).join("")}</section>`
+    : "";
+  return `<details class="manual-ai-panel"><summary>${escapeHtml(t("Assistance Gemini — préparation et import manuels", "Gemini assistance — manual preparation and import"))}</summary><p class="script-privacy-note">${escapeHtml(t("Aucun appel Gemini, aucune clé API et aucun envoi automatique. Le prompt contient le texte affiché dans le scénario. Coche la confirmation, puis copie volontairement le prompt et colle-le toi-même dans Google AI Studio : Google pourra alors traiter ce texte. L’import du JSON reste local jusqu’à l’enregistrement normal de la fiche privée.", "No Gemini call, API key, or automatic upload. The prompt contains the screenplay text shown here. Check the confirmation, then deliberately copy the prompt and paste it yourself into Google AI Studio: Google may then process that text. JSON import remains local until the private record is saved."))}</p><label class="manual-ai-consent"><input type="checkbox" data-gemini-consent/><span>${escapeHtml(t("J’ai vérifié le scénario et je choisis de le copier vers Google AI Studio.", "I reviewed the screenplay and choose to copy it to Google AI Studio."))}</span></label><div class="manual-ai-actions"><button type="button" class="button-secondary" data-gemini-copy-prompt>${escapeHtml(t("Préparer et copier le prompt", "Prepare and copy prompt"))}</button><a class="button-secondary" href="https://aistudio.google.com/" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Ouvrir Google AI Studio", "Open Google AI Studio"))} ↗</a></div><textarea class="manual-ai-prompt" data-gemini-prompt rows="8" readonly hidden aria-label="${escapeHtml(t("Prompt prêt à copier", "Prompt ready to copy"))}"></textarea><label class="prod-field wide manual-ai-response"><span>${escapeHtml(t("Réponse JSON de Google AI Studio — collée par l’administrateur", "Google AI Studio JSON response — pasted by the admin"))}</span><textarea data-gemini-response rows="12" maxlength="200000" spellcheck="false" placeholder="${escapeHtml(t("Colle ici l’objet JSON renvoyé. Aucun contenu n’est envoyé par ce champ.", "Paste the returned JSON object here. This field sends nothing."))}"></textarea></label><button type="button" class="button-primary" data-gemini-import>${escapeHtml(t("Valider et enregistrer les propositions", "Validate and save proposals"))}</button><p class="manual-ai-status" data-gemini-status role="status" aria-live="polite"></p>${savedResults}</details>`;
+}
+
+async function prepareManualGeminiPrompt() {
+  const status = $("[data-gemini-status]", mainContent);
+  try {
+    if (!$('[data-gemini-consent]', mainContent)?.checked) throw new Error(t("Coche d’abord la confirmation de transfert manuel.", "Check the manual-transfer confirmation first."));
+    const text = $("[data-studio-script]", mainContent)?.value || "";
+    const episode = store.records.episodes.find((item) => item.id === scriptStudioEpisodeId);
+    const allowedModuleIds = MODULES.map(({ id }) => id).filter((id) => id !== "script_studio");
+    const prompt = createGeminiManualPrompt({ scriptTitle: $("[data-studio-title]", mainContent)?.value || episode?.title || "", episodeLabel: episode ? `S${episode.series} · E${String(episode.episodeNumber).padStart(2, "0")} — ${episode.title}` : "", scriptText: text, allowedModuleIds });
+    const preview = $("[data-gemini-prompt]", mainContent);
+    if (!preview) throw new Error(t("Zone de prompt indisponible.", "Prompt field unavailable."));
+    preview.value = prompt;
+    preview.hidden = false;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(prompt);
+      if (status) status.textContent = t("Prompt copié. Rien n’a été envoyé; ouvre AI Studio et colle-le toi-même si tu confirmes ce transfert.", "Prompt copied. Nothing was sent; open AI Studio and paste it yourself if you confirm this transfer.");
+    } catch {
+      preview.focus();
+      preview.select();
+      if (status) status.textContent = t("Copie automatique indisponible : le prompt est affiché et sélectionné pour une copie manuelle. Rien n’a été envoyé.", "Automatic copy unavailable: the prompt is displayed and selected for manual copying. Nothing was sent.");
+    }
+  } catch (error) {
+    if (status) status.textContent = error.message;
+    else showToast(error.message, true);
+  }
+}
+
+async function importManualGeminiResponse() {
+  const status = $("[data-gemini-status]", mainContent);
+  try {
+    const previous = studioRecord(scriptStudioEpisodeId);
+    const episode = store.records.episodes.find((item) => item.id === scriptStudioEpisodeId);
+    if (!episode) throw new Error(t("Aucun épisode associé.", "No linked episode."));
+    const scriptText = $("[data-studio-script]", mainContent)?.value || "";
+    const allowedModuleIds = MODULES.map(({ id }) => id).filter((id) => id !== "script_studio");
+    const validated = parseGeminiManualResponse($("[data-gemini-response]", mainContent)?.value || "", scriptText, allowedModuleIds);
+    let analysis = {};
+    try {
+      const parsedAnalysis = JSON.parse(previous?.analysisJson || "{}");
+      if (parsedAnalysis && typeof parsedAnalysis === "object" && !Array.isArray(parsedAnalysis)) analysis = parsedAnalysis;
+    } catch { /* invalid legacy analysis is not trusted */ }
+    const breakdown = parseJsonArray(previous?.breakdownJson);
+    const keyOf = (item) => JSON.stringify([item.moduleId, Number(item.sceneNumber), normalize(item.label), normalize(item.sourceExcerpt)]);
+    const known = new Set(breakdown.map(keyOf));
+    const additions = validated.breakdown.filter((item) => !known.has(keyOf(item)));
+    const mergedBreakdown = [...breakdown, ...additions];
+    analysis.manualGemini = { provider: "manual-google-ai-studio", importedAt: new Date().toISOString(), schemaVersion: validated.schemaVersion, scenes: validated.scenes };
+    const values = {
+      series: String(episode.series), episodeId: episode.id,
+      scriptTitle: $("[data-studio-title]", mainContent)?.value || previous?.scriptTitle || episode.title,
+      scriptText,
+      versionsJson: JSON.stringify(parseJsonArray(previous?.versionsJson)),
+      analysisJson: JSON.stringify(analysis),
+      storyboardJson: JSON.stringify(parseJsonArray(previous?.storyboardJson)),
+      breakdownJson: JSON.stringify(mergedBreakdown),
+      lastAnalyzedAt: previous?.lastAnalyzedAt || "",
+      parserVersion: previous?.parserVersion || "",
+      status: previous?.status || "draft",
+    };
+    if (values.analysisJson.length > 95_000 || values.breakdownJson.length > 95_000) throw new Error(t("L’analyse combinée dépasse la taille des champs existants; aucun changement n’a été enregistré.", "The combined analysis exceeds the existing field limits; nothing was saved."));
+    const next = previous ? updateRecord(store, "script_studio", previous.id, values) : createRecord(store, "script_studio", values);
+    const saved = await persist(next, t("Analyse Gemini manuelle enregistrée comme propositions à vérifier.", "Manual Gemini analysis saved as proposals for review."));
+    if (!saved && status) status.textContent = t("Échec de l’enregistrement; consulte le message de synchronisation.", "Save failed; see the sync message.");
+  } catch (error) {
+    if (status) status.textContent = error.message;
+    else showToast(error.message, true);
+  }
+}
+
 function renderScriptStudio() {
   const episodes = studioEpisodes();
   if (!scriptStudioEpisodeId || !episodes.some((episode) => episode.id === scriptStudioEpisodeId)) scriptStudioEpisodeId = episodes[0]?.id || "";
@@ -440,6 +517,13 @@ function renderScriptStudio() {
   }
 
   mainContent.innerHTML = `<div class="page-kicker">CARTHAGO ONE · ${escapeHtml(t("ESPACE ADMINISTRATEUR PRIVÉ", "PRIVATE ADMIN WORKSPACE"))}</div><div class="page-head"><div><h1 class="page-title">${escapeHtml(t("Scénarios & écriture", "Script Studio"))}</h1><p class="page-description">${escapeHtml(t("Écriture, storyboard, dépouillement et synchronisation contrôlée, épisode par épisode.", "Writing, storyboard, breakdown, and controlled sync, episode by episode."))}</p></div></div><nav class="script-tabs" aria-label="${escapeHtml(t("Vues Script Studio", "Script Studio views"))}">${tabs.map(([id, label]) => `<button type="button" data-studio-tab="${id}" aria-current="${scriptStudioTab === id ? "page" : "false"}">${escapeHtml(label)}</button>`).join("")}</nav><section class="script-workspace">${content}</section>`;
+
+  if (scriptStudioTab === "scenario") {
+    const panel = document.createElement("div");
+    panel.innerHTML = renderManualGeminiPanel(draft, episode);
+    const workspace = mainContent.querySelector(".script-workspace");
+    if (panel.firstElementChild && workspace) workspace.append(panel.firstElementChild);
+  }
 
   mainContent.querySelectorAll("[data-studio-tab]").forEach((button) => button.addEventListener("click", () => { scriptStudioTab = button.dataset.studioTab; renderScriptStudio(); }));
   mainContent.querySelectorAll("[data-studio-episode]").forEach((select) => select.addEventListener("change", () => { scriptStudioEpisodeId = select.value; renderScriptStudio(); }));
@@ -737,6 +821,8 @@ function bindEvents() {
     render();
   });
   mainContent.addEventListener("click", (event) => {
+    if (event.target.closest("[data-gemini-copy-prompt]")) return prepareManualGeminiPrompt();
+    if (event.target.closest("[data-gemini-import]")) return importManualGeminiResponse();
     const addScene = event.target.closest("[data-studio-add-scene]");
     if (addScene) {
       const shots = readStoryboardForm(studioDraftFor(scriptStudioEpisodeId).storyboard);
