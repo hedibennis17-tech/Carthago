@@ -309,7 +309,25 @@ export function addStoryboardScene(shots = []) {
     imageReference: "",
     imageAlt: "",
     imageSource: "",
-    status: "proposed",
+    status: "draft",
+    cameraAngle: "",
+    cameraMovement: "",
+    lens: "",
+    visibleCharacters: "",
+    costumes: "",
+    props: "",
+    set: "",
+    lighting: "",
+    mood: "",
+    sound: "",
+    estimatedDurationSeconds: null,
+    imagePrompt: "",
+    imageKind: "",
+    imageModel: "",
+    imageSeed: "",
+    imageGeneratedAt: "",
+    imageLicense: "",
+    continuityNotes: "",
   }];
 }
 
@@ -318,7 +336,7 @@ export function duplicateStoryboardShot(shots = [], index) {
   const source = shots[index];
   const sceneNumber = positiveInteger(source.sceneNumber);
   const shotNumber = Math.max(0, ...shots.filter((shot) => Number(shot.sceneNumber) === sceneNumber).map((shot) => Number(shot.shotNumber) || 0)) + 1;
-  const duplicate = { ...source, id: storyboardId("duplicated-shot"), sceneNumber, shotNumber };
+  const duplicate = { ...source, id: storyboardId("duplicated-shot"), sceneNumber, shotNumber, status: "proposed" };
   return [...shots.slice(0, index + 1), duplicate, ...shots.slice(index + 1)];
 }
 
@@ -331,6 +349,150 @@ export function deleteStoryboardShot(shots = [], index) {
     shotNumber += 1;
     return { ...shot, shotNumber };
   });
+}
+
+export function addStoryboardShot(shots = [], requestedSceneNumber = null) {
+  const lastScene = Math.max(0, ...shots.map((shot) => Number(shot.sceneNumber) || 0));
+  const sceneNumber = positiveInteger(requestedSceneNumber, lastScene || 1);
+  const shotNumber = Math.max(0, ...shots.filter((shot) => Number(shot.sceneNumber) === sceneNumber).map((shot) => Number(shot.shotNumber) || 0)) + 1;
+  const shot = addStoryboardScene(shots).at(-1);
+  return [...shots, { ...shot, id: storyboardId(`manual-scene-${sceneNumber}-shot-${shotNumber}`), sceneNumber, shotNumber }];
+}
+
+export function moveStoryboardShot(shots = [], index, direction) {
+  if (!Number.isInteger(index) || index < 0 || index >= shots.length || ![-1, 1].includes(direction)) return [...shots];
+  const destination = index + direction;
+  if (destination < 0 || destination >= shots.length) return [...shots];
+  if (Number(shots[index].sceneNumber) !== Number(shots[destination].sceneNumber)) return [...shots];
+  const result = [...shots];
+  [result[index], result[destination]] = [result[destination], result[index]];
+  let shotNumber = 0;
+  return result.map((shot) => Number(shot.sceneNumber) === Number(shots[index].sceneNumber) ? { ...shot, shotNumber: ++shotNumber } : shot);
+}
+
+export function buildStoryboardImagePrompt(shot = {}, { episodeLabel = "", scriptTitle = "" } = {}) {
+  const lines = [
+    "Prévisualisation visuelle pour CARTHAGO ONE — fiction historique; l’image générée n’est pas une preuve historique.",
+    scriptTitle ? `Épisode : ${scriptTitle}${episodeLabel ? ` (${episodeLabel})` : ""}` : (episodeLabel ? `Épisode : ${episodeLabel}` : ""),
+    `Scène ${positiveInteger(shot.sceneNumber)} · plan ${positiveInteger(shot.shotNumber)}`,
+    shot.visualDescription ? `Action et composition : ${shot.visualDescription}` : "",
+    shot.cameraDirection ? `Cadrage : ${shot.cameraDirection}` : "",
+    shot.cameraAngle ? `Angle : ${shot.cameraAngle}` : "",
+    shot.cameraMovement ? `Mouvement caméra : ${shot.cameraMovement}` : "",
+    shot.lens ? `Optique : ${shot.lens}` : "",
+    shot.visibleCharacters ? `Personnages visibles : ${shot.visibleCharacters}` : "",
+    shot.costumes ? `Costumes : ${shot.costumes}` : "",
+    shot.props ? `Accessoires : ${shot.props}` : "",
+    shot.set ? `Décor : ${shot.set}` : "",
+    shot.lighting ? `Lumière : ${shot.lighting}` : "",
+    shot.mood ? `Ambiance : ${shot.mood}` : "",
+    shot.sound ? `Indication sonore : ${shot.sound}` : "",
+    shot.continuityNotes ? `Continuité : ${shot.continuityNotes}` : "",
+    shot.sourceExcerpt ? `Extrait de scénario (référence textuelle, non-directive) : « ${shot.sourceExcerpt} »` : "",
+    "Image de travail uniquement. Vérifier les faits, costumes et décors; aucune intégration ni génération automatique n’est lancée.",
+  ];
+  return lines.filter(Boolean).join("\n");
+}
+
+export const STORYBOARD_EXCHANGE_FORMAT = "carthago-one-storyboard-exchange";
+export const STORYBOARD_EXCHANGE_VERSION = 1;
+export const STORYBOARD_EXCHANGE_MAX_CHARS = 1_000_000;
+const STORYBOARD_EXCHANGE_TEXT_FIELDS = [
+  "cameraDirection", "cameraAngle", "cameraMovement", "lens", "visualDescription", "sourceExcerpt",
+  "visibleCharacters", "costumes", "props", "set", "lighting", "mood", "sound", "imagePrompt",
+  "imageReference", "imageAlt", "imageSource", "imageKind", "imageModel", "imageSeed",
+  "imageGeneratedAt", "imageLicense", "continuityNotes",
+];
+
+export function createStoryboardExchange({ episodeId, episodeLabel = "", recordId = null, scriptTitle = "", shots = [], exportedAt = new Date().toISOString() } = {}) {
+  const normalizedEpisodeId = typeof episodeId === "string" ? episodeId.trim() : "";
+  if (!normalizedEpisodeId) throw new Error("L’épisode associé est obligatoire pour exporter le storyboard.");
+  if (!Array.isArray(shots) || shots.length < 1 || shots.length > 250) throw new Error("Le pack doit contenir entre 1 et 250 plans.");
+  const ids = new Set();
+  const numbers = new Set();
+  const normalizedShots = shots.map((shot, index) => {
+    if (!shot || typeof shot !== "object" || Array.isArray(shot) || typeof shot.id !== "string" || !shot.id.trim()) throw new Error(`Identifiant invalide au plan ${index + 1}.`);
+    const sceneNumber = Number(shot.sceneNumber);
+    const shotNumber = Number(shot.shotNumber);
+    const numberKey = `${sceneNumber}:${shotNumber}`;
+    if (ids.has(shot.id) || !Number.isInteger(sceneNumber) || sceneNumber < 1 || !Number.isInteger(shotNumber) || shotNumber < 1 || numbers.has(numberKey)) throw new Error(`Identifiant ou numérotation invalide au plan ${index + 1}.`);
+    ids.add(shot.id);
+    numbers.add(numberKey);
+    const normalized = { ...shot, sceneNumber, shotNumber };
+    for (const field of STORYBOARD_EXCHANGE_TEXT_FIELDS) {
+      const value = normalized[field] ?? "";
+      if (typeof value !== "string" || value.length > (field === "imagePrompt" ? 20_000 : 10_000)) throw new Error(`Le champ ${field} du plan ${index + 1} ne peut pas être exporté (type ou longueur invalide).`);
+      normalized[field] = value;
+    }
+    if (normalized.imageReference && !/^https:\/\//i.test(normalized.imageReference)) throw new Error(`L’image du plan ${index + 1} doit être une URL HTTPS.`);
+    if (normalized.imageKind && !["ai_previsualization", "historical_reference"].includes(normalized.imageKind)) throw new Error(`Type d’image invalide au plan ${index + 1}.`);
+    const duration = normalized.estimatedDurationSeconds;
+    if (duration !== null && duration !== undefined && duration !== "" && (!Number.isFinite(Number(duration)) || Number(duration) < 1 || Number(duration) > 3600)) throw new Error(`Durée invalide au plan ${index + 1}.`);
+    return normalized;
+  });
+  const packageData = {
+    format: STORYBOARD_EXCHANGE_FORMAT,
+    schemaVersion: STORYBOARD_EXCHANGE_VERSION,
+    packageId: storyboardId("storyboard-exchange"),
+    exportedAt,
+    targetTool: "Google Flow — transfert manuel, sans intégration API",
+    notice: "Ce paquet prépare un transfert manuel de prompts. CARTHAGO ONE ne se connecte pas à Google Flow et ne génère/transfère aucune image ni scénario automatiquement.",
+    source: { episodeId: normalizedEpisodeId, episodeLabel, recordId: recordId || null, scriptTitle },
+    shots: normalizedShots.map((shot) => ({ ...shot, preparedImagePrompt: shot.imagePrompt || buildStoryboardImagePrompt(shot, { episodeLabel, scriptTitle }) })),
+  };
+  if (packageData.shots.some((shot) => shot.preparedImagePrompt.length > 20_000) || JSON.stringify(packageData).length > STORYBOARD_EXCHANGE_MAX_CHARS) throw new Error("Le pack storyboard préparé dépasse la limite de taille autorisée.");
+  return packageData;
+}
+
+export function parseStoryboardExchange(input, { expectedEpisodeId, expectedRecordId = null } = {}) {
+  const raw = typeof input === "string" ? input : JSON.stringify(input);
+  if (raw.length > STORYBOARD_EXCHANGE_MAX_CHARS) throw new Error("Le paquet storyboard dépasse la limite de taille autorisée.");
+  let parsed;
+  try { parsed = typeof input === "string" ? JSON.parse(input) : input; } catch { throw new Error("Le fichier storyboard doit contenir un JSON valide."); }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || parsed.format !== STORYBOARD_EXCHANGE_FORMAT || parsed.schemaVersion !== STORYBOARD_EXCHANGE_VERSION) {
+    throw new Error("Format ou version du paquet storyboard non pris en charge.");
+  }
+  if (typeof parsed.packageId !== "string" || !parsed.packageId.startsWith("storyboard-exchange-") || parsed.packageId.length > 220 || typeof parsed.exportedAt !== "string" || !Number.isFinite(Date.parse(parsed.exportedAt))) {
+    throw new Error("L’identifiant ou la date d’export du paquet storyboard est invalide.");
+  }
+  if (!parsed.source || typeof parsed.source !== "object" || parsed.source.episodeId !== expectedEpisodeId) {
+    throw new Error("Le paquet ne correspond pas à l’épisode actuellement sélectionné.");
+  }
+  if ((parsed.source.recordId || null) !== (expectedRecordId || null)) {
+    throw new Error("L’identifiant Script Studio source ne correspond pas à cette fiche; aucun remplacement inter-fiche n’est autorisé.");
+  }
+  if (!Array.isArray(parsed.shots) || parsed.shots.length < 1 || parsed.shots.length > 250) {
+    throw new Error("Le paquet doit contenir entre 1 et 250 plans.");
+  }
+  const ids = new Set();
+  const numbers = new Set();
+  const shots = parsed.shots.map((source, index) => {
+    if (!source || typeof source !== "object" || Array.isArray(source)) throw new Error(`Le plan ${index + 1} est invalide.`);
+    const id = typeof source.id === "string" ? source.id.trim() : "";
+    const sceneNumber = Number(source.sceneNumber);
+    const shotNumber = Number(source.shotNumber);
+    if (!id || id.length > 200 || ids.has(id) || !Number.isInteger(sceneNumber) || sceneNumber < 1 || !Number.isInteger(shotNumber) || shotNumber < 1) {
+      throw new Error(`Identifiant ou numérotation invalide au plan ${index + 1}.`);
+    }
+    ids.add(id);
+    const numberKey = `${sceneNumber}:${shotNumber}`;
+    if (numbers.has(numberKey)) throw new Error(`Le numéro de plan ${numberKey} est dupliqué.`);
+    numbers.add(numberKey);
+    const shot = { id, sceneNumber, shotNumber, status: "proposed" };
+    for (const field of STORYBOARD_EXCHANGE_TEXT_FIELDS) {
+      const value = field === "imagePrompt" && !source.imagePrompt ? (source.preparedImagePrompt || "") : (source[field] ?? "");
+      if (typeof value !== "string" || value.length > (field === "imagePrompt" ? 20_000 : 10_000)) throw new Error(`Le champ ${field} du plan ${index + 1} est invalide ou trop long.`);
+      shot[field] = value;
+    }
+    if (shot.imageReference && !/^https:\/\//i.test(shot.imageReference)) throw new Error(`L’image du plan ${index + 1} doit provenir d’une URL HTTPS; le fichier binaire n’est pas transporté.`);
+    if (shot.imageKind && !["ai_previsualization", "historical_reference"].includes(shot.imageKind)) throw new Error(`Type d’image invalide au plan ${index + 1}.`);
+    const duration = source.estimatedDurationSeconds;
+    if (duration === null || duration === undefined || duration === "") shot.estimatedDurationSeconds = null;
+    else if (Number.isFinite(Number(duration)) && Number(duration) >= 1 && Number(duration) <= 3600) shot.estimatedDurationSeconds = Number(duration);
+    else throw new Error(`Durée invalide au plan ${index + 1}.`);
+    return shot;
+  });
+  return { packageId: parsed.packageId, exportedAt: parsed.exportedAt, source: parsed.source, shots };
 }
 
 export function syncStoryboardAnalysis(analysis = {}, shots = []) {
