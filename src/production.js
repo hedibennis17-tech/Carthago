@@ -18,6 +18,8 @@ import { compareEpisodeRecords, sortRecordsBySeries } from "./record-order.js";
 import { addStoryboardScene, addStoryboardShot, buildStoryboardImagePrompt, createStoryboardExchange, createGeminiManualPrompt, deleteStoryboardShot, duplicateStoryboardShot, moveStoryboardShot, parseStoryboardExchange, parseGeminiManualResponse, parseScript, parseJsonArray, syncStoryboardAnalysis } from "./script-studio.js";
 import { createRemoteRelation, listRemoteRelations } from "./admin-api.js";
 import { filterGoogleServices, renderGoogleServicesCards } from "./google-services-view.js";
+import { appendColabHistory, COLAB_HISTORY_MAX_ITEMS, createColabNotebook, createColabTaskPackage, loadColabHistory, parseColabResultPackage, saveColabHistory } from "./colab-lab.js";
+import { renderColabLab } from "./colab-lab-view.js";
 
 const lang = document.documentElement.lang === "en" ? "en" : "fr";
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -113,6 +115,7 @@ let localRecoverySource = null;
 let scriptStudioTab = "scenario";
 let scriptStudioEpisodeId = "";
 let studioUploadsInProgress = 0;
+let pendingColabResult = null;
 
 const moduleNav = $("#module-nav");
 const scopeSelect = $("#series-scope");
@@ -302,9 +305,97 @@ function renderGoogleServices() {
     <div class="page-head"><div><div class="page-kicker">CARTHAGO ONE · ${escapeHtml(t("CENTRE DE PRODUCTION", "PRODUCTION DESK"))}</div><h1 class="page-title">${escapeHtml(TEXT.googleServices)}</h1><p class="page-description">${escapeHtml(TEXT.googleServicesDescription)}</p></div><span class="draft-pill">${escapeHtml(t("LECTURE SEULE", "READ ONLY"))}</span></div>
     <section class="google-services-notice" role="note"><strong>${escapeHtml(t("État de connexion", "Connection status"))}</strong><p>${escapeHtml(TEXT.googleServicesNotice)}</p><p class="google-colab-note">${escapeHtml(TEXT.googleColabNotice)}</p></section>
     <div class="google-services-toolbar"><label for="google-services-search">${escapeHtml(TEXT.googleServicesSearch)}</label><input id="google-services-search" data-google-services-search type="search" class="search-input" autocomplete="off"/><span id="google-services-count" class="record-count"></span></div>
-    <div id="google-services-list" class="google-services-grid" aria-live="polite"></div>`;
+    <div id="google-services-list" class="google-services-grid" aria-live="polite"></div>
+    ${renderColabLab({ episodes: store.records.episodes, scenes: store.records.scenes, history: loadColabHistory(localStorage), lang })}`;
   $("#google-services-search", mainContent).value = currentSearch;
   updateGoogleServicesResults();
+  updateColabSceneOptions();
+  pendingColabResult = null;
+}
+
+function updateColabSceneOptions() {
+  const episodeId = $("[data-colab-episode]", mainContent)?.value;
+  const sceneSelect = $("[data-colab-scene]", mainContent);
+  if (!sceneSelect) return;
+  for (const option of sceneSelect.options) {
+    if (!option.value) continue;
+    const belongs = option.dataset.episodeId === episodeId;
+    option.hidden = !belongs;
+    option.disabled = !belongs;
+  }
+  if (sceneSelect.selectedOptions[0]?.disabled) sceneSelect.value = "";
+}
+
+function exportColabTask() {
+  try {
+    const episodeId = $("[data-colab-episode]", mainContent)?.value;
+    const episode = store.records.episodes.find((item) => item.id === episodeId);
+    const sceneId = $("[data-colab-scene]", mainContent)?.value;
+    const sourceScene = sceneId ? store.records.scenes.find((item) => item.id === sceneId) : null;
+    const expectedSceneRef = episode ? `S${episode.series || "?"} · E${String(episode.episodeNumber || "?").padStart(2, "0")} — ${episode.title || "Épisode sans titre"}` : "";
+    const scene = sourceScene && sourceScene.episodeRef === expectedSceneRef ? { ...sourceScene, episodeId: episode.id } : null;
+    if (sceneId && !scene) throw new Error(t("La scène sélectionnée n’est pas reliée à cet épisode.", "The selected scene is not linked to this episode."));
+    const task = createColabTaskPackage({ episode, scene, notebookId: $("[data-colab-notebook-select]", mainContent)?.value });
+    saveDownload(`carthago-colab-task-${task.taskId}.json`, JSON.stringify(task, null, 2), "application/json;charset=utf-8");
+    showToast(t("Paquet CPU-only téléchargé. Aucun scénario, média ou secret n’a été inclus.", "CPU-only package downloaded. No screenplay, media, or secret was included."));
+  } catch (error) { showToast(error.message, true); }
+}
+
+async function prepareColabResultImport(file) {
+  const preview = $("[data-colab-import-preview]", mainContent);
+  const saveButton = $("[data-colab-save-result]", mainContent);
+  const storyboardButton = $("[data-colab-download-storyboard]", mainContent);
+  pendingColabResult = null;
+  if (saveButton) saveButton.disabled = true;
+  if (storyboardButton) storyboardButton.hidden = true;
+  if (!file) return;
+  if (file.size > 1_000_000) {
+    if (preview) preview.textContent = t("Le fichier dépasse la limite de 1 Mo; aucun résultat n’a été importé.", "File exceeds the 1 MB limit; no result was imported.");
+    return;
+  }
+  try {
+    const episodeId = $("[data-colab-import-episode]", mainContent)?.value;
+    const existing = studioRecord(episodeId);
+    const result = parseColabResultPackage(await file.text(), { expectedProjectId: "carthago-one", expectedEpisodeId: episodeId, expectedRecordId: existing?.id || null });
+    pendingColabResult = result;
+    if (preview) {
+      const episode = store.records.episodes.find((item) => item.id === episodeId);
+      const status = result.runtime.status;
+      preview.textContent = `${t("Résultat validé", "Validated result")}: ${result.resultId} · ${episode?.title || episodeId} · ${result.source.notebookId} · ${status} · ${result.runtime.accelerator}${result.storyboardExchange ? t(" · paquet storyboard inclus et validé", " · storyboard exchange included and validated") : ""}. ${t("Aucune donnée de production n’a encore été modifiée.", "No production data has been changed.")}`;
+    }
+    if (saveButton) saveButton.disabled = false;
+    if (storyboardButton) storyboardButton.hidden = !result.storyboardExchange;
+  } catch (error) {
+    if (preview) preview.textContent = `${t("Import refusé", "Import rejected")}: ${error.message}`;
+    showToast(error.message, true);
+  }
+}
+
+function savePendingColabResult() {
+  if (!pendingColabResult) return;
+  try {
+    const history = appendColabHistory(loadColabHistory(localStorage), pendingColabResult);
+    saveColabHistory(localStorage, history);
+    pendingColabResult = null;
+    renderGoogleServices();
+    showToast(t(`Résultat ajouté au journal local (${COLAB_HISTORY_MAX_ITEMS} entrées maximum). Neon et les fiches de production sont inchangés.`, `Result added to the local log (maximum ${COLAB_HISTORY_MAX_ITEMS} entries). Neon and production records are unchanged.`));
+  } catch (error) { showToast(t(`Écriture locale impossible : ${error.message}`, `Local write failed: ${error.message}`), true); }
+}
+
+function downloadColabStoryboardExchange() {
+  const exchange = pendingColabResult?.storyboardExchange;
+  if (!exchange) return;
+  try {
+    const packageData = createStoryboardExchange({
+      episodeId: exchange.source.episodeId,
+      episodeLabel: exchange.source.episodeLabel || "",
+      recordId: exchange.source.recordId || null,
+      scriptTitle: exchange.source.scriptTitle || "",
+      shots: exchange.shots,
+    });
+    saveDownload(`carthago-colab-storyboard-${exchange.source.episodeId}.json`, JSON.stringify(packageData, null, 2), "application/json;charset=utf-8");
+    showToast(t("Échange storyboard revalidé et téléchargé. Utilise ensuite l’import Phase 4 dans Script Studio; rien n’a été remplacé.", "Storyboard exchange revalidated and downloaded. Use the Phase 4 import in Script Studio next; nothing was replaced."));
+  } catch (error) { showToast(error.message, true); }
 }
 
 function fieldValueLabel(definition, key, value) {
@@ -972,6 +1063,18 @@ function bindEvents() {
     render();
   });
   mainContent.addEventListener("click", (event) => {
+    const notebookButton = event.target.closest("[data-colab-download-notebook]");
+    if (notebookButton) {
+      try {
+        const notebook = createColabNotebook(notebookButton.dataset.colabDownloadNotebook);
+        saveDownload(`${notebookButton.dataset.colabDownloadNotebook}.ipynb`, JSON.stringify(notebook, null, 2), "application/x-ipynb+json;charset=utf-8");
+        showToast(t("Notebook téléchargé. Ouvre-le manuellement dans Google Colab; aucun runtime n’a été lancé.", "Notebook downloaded. Open it manually in Google Colab; no runtime was started."));
+      } catch (error) { showToast(error.message, true); }
+      return;
+    }
+    if (event.target.closest("[data-colab-export-task]")) return exportColabTask();
+    if (event.target.closest("[data-colab-save-result]")) return savePendingColabResult();
+    if (event.target.closest("[data-colab-download-storyboard]")) return downloadColabStoryboardExchange();
     if (event.target.closest("[data-gemini-copy-prompt]")) return prepareManualGeminiPrompt();
     if (event.target.closest("[data-gemini-import]")) return importManualGeminiResponse();
     const viewButton = event.target.closest("[data-storyboard-view]");
@@ -1059,6 +1162,13 @@ function bindEvents() {
     updateGoogleServicesResults();
   });
   mainContent.addEventListener("change", async (event) => {
+    if (event.target.closest("[data-colab-episode]")) { updateColabSceneOptions(); return; }
+    const colabResultInput = event.target.closest("[data-colab-import-result]");
+    if (colabResultInput) {
+      try { await prepareColabResultImport(colabResultInput.files?.[0]); }
+      finally { colabResultInput.value = ""; }
+      return;
+    }
     const imageInput = event.target.closest("[data-studio-image-upload]");
     if (imageInput) {
       const imageFile = imageInput.files?.[0];
