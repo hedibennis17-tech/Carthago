@@ -30,4 +30,7 @@ async function copyPublicContents(source, destination) {
 }
 
 await copyPublicContents(join(root, "public"), output);
+const adminProductionPage = join(output, "admin", "production.html");
+await mkdir(dirname(adminProductionPage), { recursive: true });
+await cp(join(output, "production.html"), adminProductionPage);
 console.log(`Static site built to ${output}`);
