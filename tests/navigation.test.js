@@ -7,10 +7,10 @@ const englishHome = readFileSync(new URL("../public/en/index.html", import.meta.
 const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 const menuScript = readFileSync(new URL("../src/mobile-menu.js", import.meta.url), "utf8");
 
-test("les accueils français et anglais relient la gestion et exposent toutes les rubriques dans le menu hamburger", () => {
+test("les accueils français et anglais relient la consultation publique et exposent les rubriques dans le menu", () => {
   const variants = [
-    { html: frenchHome, production: "/production.html", language: "Ouvrir le menu", label: "Gestion de production" },
-    { html: englishHome, production: "/en/production.html", language: "Open menu", label: "Production desk" },
+    { html: frenchHome, production: "/production.html", language: "Ouvrir le menu", label: "Production publique" },
+    { html: englishHome, production: "/en/production.html", language: "Open menu", label: "Public production" },
   ];
   const requiredLinks = ["#trilogie", "#conducteur", "#personnages", "#reseaux", "#methode", "#teaser"];
 
@@ -53,4 +53,30 @@ test("les pages de récits et de gestion possèdent la navigation globale et un 
   }
   const productionHtml = readFileSync(new URL("../public/production.html", import.meta.url), "utf8");
   assert.match(productionHtml, /id="module-nav" class="module-nav"/);
+});
+
+test("les pages publiques ne chargent que le lecteur et les pages admin gardent connexion et édition séparées", () => {
+  const variants = [
+    { publicPath: "../public/production.html", adminPath: "../public/admin/production.html", adminHref: "/admin/login" },
+    { publicPath: "../public/en/production.html", adminPath: "../public/en/admin/production.html", adminHref: "/admin/login" },
+  ];
+  for (const variant of variants) {
+    const publicHtml = readFileSync(new URL(variant.publicPath, import.meta.url), "utf8");
+    const adminHtml = readFileSync(new URL(variant.adminPath, import.meta.url), "utf8");
+    assert.match(publicHtml, /name="robots" content="noindex,nofollow"/);
+    assert.match(publicHtml, /public-production\.js/);
+    assert.doesNotMatch(publicHtml, /src="\/src\/production\.js"|admin-login-form|data-create-record|data-delete-record/);
+    assert.match(publicHtml, new RegExp(`href="${variant.adminHref.replaceAll("/", "\\/")}"`));
+    assert.match(publicHtml, /18 rubriques de production|18 production sections/i);
+    assert.match(adminHtml, /name="robots" content="noindex,nofollow"/);
+    assert.match(adminHtml, /src="\/src\/production\.bundle\.js"/);
+    assert.match(adminHtml, /id="admin-login-form"/);
+    assert.match(adminHtml, /id="admin-workspace" hidden/);
+    assert.match(adminHtml, /id="admin-logout"/);
+    assert.match(adminHtml, /public view|vue publique/i);
+  }
+  const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
+  for (const route of ["/admin/login", "/admin/production"]) {
+    assert.ok(vercel.rewrites.some((rewrite) => rewrite.source === route && rewrite.destination === "/admin/production.html"), `${route} must resolve to the admin page`);
+  }
 });

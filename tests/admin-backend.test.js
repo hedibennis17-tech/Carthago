@@ -1,0 +1,300 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { scryptSync } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { getSession, setSession, verifyAdminPassword } from "../api/_lib/security.js";
+import { validateRecord } from "../api/_lib/validation.js";
+import { MODULES } from "../src/production-data.js";
+import { createPublicStore, isValidPublicStore, PUBLIC_FIELDS, sanitizePublicRecord } from "../src/public-fields.js";
+import recordsHandler from "../api/admin/records.js";
+import relationsHandler from "../api/admin/relations.js";
+import episodeMediaHandler, { matchMediaPath } from "../api/admin/episode-media.js";
+import publicRecordsHandler from "../api/public/records.js";
+import sessionHandler from "../api/auth/session.js";
+
+function mockResponse() {
+  return {
+    headers: {}, statusCode: 200, body: "",
+    setHeader(name, value) { this.headers[name] = value; },
+    end(body = "") { this.body = body; },
+  };
+}
+
+test("admin sessions are HMAC-signed, HttpOnly, secure and expiring", () => {
+  process.env.SESSION_SECRET = "test-session-secret-with-at-least-32-characters";
+  const res = mockResponse();
+  setSession(res, "admin@example.test");
+  const cookie = res.headers["Set-Cookie"];
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /Secure/);
+  assert.match(cookie, /SameSite=None/);
+  const req = { headers: { cookie: cookie.split(";")[0] } };
+  assert.equal(getSession(req).email, "admin@example.test");
+  assert.equal(getSession({ headers: { cookie: `${cookie.split(";")[0]}x` } }), null);
+});
+
+test("password check uses configured scrypt hash and timing-safe comparison", () => {
+  const previous = { email: process.env.ADMIN_EMAIL, salt: process.env.ADMIN_PASSWORD_SALT, hash: process.env.ADMIN_PASSWORD_HASH };
+  process.env.ADMIN_EMAIL = "admin@example.test";
+  process.env.ADMIN_PASSWORD_SALT = "test-salt-2026";
+  process.env.ADMIN_PASSWORD_HASH = scryptSync("correct-horse", process.env.ADMIN_PASSWORD_SALT, 64).toString("hex");
+  assert.equal(verifyAdminPassword("correct-horse"), true);
+  assert.equal(verifyAdminPassword("wrong"), false);
+  if (previous.email === undefined) delete process.env.ADMIN_EMAIL; else process.env.ADMIN_EMAIL = previous.email;
+  if (previous.salt === undefined) delete process.env.ADMIN_PASSWORD_SALT; else process.env.ADMIN_PASSWORD_SALT = previous.salt;
+  if (previous.hash === undefined) delete process.env.ADMIN_PASSWORD_HASH; else process.env.ADMIN_PASSWORD_HASH = previous.hash;
+});
+
+test("server validation enforces required fields and module select options", () => {
+  assert.throws(() => validateRecord("series", { id: "s1", series: "1", status: "draft" }), /obligatoire/);
+  assert.throws(() => validateRecord("series", { id: "s1", series: "9", name: "Test", status: "draft" }), /Option invalide/);
+  assert.equal(validateRecord("series", { id: "s1", series: "1", name: "Test", status: "draft" }).name, "Test");
+});
+
+test("les fiches épisode acceptent un résumé long, les rôles, les lieux et les médias", () => {
+  const episodeModule = MODULES.find(({ id }) => id === "episodes");
+  for (const key of ["synopsis", "roles", "locations", "imageUrl", "imageAlt", "trailerUrl", "trailerTitle"]) {
+    assert.ok(episodeModule.fields.some((field) => field.key === key), `${key} est éditable`);
+  }
+  const cleaned = validateRecord("episodes", {
+    id: "episode-test", series: "1", title: "Test", episodeNumber: 1, status: "draft",
+    synopsis: "Résumé détaillé. ".repeat(1000), roles: "Marcia\nHiéron", locations: "Messana\nSyracuse",
+    imageUrl: "https://abc.public.blob.vercel-storage.com/episode.jpg", imageAlt: "Messana",
+    trailerUrl: "https://abc.public.blob.vercel-storage.com/trailer.mp4", trailerTitle: "Bande-annonce",
+  });
+  assert.ok(cleaned.synopsis.length > 10_000);
+  assert.equal(cleaned.roles, "Marcia\nHiéron");
+  assert.equal(cleaned.locations, "Messana\nSyracuse");
+  assert.equal(cleaned.imageUrl, "https://abc.public.blob.vercel-storage.com/episode.jpg");
+  assert.equal(cleaned.trailerUrl, "https://abc.public.blob.vercel-storage.com/trailer.mp4");
+});
+
+test("les 18 modules existants et l’espace Script Studio sont validés côté API", () => {
+  assert.equal(MODULES.length, 19);
+  assert.equal(MODULES.filter(({ id }) => id !== "script_studio").length, 18);
+  for (const module of MODULES) {
+    assert.equal(module.fields.find((field) => field.key === "imageUrl")?.type, "media-image", `${module.id}: image téléversable`);
+    assert.ok(module.fields.some((field) => field.key === "imageAlt"), `${module.id}: texte alternatif disponible`);
+    const record = { id: `test-${module.id}` };
+    for (const field of module.fields) {
+      if (!field.required) continue;
+      record[field.key] = field.type === "number" ? 1
+        : field.type === "select" ? field.options[0].value
+          : field.type === "date" ? "2026-01-01" : "Fiche de test";
+    }
+    const cleaned = validateRecord(module.id, record);
+    assert.equal(cleaned.id, record.id, `${module.id}: l’identifiant est conservé`);
+    for (const field of module.fields.filter((item) => item.required)) {
+      assert.equal(cleaned[field.key], record[field.key], `${module.id}: ${field.key} est validé`);
+    }
+  }
+});
+
+test("toutes les méthodes admin restent bloquées sans session avant tout accès à la base", async () => {
+  for (const method of ["GET", "POST", "PUT", "DELETE"]) {
+    const req = new EventEmitter();
+    req.method = method;
+    req.headers = { host: "carthago.test" };
+    req.query = {};
+    const res = mockResponse();
+    await recordsHandler(req, res);
+    assert.equal(res.statusCode, 401, `${method} admin refusé sans session`);
+    assert.match(res.body, /Authentification requise/);
+  }
+});
+
+test("les relations de dépouillement restent bloquées sans session avant tout accès à Neon", async () => {
+  for (const method of ["GET", "POST", "PUT", "DELETE"]) {
+    const req = new EventEmitter();
+    req.method = method;
+    req.headers = { host: "carthago.test" };
+    req.query = { sourceId: "script-episode-1" };
+    const res = mockResponse();
+    await relationsHandler(req, res);
+    assert.equal(res.statusCode, 401, `${method} relations refusée sans session`);
+    assert.match(res.body, /Authentification requise/);
+  }
+});
+
+test("l’upload média épisode est refusé sans session administrateur", async () => {
+  const previousToken = process.env.BLOB_READ_WRITE_TOKEN;
+  process.env.BLOB_READ_WRITE_TOKEN = "test-token-not-a-real-secret";
+  try {
+    const req = new EventEmitter();
+    req.method = "POST";
+    req.headers = { host: "carthago.test", origin: "https://carthago.test" };
+    req.body = { type: "blob.generate-client-token", payload: {} };
+    const res = mockResponse();
+    await episodeMediaHandler(req, res);
+    assert.equal(res.statusCode, 401);
+    assert.match(JSON.parse(res.body).error, /Authentification requise/);
+  } finally {
+    if (previousToken === undefined) delete process.env.BLOB_READ_WRITE_TOKEN;
+    else process.env.BLOB_READ_WRITE_TOKEN = previousToken;
+  }
+});
+
+test("les images du storyboard utilisent le chemin Blob script_studio sans champ URL manuel", () => {
+  const pathname = "production-media/script_studio/episode-1/image-1797615867387.jpg";
+  assert.equal(matchMediaPath(pathname)?.[1], "script_studio");
+  assert.equal(matchMediaPath("production-media/script_studio/../episodes/image-1797615867387.jpg"), null);
+  const source = readFileSync(new URL("../src/production.js", import.meta.url), "utf8");
+  assert.match(source, /data-studio-image-upload/);
+  assert.doesNotMatch(source, /Référence image HTTPS/);
+});
+
+test("seule l’adresse administrateur configurée peut ouvrir une session", async () => {
+  const previous = Object.fromEntries(["ADMIN_EMAIL", "ADMIN_PASSWORD_SALT", "ADMIN_PASSWORD_HASH", "SESSION_SECRET"].map((key) => [key, process.env[key]]));
+  process.env.ADMIN_EMAIL = "hedibennis17@gmail.com";
+  process.env.ADMIN_PASSWORD_SALT = "session-test-salt";
+  process.env.ADMIN_PASSWORD_HASH = scryptSync("correct-horse", process.env.ADMIN_PASSWORD_SALT, 64).toString("hex");
+  process.env.SESSION_SECRET = "session-test-secret-at-least-32-characters-long";
+
+  async function login(email) {
+    const req = new EventEmitter();
+    req.method = "POST";
+    req.headers = { host: "carthago.test", origin: "https://carthago.test" };
+    const res = mockResponse();
+    const pending = sessionHandler(req, res);
+    req.emit("data", JSON.stringify({ email, password: "correct-horse" }));
+    req.emit("end");
+    await pending;
+    return res;
+  }
+
+  try {
+    const allowed = await login("HEDIBENNIS17@gmail.com");
+    assert.equal(allowed.statusCode, 200);
+    assert.match(allowed.headers["Set-Cookie"], /HttpOnly/);
+    assert.equal(JSON.parse(allowed.body).email, "hedibennis17@gmail.com");
+    const denied = await login("other@example.test");
+    assert.equal(denied.statusCode, 401);
+    assert.equal(denied.headers["Set-Cookie"], undefined);
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test("la projection publique couvre les 18 rubriques et exclut le Script Studio privé", () => {
+  assert.equal(Object.keys(PUBLIC_FIELDS).length, 18);
+  assert.deepEqual(new Set(Object.keys(PUBLIC_FIELDS)), new Set(MODULES.filter(({ id }) => id !== "script_studio").map(({ id }) => id)));
+  const privateFields = {
+    series: ["producerNotes"], episodes: ["shootingDay"], scenes: ["location", "sourceRef", "approvals", "safetyStatus"],
+    characters: ["performer", "availability", "sourceNotes"], casting: ["performer", "availability", "attendance", "contractStatus", "notes"],
+    units: ["leader", "estimatedSize", "notes"], costumes: ["costumeCode", "size", "duplicateCount", "custodian", "condition"],
+    props: ["quantity", "responsible", "storage", "transportPlan", "inspectionDate", "safetyStatus"],
+    equipment: ["equipmentName", "quantity", "supplier", "responsible", "location", "availability", "condition", "notes"],
+    ships: ["dimensions", "location", "availability", "safetyNotes", "budget"], sets: ["productionLocation", "dimensions", "construction", "crew", "permits", "assemblyDates", "budget"],
+    locations: ["siteName", "coordinates", "shootDates", "travelTime", "accommodation", "permits", "weather", "contingency"],
+    crew: ["member", "supervisor", "vendor", "availability", "hours", "contractStatus", "workNotes"],
+    schedule: ["shootDate", "location", "callTimes", "castCalls", "safetyBrief", "transport", "changeLog"],
+    budget: ["item", "episodeRef", "forecast", "approved", "committed", "paid", "funding", "invoiceRef", "notes"],
+    research: ["reviewer", "validationDate"],
+    safety: ["id", "inspection", "category", "sceneRefs", "lead", "inspectionDate", "controls", "permits", "result", "safetyStatus"],
+    documents: ["id", "documentTitle", "documentType", "relatedTo", "issuer", "issueDate", "expiryDate", "responsible", "referenceCode", "notes"],
+  };
+
+  for (const module of MODULES) {
+    const payload = { id: `private-${module.id}`, series: "1", status: "draft", email: "private@example.test", phone: "+1 202 555 0148", apiToken: "secret-token" };
+    for (const field of module.fields) {
+      payload[field.key] = field.type === "number" ? 12
+        : field.type === "date" ? "2026-01-01"
+          : field.type === "select" ? field.options?.[0]?.value || "draft"
+            : field.key.endsWith("Url") ? "https://example.test/reference"
+              : `value-${field.key}`;
+    }
+    payload.status = "ready";
+    const clean = sanitizePublicRecord(module.id, payload);
+    if (module.id === "script_studio") {
+      assert.equal(clean, null, "le Script Studio privé n’a aucune projection publique");
+      continue;
+    }
+    assert.ok(clean, `${module.id}: une projection publique existe`);
+    assert.ok(Object.keys(clean).every((key) => PUBLIC_FIELDS[module.id].includes(key)), `${module.id}: seules les clés autorisées sortent`);
+    for (const key of privateFields[module.id] || []) assert.equal(clean[key], undefined, `${module.id}: ${key} reste masqué`);
+    assert.equal(JSON.stringify(clean).includes("private@example.test"), false, `${module.id}: email supprimé`);
+    assert.equal(JSON.stringify(clean).includes("202 555 0148"), false, `${module.id}: téléphone supprimé`);
+    assert.equal(JSON.stringify(clean).includes("secret-token"), false, `${module.id}: jeton supprimé`);
+  }
+});
+
+test("les coordonnées dans les champs autorisés sont masquées et les URL risquées écartées", () => {
+  const clean = sanitizePublicRecord("series", {
+    id: "s1", series: "1", name: "Contact public@example.test, tél. +33 6 12 34 56 78", status: "ready",
+  });
+  assert.match(clean.name, /\[coordonnée masquée\]/);
+  assert.match(clean.name, /\[numéro masqué\]/);
+  const base = { series: "shared", status: "ready" };
+  assert.equal(sanitizePublicRecord("research", { ...base, sourceUrl: "https://example.test/source?access_token=abc" }).sourceUrl, undefined);
+  assert.equal(sanitizePublicRecord("research", { ...base, sourceUrl: "https://example.test/source?view=public" }).sourceUrl, undefined);
+  assert.equal(sanitizePublicRecord("research", { ...base, sourceUrl: "https://example.test/source#session-secret" }).sourceUrl, undefined);
+  assert.equal(sanitizePublicRecord("research", { ...base, sourceUrl: "https://example.test/session/verylongsecretsegmentabcdefghijklmnopqrstuvwxyz123456" }).sourceUrl, undefined);
+  assert.equal(sanitizePublicRecord("research", { ...base, sourceUrl: "https://private@example.test/source" }).sourceUrl, undefined);
+  assert.equal(sanitizePublicRecord("research", { ...base, sourceUrl: "https://example.test/source" }).sourceUrl, "https://example.test/source");
+});
+
+test("les médias épisode sûrs sont exposés publiquement et les coordonnées restent expurgées", () => {
+  const safeImage = "https://abc.public.blob.vercel-storage.com/episode-image.jpg";
+  const safeTrailer = "https://abc.public.blob.vercel-storage.com/episode-trailer.mp4";
+  const clean = sanitizePublicRecord("episodes", {
+    id: "episode-1", series: "1", title: "Test", status: "ready",
+    synopsis: "Rôle de test, contact secret@example.test", roles: "Marcia", locations: "Messana",
+    imageUrl: safeImage, imageAlt: "Vue de Messana", trailerUrl: safeTrailer, trailerTitle: "Teaser",
+    producerNotes: "ne pas exposer",
+  });
+  assert.equal(clean.imageUrl, safeImage);
+  assert.equal(clean.trailerUrl, safeTrailer);
+  assert.equal(clean.roles, "Marcia");
+  assert.equal(clean.locations, "Messana");
+  assert.match(clean.synopsis, /\[coordonnée masquée\]/);
+  assert.equal(clean.producerNotes, undefined);
+  assert.equal(sanitizePublicRecord("episodes", { id: "bad", series: "1", status: "ready", imageUrl: "http://abc.public.blob.vercel-storage.com/image.jpg" }).imageUrl, undefined);
+  assert.equal(sanitizePublicRecord("casting", { id: "cast-1", series: "1", imageUrl: safeImage }).imageUrl, undefined);
+  assert.equal(sanitizePublicRecord("documents", { id: "doc-1", series: "1", imageUrl: safeImage }).imageUrl, undefined);
+});
+
+test("la réponse publique expose les 18 tableaux et n’inclut aucune rubrique inconnue", () => {
+  const store = createPublicStore([
+    { module_id: "series", payload: { id: "s1", series: "1", name: "Test", status: "ready", producerNotes: "secret" } },
+    { module_id: "series", payload: { id: "s2", series: "2", name: "Draft", status: "draft" } },
+    { module_id: "series", payload: { id: "s3", series: "3", name: "Planned", status: "planned" } },
+    { module_id: "series", payload: { id: "s4", series: "1", name: "Complete", status: "done" } },
+    { module_id: "series", payload: { id: "s5", series: "2", name: "Blocked", status: "blocked" } },
+    { module_id: "series", payload: { id: "s6", series: "3", name: "Archived", status: "archived" } },
+    { module_id: "script_studio", payload: { id: "script-private", series: "1", scriptText: "Texte confidentiel" } },
+    { module_id: "unknown", payload: { id: "x", secret: "ignore" } },
+  ], MODULES.filter(({ id }) => id !== "script_studio"));
+  assert.deepEqual(Object.keys(store.records), MODULES.filter(({ id }) => id !== "script_studio").map(({ id }) => id));
+  assert.equal(isValidPublicStore(store), true, "le validateur accepte les modules publics sans exposer Script Studio");
+  assert.equal(isValidPublicStore({ ...store, records: { ...store.records, episodes: undefined } }), false, "un module public manquant invalide la réponse");
+  assert.equal(store.records.series.length, 6);
+  assert.deepEqual(store.records.series.map((record) => record.status), ["ready", "draft", "planned", "done", "blocked", "archived"]);
+  assert.equal(store.records.series[0].producerNotes, undefined);
+  assert.equal(JSON.stringify(store.records).includes("Texte confidentiel"), false);
+  assert.equal(sanitizePublicRecord("series", { id: "s2", series: "2", name: "Draft", status: "draft" }).name, "Draft");
+});
+
+test("l’endpoint public refuse toute méthode autre que GET sans accéder à la base", async () => {
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    const req = { method, headers: {}, query: {} };
+    const res = mockResponse();
+    await publicRecordsHandler(req, res);
+    assert.equal(res.statusCode, 405, `${method} refusé`);
+    assert.equal(res.headers.Allow, "GET");
+    assert.match(JSON.parse(res.body).error, /lecture seule/);
+  }
+});
+
+test("les divergences locales n’empêchent plus l’accès admin et l’archive locale reste récupérable", () => {
+  const source = readFileSync(new URL("../src/production.js", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../public/admin/production.html", import.meta.url), "utf8");
+  assert.match(source, /storeLocalRecoverySnapshot/);
+  assert.match(source, /store = remote/);
+  assert.doesNotMatch(source, /Téléchargez d’abord la sauvegarde locale/);
+  assert.doesNotMatch(source, /preserveAndPause/);
+  assert.doesNotMatch(page, /export-local-backup|continue-with-remote/);
+  assert.match(page, /download-local-recovery/);
+});

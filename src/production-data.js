@@ -52,7 +52,12 @@ const statusField = field("status", "État de production", "Production status", 
 const historyField = field("historicalStatus", "Statut historique", "Historical status", "select", historyOptions);
 
 function moduleDef(id, label, description, titleField, fields, listFields = []) {
-  const completeFields = [seriesField, ...fields];
+  const mediaFields = [...fields];
+  const imageFieldIndex = mediaFields.findIndex((item) => item.key === "imageUrl");
+  if (imageFieldIndex >= 0) mediaFields[imageFieldIndex] = { ...mediaFields[imageFieldIndex], type: "media-image" };
+  else mediaFields.push(field("imageUrl", "Image principale — URL ou téléversement", "Main image — URL or upload", "media-image"));
+  if (!mediaFields.some((item) => item.key === "imageAlt")) mediaFields.push(field("imageAlt", "Description de l’image", "Image description"));
+  const completeFields = [seriesField, ...mediaFields];
   if (!completeFields.some((item) => item.key === "status")) completeFields.push(statusField);
   return { id, label, description, titleField, fields: completeFields, listFields };
 }
@@ -69,16 +74,22 @@ export const MODULES = [
     field("producerNotes", "Notes de production", "Production notes", "textarea"),
   ], ["historicalName", "years", "targetEpisodes"]),
 
-  moduleDef("episodes", { fr: "Épisodes", en: "Episodes" }, { fr: "Conducteur préchargé des 90 épisodes; les champs narratifs restent modifiables dans ce navigateur.", en: "The 90-episode outline is preloaded; narrative fields remain editable in this browser." }, "title", [
+  moduleDef("episodes", { fr: "Épisodes", en: "Episodes" }, { fr: "Fiches des 90 épisodes reliées à l’accueil public; seules les sessions administrateur peuvent les modifier.", en: "The 90 episode records power the public homepage; only an administrator session can edit them." }, "title", [
     field("title", "Titre", "Title", "text", null, true),
-    field("episodeNumber", "Numéro dans la série", "Episode number", "number"),
+    field("episodeNumber", "Numéro dans la série", "Episode number", "number", null, true),
+    { ...field("displayOrder", "Ordre d’affichage", "Display order", "number"), hidden: true },
     field("cycle", "Cycle narratif", "Story cycle"),
-    field("synopsis", "Synopsis", "Synopsis", "textarea"),
+    field("synopsis", "Résumé détaillé", "Expanded synopsis", "textarea"),
     field("objective", "Objectif dramatique", "Dramatic objective", "textarea"),
-    field("roles", "Personnages / rôles", "Characters / roles", "textarea"),
+    field("roles", "Personnages / rôles (un par ligne)", "Characters / roles (one per line)", "textarea"),
+    field("locations", "Lieux / emplacements (un par ligne)", "Locations (one per line)", "textarea"),
     field("historicalNotes", "Repères historiques", "Historical grounding", "textarea"),
     field("fictionNotes", "Fiction / dramatisation", "Fiction / dramatization", "textarea"),
     field("cliffhanger", "Fin / relais vers la suite", "Ending / handoff to next episode", "textarea"),
+    field("imageUrl", "Image principale — URL ou téléversement", "Main image — URL or upload", "media-image"),
+    field("imageAlt", "Description de l’image", "Image description", "text"),
+    field("trailerUrl", "Bande-annonce — URL ou téléversement", "Trailer — URL or upload", "media-video"),
+    field("trailerTitle", "Titre de la bande-annonce", "Trailer title", "text"),
     field("durationMinutes", "Durée prévue (min)", "Planned runtime (min)", "number"),
     field("shootingDay", "Journée(s) de tournage", "Shoot day(s)"),
   ], ["episodeNumber", "cycle", "objective"]),
@@ -338,6 +349,18 @@ export const MODULES = [
     field("referenceCode", "Code de référence", "Reference code"),
     field("notes", "Notes (pas de données confidentielles)", "Notes (no confidential data)", "textarea"),
   ], ["documentType", "relatedTo", "expiryDate"]),
+
+  moduleDef("script_studio", { fr: "Scénarios & écriture", en: "Script Studio" }, { fr: "Espace privé par épisode pour le texte, les versions, les plans et les propositions de dépouillement.", en: "Private episode workspace for script text, versions, storyboard panels, and breakdown proposals." }, "scriptTitle", [
+    field("scriptTitle", "Titre de travail", "Working title", "text", null, true),
+    field("episodeId", "Identifiant de l’épisode", "Episode ID", "text", null, true),
+    field("scriptText", "Texte original du scénario", "Original screenplay text", "textarea"),
+    field("versionsJson", "Versions du scénario (JSON interne)", "Script versions (internal JSON)", "textarea"),
+    field("analysisJson", "Analyse source (JSON interne)", "Source analysis (internal JSON)", "textarea"),
+    field("storyboardJson", "Plans du storyboard (JSON interne)", "Storyboard panels (internal JSON)", "textarea"),
+    field("breakdownJson", "Propositions de dépouillement (JSON interne)", "Breakdown proposals (internal JSON)", "textarea"),
+    field("lastAnalyzedAt", "Dernière analyse", "Last analysis"),
+    field("parserVersion", "Version du parseur", "Parser version"),
+  ], ["episodeId", "status"]),
 ];
 
 export const getModule = (id) => MODULES.find((item) => item.id === id);
@@ -460,15 +483,16 @@ export function createDemoStore() {
 
 export function isValidStore(value) {
   if (!value || typeof value !== "object" || value.schemaVersion !== SCHEMA_VERSION || !value.records || typeof value.records !== "object") return false;
-  return MODULES.every(({ id }) => Array.isArray(value.records[id]) && value.records[id].every((item) => item && typeof item === "object" && typeof item.id === "string"));
+  return MODULES.filter(({ id }) => id !== "script_studio").every(({ id }) => Array.isArray(value.records[id]) && value.records[id].every((item) => item && typeof item === "object" && typeof item.id === "string"))
+    && (value.records.script_studio === undefined || (Array.isArray(value.records.script_studio) && value.records.script_studio.every((item) => item && typeof item === "object" && typeof item.id === "string")));
 }
 
 export function migrateStore(parsed) {
   if (!isValidStore(parsed)) throw new Error("Local data uses an unsupported structure. Keep it unchanged and restore from a valid backup.");
   const seedVersion = Number(parsed.productionSeedVersion) || 0;
-  if (seedVersion >= PRODUCTION_SEED_VERSION) return parsed;
+  if (seedVersion >= PRODUCTION_SEED_VERSION && Array.isArray(parsed.records.script_studio)) return parsed;
   const starter = createDemoStore();
-  const records = { ...parsed.records };
+  const records = { ...parsed.records, script_studio: parsed.records.script_studio || [] };
   const mergeMissing = (moduleId) => {
     const existing = new Set(records[moduleId].map((item) => item.id));
     const missing = starter.records[moduleId].filter((item) => !existing.has(item.id));

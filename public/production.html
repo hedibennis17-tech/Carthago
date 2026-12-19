@@ -4,14 +4,16 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#14242d" />
-    <meta name="description" content="Prototype local Carthago One pour organiser les trois séries, les épisodes et la production historique et cinématographique." />
-    <title>Centre de production — Carthago One</title>
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="description" content="Vue publique en lecture seule des rubriques CARTHAGO ONE." />
+    <title>Production — consultation publique · Carthago One</title>
     <link rel="stylesheet" href="/src/site-nav.css" />
     <link rel="stylesheet" href="/src/production.css" />
-    <script type="module" src="/src/production.js"></script>
+    <link rel="stylesheet" href="/src/public-production.css" />
+    <script type="module" src="/src/public-production.js"></script>
     <script type="module" src="/src/mobile-menu.js"></script>
   </head>
-  <body>
+  <body class="public-readonly">
     <a class="skip-link" href="#workspace">Aller au contenu</a>
     <header class="global-site-bar">
       <a class="global-brand" href="/" aria-label="Carthago One — accueil">
@@ -19,42 +21,38 @@
       </a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation" aria-label="Ouvrir le menu"><span class="menu-icon" aria-hidden="true"><i></i><i></i><i></i></span><span class="menu-toggle-label">Menu</span></button>
       <nav class="global-nav" id="primary-navigation" aria-label="Navigation principale">
-        <a href="/">Accueil</a><a href="/#trilogie">La trilogie</a><a href="/histoire.html">Récits développés</a><a href="/#conducteur">90 épisodes</a><a href="/#personnages">Personnages</a><a href="/#reseaux">Réseaux</a><a href="/#methode">Histoire &amp; fiction</a><a href="/#teaser">Teaser</a><a href="/production.html" aria-current="page">Gestion production</a>
+        <a href="/">Accueil</a><a href="/#trilogie">La trilogie</a><a href="/histoire.html">Récits développés</a><a href="/#conducteur">90 épisodes</a><a href="/#personnages">Personnages</a><a href="/#reseaux">Réseaux</a><a href="/#methode">Histoire &amp; fiction</a><a href="/#teaser">Teaser</a><a href="/production.html" aria-current="page">Production</a>
       </nav>
-      <div class="global-bar-actions"><span class="global-draft"><i></i> Brouillon local</span><a class="global-language" href="/en/production.html" lang="en" hreflang="en">English</a></div>
+      <div class="global-bar-actions"><span class="public-readonly-pill">Lecture seule</span><a class="global-language" href="/en/production.html" lang="en" hreflang="en">English</a></div>
     </header>
 
-    <div class="local-notice" role="note">
-      <strong>Prototype local — données sur cet appareil uniquement.</strong>
-      <span>Pas de compte, de synchronisation ni de chiffrement. N’y stocke pas de coordonnées personnelles, contrats ou informations financières confidentielles. Exporte régulièrement une sauvegarde JSON.</span>
+    <div class="local-notice" id="public-notice" role="status" aria-live="polite">
+      <strong>Consultation publique · lecture seule</strong>
+      <span>Toutes les fiches sont visibles en lecture seule. Les données personnelles et les détails opérationnels sensibles sont masqués.</span>
     </div>
 
-    <div class="prod-layout">
-      <aside class="prod-sidebar" aria-label="Navigation de production">
-        <div class="sidebar-heading"><span class="eyebrow">ESPACE DE TRAVAIL</span><label for="series-scope">Périmètre</label>
+    <div class="prod-layout public-layout" id="workspace">
+      <aside class="prod-sidebar" aria-label="Navigation des rubriques de production">
+        <div class="sidebar-heading"><span class="eyebrow">CARTHAGO ONE</span><label for="series-scope">Périmètre</label>
           <select id="series-scope" aria-label="Choisir un espace de série">
-            <option value="all">Vue générale · 3 séries</option>
+            <option value="all">Toutes les séries</option>
             <option value="1">Série 1</option>
             <option value="2">Série 2</option>
             <option value="3">Série 3</option>
             <option value="shared">Bibliothèque partagée</option>
           </select>
         </div>
-        <nav id="module-nav" class="module-nav" aria-label="Modules de production"></nav>
-        <div class="sidebar-tools">
-          <button class="tool-button" id="export-data" type="button">Exporter une sauvegarde JSON</button>
-          <label class="tool-button import-button" for="import-file">Importer une sauvegarde JSON<input id="import-file" type="file" accept="application/json,.json" /></label>
+        <nav id="module-nav" class="module-nav" aria-label="18 rubriques de production"></nav>
+        <div class="sidebar-tools public-sidebar-tools">
+          <a class="tool-button admin-entry" href="/admin/login">Connexion administration</a>
           <a class="sidebar-back" href="/">← Retour au dossier de série</a>
         </div>
       </aside>
 
-      <main class="prod-main" id="workspace">
-        <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-        <div id="main-content"></div>
+      <main class="prod-main" id="public-main">
+        <div id="main-content" aria-live="polite" aria-busy="true"></div>
       </main>
     </div>
-
-    <dialog id="editor-dialog" class="editor-dialog" aria-labelledby="dialog-title"></dialog>
-    <footer class="prod-footer"><span>CARTHAGO ONE · PRODUCTION DESK</span><span>Document de travail · brouillon évolutif</span><a href="/histoire.html">Lire les récits développés</a></footer>
+    <footer class="prod-footer"><span>CARTHAGO ONE · PRODUCTION</span><span>Informations publiées par l’administration · consultation uniquement</span><a href="/histoire.html">Lire les récits développés</a></footer>
   </body>
 </html>

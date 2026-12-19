@@ -1,12 +1,12 @@
 # Plan de migration des données — Carthago One
 
-**Statut : brouillon de conception — aucun service ni déploiement modifié.** Ce plan s’appuie sur le cahier des charges fourni avec le projet. Il préserve le contenu éditorial et le prototype local actuels; la base relationnelle ne sera activée qu’après revue de l’architecture et des conséquences opérationnelles.
+**Statut : backend Vercel/Neon préparé sur une branche de développement; aucune migration SQL, variable Vercel ni base n’a été modifiée.** La cible Neon PostgreSQL demandée remplace la proposition MySQL historique de ce document. Le site public éditorial et les données locales demeurent préservés.
 
 ## État observé
 
-Le centre de production est actuellement une application statique bilingue. Son modèle est dans `src/production-data.js`; `src/production.js` gère le CRUD dans `localStorage` sur l’appareil courant. Les liens entre personnes, unités, accessoires, scènes et épisodes sont pour l’instant des champs texte, pas des relations contrôlées. Les données et les sauvegardes JSON ne sont ni synchronisées ni protégées par des comptes.
+Le site éditorial est statique et bilingue. Le centre de production conserve son modèle `src/production-data.js` et ses sauvegardes `localStorage`, auxquels s’ajoutent les fonctions privées Vercel et une API Neon. Le client ne lit pas le DSN. Les liens entre personnes, unités, accessoires, scènes et épisodes sont encore des champs texte; la migration prépare une table de relations candidates, sans conversion automatique.
 
-La configuration Webdev relevée pendant cette tâche indique `server: false`, `database: false` et `publishing.auto_publish: false`. Activer la base gérée implique d’activer le serveur; développement et publication utiliseraient ensuite le même MySQL géré. Il n’y a pas de copie de base séparée pour le développement ni de restauration ponctuelle prévue par la plateforme. Ce plan ne change pas ces paramètres.
+La base cible décrite par le propriétaire est Neon PostgreSQL (`my-neon-project`, branche `production`, base `neondb`). Aucune table applicative n’y a été relevée. Il faut provisionner une branche Neon de Preview distincte avant tout test d’écriture. Ce travail ne modifie ni la branche `production` de Neon ni les paramètres de production Vercel.
 
 ## Modules : existants et à ajouter/étendre
 
@@ -40,10 +40,10 @@ Une relation garde un statut/provenance et peut rester en brouillon. Les chronol
 
 1. **Inventaire et sauvegarde :** exporter les données JSON locales dans chaque navigateur concerné. Les données d’un appareil ne peuvent pas être récupérées depuis le code du site; l’utilisateur devra importer les fichiers de sauvegarde. Ne jamais remplacer ces sauvegardes par des valeurs seed.
 2. **Conception :** faire valider le schéma, les droits d’accès et le modèle de confidentialité; identifier les champs personnels/confidentiels à exclure ou protéger.
-3. **Préparation technique :** si la migration est autorisée, configurer serveur et base, migrations SQL additives versionnées, API authentifiée et stockage des images. Ne pas exposer le DSN dans le navigateur.
+3. **Préparation technique :** l’API authentifiée et la migration additive sont préparées dans le dépôt; configurer les secrets Vercel et créer une base/branche Neon isolée pour Preview. Ne pas exposer le DSN dans le navigateur.
 4. **Import d’essai isolé :** convertir une copie des exports en fiches avec IDs stables; mettre les anciens champs texte en relations candidates non validées; signaler ambiguïtés/doublons sans fusion automatique.
 5. **Réconciliation :** conserver l’export d’origine, rapporter chaque ligne importée/écartée, faire confirmer les correspondances et permissions; tester FR/EN, CRUD, recherche, relations, sauvegardes et liens d’images.
-6. **Mise en service :** uniquement après validation du propriétaire, basculer les formulaires vers l’API et garder l’export local comme outil de secours. La publication demeure distincte et requiert une demande explicite.
+6. **Mise en service :** uniquement après validation du propriétaire, configurer Production, appliquer le schéma après sauvegarde et confirmer les imports. La publication demeure distincte et requiert une demande explicite.
 
 ## Références visuelles reçues
 
@@ -59,7 +59,7 @@ La page de catégorie et les deux pages muséales/agrégateur restent des liens 
 
 ## Hors périmètre de cette étape
 
-- Aucun backend, compte, permission ou base en production n’est activé.
+- Le code backend est préparé; aucune migration Neon ni configuration Vercel/Production n’est appliquée dans cette étape.
 - Aucune donnée de stock, d’effectif, d’affectation de scène, de budget ou de casting réel n’est créée.
 - Aucune validation historique ou licence d’image n’est revendiquée sans source vérifiée.
 - La demande « toutes les catégories remplies » se traitera par vagues de fiches documentées. Les catégories non encore documentées resteront explicitement en attente, plutôt que d’être maquillées avec des fiches fictives.
