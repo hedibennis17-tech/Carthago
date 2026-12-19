@@ -562,3 +562,21 @@ export function deleteRecord(store, moduleId, recordId) {
   if (!current.some((item) => item.id === recordId)) throw new Error(`Record not found: ${recordId}`);
   return { ...store, records: { ...store.records, [moduleId]: current.filter((item) => item.id !== recordId) } };
 }
+
+export function moveEpisode(store, recordId, direction) {
+  if (![-1, 1].includes(direction)) throw new Error("Episode direction must be -1 or 1.");
+  const episodes = store.records.episodes;
+  const episode = episodes.find((item) => item.id === recordId);
+  if (!episode) throw new Error(`Episode not found: ${recordId}`);
+  const orderOf = (item) => Number.isFinite(Number(item.displayOrder)) ? Number(item.displayOrder) : Number(item.episodeNumber) || 0;
+  const seriesEpisodes = episodes
+    .filter((item) => item.series === episode.series)
+    .sort((a, b) => orderOf(a) - orderOf(b) || Number(a.episodeNumber) - Number(b.episodeNumber));
+  const index = seriesEpisodes.findIndex((item) => item.id === recordId);
+  const targetIndex = index + direction;
+  if (targetIndex < 0 || targetIndex >= seriesEpisodes.length) return store;
+  [seriesEpisodes[index], seriesEpisodes[targetIndex]] = [seriesEpisodes[targetIndex], seriesEpisodes[index]];
+  const positions = new Map(seriesEpisodes.map((item, position) => [item.id, position + 1]));
+  const reordered = episodes.map((item) => positions.has(item.id) ? { ...item, displayOrder: positions.get(item.id) } : item);
+  return { ...store, records: { ...store.records, episodes: reordered } };
+}

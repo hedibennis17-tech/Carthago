@@ -8,6 +8,7 @@ import {
   getScopedRecords,
   getModule,
   loadStore,
+  moveEpisode,
   parseBackup,
   saveStore,
   updateRecord,
@@ -44,6 +45,8 @@ const TEXT = {
   addFirst: t("Créer une fiche", "Create a record"),
   edit: t("Modifier", "Edit"),
   delete: t("Supprimer", "Delete"),
+  moveUp: t("↑ Monter", "↑ Move up"),
+  moveDown: t("↓ Descendre", "↓ Move down"),
   create: t("Créer la fiche", "Create record"),
   save: t("Enregistrer les modifications", "Save changes"),
   cancel: t("Annuler", "Cancel"),
@@ -254,13 +257,20 @@ function renderModule(moduleId) {
     const matchesStatus = currentStatus === "all" || record.status === currentStatus;
     return matchesSearch && matchesStatus;
   });
-  const sorted = filtered.sort((a, b) => moduleTitle(definition, a).localeCompare(moduleTitle(definition, b), lang));
+  const episodeOrder = (record) => Number.isFinite(Number(record.displayOrder)) ? Number(record.displayOrder) : Number(record.episodeNumber) || 0;
+  const sorted = filtered.sort(moduleId === "episodes"
+    ? (a, b) => Number(a.series) - Number(b.series) || episodeOrder(a) - episodeOrder(b) || Number(a.episodeNumber) - Number(b.episodeNumber)
+    : (a, b) => moduleTitle(definition, a).localeCompare(moduleTitle(definition, b), lang));
   const recordMarkup = sorted.length ? sorted.map((record) => {
     const title = moduleTitle(definition, record);
     const summary = recordSummary(definition, record);
     const status = record.status || "draft";
     const image = ["props", "research"].includes(moduleId) ? renderReferenceImage(record) : "";
-    return `<article class="record-row${image ? " record-with-image" : ""}">${image}<div class="record-main"><span class="record-eyebrow">${escapeHtml(TEXT.scopeLabel(record.series || "shared"))}</span><h2 class="record-title">${escapeHtml(title)}</h2><p class="record-summary">${escapeHtml(summary || definition.description[lang])}</p><div class="record-meta"><span class="status-tag" data-status="${escapeHtml(status)}">${escapeHtml(currentStatusLabel(status))}</span>${record.historicalStatus ? `<span class="scope-tag">${escapeHtml(fieldValueLabel(definition, "historicalStatus", record.historicalStatus))}</span>` : ""}</div></div><div class="record-actions"><button class="button-secondary small-button" type="button" data-edit="${escapeHtml(record.id)}">${escapeHtml(TEXT.edit)}</button><button class="button-danger small-button" type="button" data-delete="${escapeHtml(record.id)}">${escapeHtml(TEXT.delete)}</button></div></article>`;
+    const seriesEpisodes = moduleId === "episodes" ? store.records.episodes.filter((item) => item.series === record.series).sort((a, b) => episodeOrder(a) - episodeOrder(b) || Number(a.episodeNumber) - Number(b.episodeNumber)) : [];
+    const episodeIndex = seriesEpisodes.findIndex((item) => item.id === record.id);
+    const movementDisabled = Boolean(currentSearch.trim()) || currentStatus !== "all";
+    const moveControls = moduleId === "episodes" ? `<button class="button-secondary small-button" type="button" data-move-episode="-1" data-id="${escapeHtml(record.id)}" aria-label="${escapeHtml(TEXT.moveUp)}" title="${escapeHtml(TEXT.moveUp)}" ${movementDisabled || episodeIndex <= 0 ? "disabled" : ""}>${escapeHtml(TEXT.moveUp)}</button><button class="button-secondary small-button" type="button" data-move-episode="1" data-id="${escapeHtml(record.id)}" aria-label="${escapeHtml(TEXT.moveDown)}" title="${escapeHtml(TEXT.moveDown)}" ${movementDisabled || episodeIndex === seriesEpisodes.length - 1 ? "disabled" : ""}>${escapeHtml(TEXT.moveDown)}</button>` : "";
+    return `<article class="record-row${image ? " record-with-image" : ""}">${image}<div class="record-main"><span class="record-eyebrow">${escapeHtml(TEXT.scopeLabel(record.series || "shared"))}</span><h2 class="record-title">${escapeHtml(title)}</h2><p class="record-summary">${escapeHtml(summary || definition.description[lang])}</p><div class="record-meta"><span class="status-tag" data-status="${escapeHtml(status)}">${escapeHtml(currentStatusLabel(status))}</span>${record.historicalStatus ? `<span class="scope-tag">${escapeHtml(fieldValueLabel(definition, "historicalStatus", record.historicalStatus))}</span>` : ""}</div></div><div class="record-actions">${moveControls}<button class="button-secondary small-button" type="button" data-edit="${escapeHtml(record.id)}">${escapeHtml(TEXT.edit)}</button><button class="button-danger small-button" type="button" data-delete="${escapeHtml(record.id)}">${escapeHtml(TEXT.delete)}</button></div></article>`;
   }).join("") : `<div class="empty-state"><strong>${escapeHtml(TEXT.noResultsTitle)}</strong><p>${escapeHtml(TEXT.noResultsText)}</p><button class="button-primary" type="button" data-add-record>${escapeHtml(TEXT.addFirst)}</button></div>`;
   const libraryNotice = moduleId === "props" ? `<aside class="weapon-library-notice"><strong>${escapeHtml(t("Repères d’usage", "Reference guide"))}</strong><p>${escapeHtml(TEXT.weaponLibraryNotice)}</p><a href="/assets/weapons/ATTRIBUTIONS.md" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Voir le registre complet des crédits et licences", "View the complete credits and licenses register"))} ↗</a></aside>` : "";
 
@@ -424,6 +434,8 @@ function bindEvents() {
     if (edit) return openEditor(currentModule, edit.dataset.edit);
     const remove = event.target.closest("[data-delete]");
     if (remove) return removeRecord(currentModule, remove.dataset.delete);
+    const move = event.target.closest("[data-move-episode]");
+    if (move) return persist(moveEpisode(store, move.dataset.id, Number(move.dataset.moveEpisode)));
     const jump = event.target.closest("[data-open-module]");
     if (jump) navigate(jump.dataset.openModule, jump.dataset.openScope || currentScope);
   });

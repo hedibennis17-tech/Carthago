@@ -14,6 +14,7 @@ import {
   isValidStore,
   loadStore,
   migrateStore,
+  moveEpisode,
   parseBackup,
   saveStore,
   updateRecord,
@@ -64,6 +65,23 @@ test("les fiches de production sont filtrées par série et partagées sans mél
   assert.ok(first.every((item) => item.series === "1"));
   assert.equal(all.length, 90);
   assert.equal(getScopedRecords(store, "characters", "shared").length, store.records.characters.length);
+});
+
+test("l’ordre des épisodes peut être déplacé sans changer leur numéro et reste limité à la série", () => {
+  let store = createDemoStore();
+  const firstId = store.records.episodes.find((episode) => episode.series === "1" && episode.episodeNumber === 1).id;
+  const secondId = store.records.episodes.find((episode) => episode.series === "1" && episode.episodeNumber === 2).id;
+  const thirdId = store.records.episodes.find((episode) => episode.series === "1" && episode.episodeNumber === 3).id;
+  const seriesTwoId = store.records.episodes.find((episode) => episode.series === "2" && episode.episodeNumber === 1).id;
+
+  store = moveEpisode(store, secondId, -1);
+  const ordered = store.records.episodes.filter((episode) => episode.series === "1").sort((a, b) => a.displayOrder - b.displayOrder);
+  assert.deepEqual(ordered.slice(0, 3).map((episode) => episode.id), [secondId, firstId, thirdId]);
+  assert.equal(store.records.episodes.find((episode) => episode.id === firstId).episodeNumber, 1);
+  assert.equal(moveEpisode(store, secondId, -1).records.episodes.find((episode) => episode.id === secondId).displayOrder, 1);
+  assert.equal(moveEpisode(store, firstId, 1).records.episodes.find((episode) => episode.id === firstId).displayOrder, 3);
+  assert.equal(moveEpisode(store, seriesTwoId, -1), store);
+  assert.throws(() => moveEpisode(store, "missing", 1), /Episode not found/);
 });
 
 test("CRUD conserve la structure et refuse les modules inconnus", () => {
