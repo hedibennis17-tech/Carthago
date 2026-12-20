@@ -34,3 +34,6 @@
 @media(max-width:700px){.google-services-notice{padding:12px 13px}.google-services-notice p{font-size:9px}.google-services-grid{grid-template-columns:1fr}.google-service-card{padding:13px}.google-service-card-head{flex-direction:column}.google-service-status{max-width:100%}.google-services-toolbar{grid-template-columns:1fr}.google-services-toolbar label,.google-services-toolbar input{grid-column:1}}
 
 .record-actions button:disabled{opacity:.42;cursor:not-allowed}.record-actions{flex-wrap:wrap;justify-content:flex-end}
+
+.admin-episode-rank{display:flex;align-items:baseline;gap:9px;margin:0 0 5px}.admin-episode-rank strong{font:29px/1 var(--serif);letter-spacing:-.04em;color:var(--copper)}.admin-episode-rank span{font-size:8px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#66716e}
+@media(max-width:700px){.admin-episode-rank strong{font-size:26px}.admin-episode-rank{margin-bottom:4px}}

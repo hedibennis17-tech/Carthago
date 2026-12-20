@@ -45,6 +45,7 @@ function fromAdminEpisode(record) {
   return {
     series,
     number: Number.isFinite(number) ? number : 0,
+    displayOrder: Number(value("displayOrder", fallback.displayOrder)) || 0,
     title: value("title", fallback.title),
     cycle: value("cycle", fallback.cycle),
     synopsis: value("synopsis", fallback.synopsis),
@@ -69,7 +70,11 @@ function safePublicMediaUrl(value) {
 }
 
 function renderEpisodes() {
-  const allInSeries = activeEpisodes.filter((episode) => Number(episode.series) === selectedSeries).sort((a, b) => a.number - b.number);
+  const allInSeries = activeEpisodes.filter((episode) => Number(episode.series) === selectedSeries).sort((a, b) => {
+    const orderA = Number(a.displayOrder) > 0 ? Number(a.displayOrder) : a.number;
+    const orderB = Number(b.displayOrder) > 0 ? Number(b.displayOrder) : b.number;
+    return orderA - orderB || a.number - b.number;
+  });
   const normalized = searchTerm.trim().toLocaleLowerCase("en");
   const visible = allInSeries.filter((episode) => !normalized || [episode.title,episode.cycle,episode.synopsis,episode.objective,episode.cliff,episode.history,episode.fiction,episode.locations,...episode.roles].join(" ").toLocaleLowerCase("en").includes(normalized));
   resultsNote.textContent = normalized ? `${visible.length} result${visible.length === 1 ? "" : "s"} out of ${allInSeries.length} episodes in Series ${selectedSeries}.` : `Series ${selectedSeries} · ${visible.length} episodes · select an episode to see its objective, roles and historical context.`;
@@ -78,6 +83,7 @@ function renderEpisodes() {
     return;
   }
   episodeList.innerHTML = visible.map((episode) => {
+    const rank = allInSeries.findIndex((item) => item.number === episode.number) + 1;
     const synopsisExcerpt = episode.synopsis.length > 280 ? `${episode.synopsis.slice(0, 277).trimEnd()}…` : episode.synopsis;
     const imageUrl = safePublicMediaUrl(episode.imageUrl);
     const trailerUrl = safePublicMediaUrl(episode.trailerUrl);
@@ -87,7 +93,7 @@ function renderEpisodes() {
     const locations = episode.locations ? `<div><span class="detail-label">Locations</span><p>${escapeHtml(episode.locations)}</p></div>` : "";
     return `
     <details class="episode-card">
-      <summary><span class="episode-number">${String(episode.number).padStart(2,"0")}</span><span class="episode-title-group"><span class="episode-cycle">${escapeHtml(episode.cycle)}</span><strong>${escapeHtml(episode.title)}</strong><span class="episode-summary">${escapeHtml(synopsisExcerpt)}</span></span><span class="episode-chevron" aria-hidden="true">+</span></summary>
+      <summary><span class="episode-index"><b class="episode-number">${String(episode.number).padStart(2,"0")}</b><small class="episode-rank">RANK ${rank} / ${allInSeries.length}</small></span><span class="episode-title-group"><span class="episode-cycle">${escapeHtml(episode.cycle)}</span><strong>${escapeHtml(episode.title)}</strong><span class="episode-summary">${escapeHtml(synopsisExcerpt)}</span></span><span class="episode-chevron" aria-hidden="true">+</span></summary>
       <div class="episode-detail">
         <div class="episode-long-summary"><span class="detail-label">Full synopsis</span><p>${escapeHtml(episode.synopsis)}</p></div>
         <div class="episode-detail-grid">
