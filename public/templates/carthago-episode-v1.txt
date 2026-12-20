@@ -1,0 +1,42 @@
+CARTHAGO — MODÈLE TXT D’IMPORT D’ÉPISODE
+
+Remplace les indications entre crochets. Garde les en-têtes suivis de « : » pour que le formulaire classe chaque bloc.
+Le texte entier du fichier est conservé sans réécriture dans « Récit original intégral ».
+
+Série : 1
+Numéro d’épisode : 1
+Titre : [Titre de l’épisode]
+Cycle narratif : [Nom du cycle]
+
+Synopsis :
+[Résumé de l’épisode]
+
+Objectif dramatique :
+[Ce que l’épisode doit faire avancer ou provoquer]
+
+Dates et périodes :
+[Une date ou période par ligne]
+
+Événements :
+[Un événement par ligne]
+
+Personnages :
+[Un personnage par ligne; tu peux ajouter son rôle après un tiret]
+
+Lieux :
+[Un lieu par ligne]
+
+Repères historiques :
+[Sources, faits ou points à vérifier]
+
+Fiction et dramatisation :
+[Éléments inventés ou dramatisés]
+
+Effets et conséquences :
+[Conséquences produites par l’épisode]
+
+Cliffhanger :
+[Fin ou relais vers l’épisode suivant]
+
+Récit original :
+[Colle ici le récit complet. Il sera conservé à l’identique, y compris les retours à la ligne.]

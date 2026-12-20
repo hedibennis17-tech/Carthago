@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createDemoStore, updateRecord } from "../src/production-data.js";
-import { EPISODE_STORY_FORMAT, parseEpisodeStoryJson } from "../src/episode-story-import.js";
+import { EPISODE_STORY_FORMAT, EPISODE_STORY_TEXT_FORMAT, parseEpisodeStoryJson, parseEpisodeStoryText } from "../src/episode-story-import.js";
 import { sanitizePublicRecord } from "../src/public-fields.js";
 
 const sample = (episode = {}) => JSON.stringify({
@@ -41,6 +41,51 @@ test("le JSON Carthago v1 mappe les rubriques d’épisode et conserve le récit
   assert.equal(result.fields.fictionNotes, "Élément inventé");
   assert.equal(result.fields.effects, "Conséquence indiquée");
   assert.equal(result.fields.originalStory, source);
+});
+
+test("le TXT structuré remplit les mêmes rubriques et conserve le fichier source verbatim", () => {
+  const source = [
+    "Série : Série 1", "Numéro d’épisode : 1", "Titre : Les ombres de Messine", "Cycle narratif : Messana entre deux puissances",
+    "Synopsis :", "La crise s’installe à Messine.", "Objectif dramatique :", "Présenter les deux puissances.",
+    "Dates et périodes :", "264 av. J.-C. — crise de Messine", "Événements :", "Intervention romaine — à confirmer",
+    "Personnages :", "Hamilcar — commandant", "Lieux :", "Messine", "Repères historiques :", "Contexte mamertin",
+    "Fiction et dramatisation :", "Le marchand espion est fictif", "Effets et conséquences :", "La tension augmente",
+    "Cliffhanger :", "Un rapport part vers Rome.", "Récit original :", "  Première ligne conservée.  ", "Deuxième ligne.", "",
+  ].join("\r\n");
+  const result = parseEpisodeStoryText(source);
+
+  assert.equal(result.format, EPISODE_STORY_TEXT_FORMAT);
+  assert.equal(result.structured, true);
+  assert.deepEqual(result.fields, {
+    originalStory: source,
+    series: "1",
+    episodeNumber: 1,
+    title: "Les ombres de Messine",
+    cycle: "Messana entre deux puissances",
+    synopsis: "La crise s’installe à Messine.",
+    objective: "Présenter les deux puissances.",
+    dates: "264 av. J.-C. — crise de Messine",
+    events: "Intervention romaine — à confirmer",
+    roles: "Hamilcar — commandant",
+    locations: "Messine",
+    historicalNotes: "Contexte mamertin",
+    fictionNotes: "Le marchand espion est fictif",
+    effects: "La tension augmente",
+    cliffhanger: "Un rapport part vers Rome.",
+  });
+});
+
+test("un TXT libre est accepté et conservé intégralement sans inventer de catégories", () => {
+  const source = "  Récit libre sans étiquette.\r\nUne seconde ligne, inchangée.\n";
+  const result = parseEpisodeStoryText(source);
+  assert.equal(result.structured, false);
+  assert.deepEqual(result.fields, { originalStory: source });
+});
+
+test("le TXT vide et les rubriques de série ou numéro invalides sont refusés", () => {
+  assert.throws(() => parseEpisodeStoryText(" \r\n "), /vide/);
+  assert.throws(() => parseEpisodeStoryText("Série : Série 8"), /rubrique « Série »/);
+  assert.throws(() => parseEpisodeStoryText("Numéro d’épisode : premier"), /entier positif/);
 });
 
 test("les champs absents ou nuls ne sont pas proposés et un JSON ne peut pas importer des scènes ou médias", () => {

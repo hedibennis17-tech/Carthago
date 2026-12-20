@@ -19,7 +19,7 @@ import { compareEpisodeRecords, sortRecordsBySeries } from "./record-order.js";
 import { addStoryboardScene, deleteStoryboardShot, duplicateStoryboardShot, parseScript, parseJsonArray, syncStoryboardAnalysis } from "./script-studio.js";
 import { createRemoteRelation, listRemoteRelations } from "./admin-api.js";
 import { filterGoogleServices, renderGoogleServicesCards } from "./google-services-view.js";
-import { EPISODE_STORY_CATEGORIES, parseEpisodeStoryJson } from "./episode-story-import.js";
+import { EPISODE_STORY_CATEGORIES, parseEpisodeStoryJson, parseEpisodeStoryText } from "./episode-story-import.js";
 
 const lang = document.documentElement.lang === "en" ? "en" : "fr";
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -52,12 +52,14 @@ const TEXT = {
   addFirst: t("Créer une fiche", "Create a record"),
   edit: t("Modifier", "Edit"),
   delete: t("Supprimer", "Delete"),
-  importEpisodeStory: t("Importer l’histoire JSON", "Import story JSON"),
-  episodeStoryImportHelp: t("Importe un fichier carthago-episode-v1.json. Le récit source n’est pas réécrit; l’aperçu ne modifie rien tant que tu ne l’appliques pas au formulaire.", "Import a carthago-episode-v1.json file. The source story is not rewritten; the preview changes nothing until you apply it to the form."),
+  importEpisodeStory: t("Importer une histoire JSON ou TXT", "Import story from JSON or TXT"),
+  episodeStoryImportHelp: t("Le JSON suit carthago-episode-v1. Le TXT conserve le récit intégral et classe les rubriques reconnues grâce à leurs en-têtes (modèle TXT ci-dessous). L’aperçu ne modifie rien tant que tu ne l’appliques pas au formulaire.", "JSON uses carthago-episode-v1. TXT preserves the full story and maps recognized headings (see TXT template below). The preview changes nothing until you apply it to the form."),
   applyEpisodeStory: t("Appliquer les propositions au formulaire", "Apply proposals to form"),
   dismissEpisodeStory: t("Fermer l’aperçu", "Close preview"),
   episodeStoryApplied: t("Valeurs appliquées au formulaire seulement. Vérifie-les, puis enregistre la fiche pour les sauvegarder.", "Values applied to the form only. Review them, then save the record to persist them."),
   episodeStoryImported: t("JSON lu. Vérifie l’aperçu avant d’appliquer les champs.", "JSON read. Review the preview before applying fields."),
+  episodeStoryTextImported: t("TXT lu et rubriques classées. Le fichier intégral est conservé comme récit original; vérifie l’aperçu.", "TXT read and headings mapped. The complete file is kept as the original story; review the preview."),
+  episodeStoryTextPlain: t("TXT lu et conservé intégralement. Aucune rubrique reconnue : utilise les en-têtes du modèle TXT pour classer les champs.", "TXT read and preserved in full. No headings recognized; use the TXT template headings to map fields."),
   createScript: t("Créer un scénario", "Create screenplay"),
   openScript: t("Ouvrir le scénario", "Open screenplay"),
   moveUp: t("↑ Monter", "↑ Move up"),
@@ -652,7 +654,7 @@ function openEditor(moduleId, recordId = null) {
     const value = record?.[item.key] ?? defaultFieldValue(definition, item);
     return renderInput(item, value, `field-${moduleId}-${index}`, moduleId);
   }).join("");
-  const storyImport = moduleId === "episodes" ? `<section class="episode-story-import"><div class="episode-story-import-head"><div><strong>${escapeHtml(TEXT.importEpisodeStory)}</strong><p>${escapeHtml(TEXT.episodeStoryImportHelp)}</p></div><label class="media-file-picker">${escapeHtml(t("Choisir un JSON", "Choose a JSON file"))}<input type="file" accept=".json,application/json" data-episode-story-file/></label></div><a class="episode-story-template" href="/templates/carthago-episode-v1.json" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Télécharger le modèle JSON", "Download the JSON template"))} ↗</a><p class="episode-story-import-status" data-episode-story-status aria-live="polite"></p><div class="story-import-preview" data-episode-story-preview hidden></div></section>` : "";
+  const storyImport = moduleId === "episodes" ? `<section class="episode-story-import"><div class="episode-story-import-head"><div><strong>${escapeHtml(TEXT.importEpisodeStory)}</strong><p>${escapeHtml(TEXT.episodeStoryImportHelp)}</p></div><label class="media-file-picker">${escapeHtml(t("Choisir JSON ou TXT", "Choose JSON or TXT"))}<input type="file" accept=".json,.txt,application/json,text/plain" data-episode-story-file/></label></div><a class="episode-story-template" href="/templates/carthago-episode-v1.json" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle JSON", "JSON template"))} ↗</a><span aria-hidden="true"> · </span><a class="episode-story-template" href="/templates/carthago-episode-v1.txt" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle TXT", "TXT template"))} ↗</a><p class="episode-story-import-status" data-episode-story-status aria-live="polite"></p><div class="story-import-preview" data-episode-story-preview hidden></div></section>` : "";
   dialog.innerHTML = `<form method="dialog" id="record-form" class="dialog-inner"><div class="dialog-head"><div><h2 id="dialog-title">${escapeHtml(record ? TEXT.editTitle : TEXT.addTitle)} · ${escapeHtml(optionLabel(definition.label))}</h2><p>${escapeHtml(TEXT.formNote)}</p></div><button class="dialog-close" type="button" data-close-dialog aria-label="${escapeHtml(TEXT.cancel)}">×</button></div>${storyImport}<div class="form-grid">${fields}</div><div class="dialog-actions"><button class="button-danger small-button" type="button" data-dialog-delete ${record ? "" : "hidden"}>${escapeHtml(TEXT.delete)}</button><div class="dialog-actions-right"><button class="button-secondary" type="button" data-close-dialog>${escapeHtml(TEXT.cancel)}</button><button class="button-primary" type="submit">${escapeHtml(record ? TEXT.save : TEXT.create)}</button></div></div></form>`;
   const form = $("#record-form", dialog);
   let uploadingMedia = false;
@@ -678,10 +680,14 @@ function openEditor(moduleId, recordId = null) {
         if (preview) { preview.hidden = true; preview.replaceChildren(); }
       } else {
         try {
-          pendingEpisodeStory = parseEpisodeStoryJson(await file.text());
+          const isTextFile = /\.txt$/i.test(file.name) || file.type === "text/plain";
+          const sourceText = await file.text();
+          pendingEpisodeStory = isTextFile ? parseEpisodeStoryText(sourceText) : parseEpisodeStoryJson(sourceText);
           const currentValues = Object.fromEntries(definition.fields.map((item) => [item.key, form.elements.namedItem(item.key)?.value ?? ""]));
           if (preview) { preview.innerHTML = renderEpisodeStoryImportPreview(pendingEpisodeStory.fields, currentValues); preview.hidden = false; }
-          if (status) status.textContent = TEXT.episodeStoryImported;
+          if (status) status.textContent = isTextFile
+            ? pendingEpisodeStory.structured ? TEXT.episodeStoryTextImported : TEXT.episodeStoryTextPlain
+            : TEXT.episodeStoryImported;
         } catch (error) {
           pendingEpisodeStory = null;
           if (preview) { preview.hidden = true; preview.replaceChildren(); }

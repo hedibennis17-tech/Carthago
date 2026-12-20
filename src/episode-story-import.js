@@ -1,4 +1,5 @@
 export const EPISODE_STORY_FORMAT = "carthago-episode-v1";
+export const EPISODE_STORY_TEXT_FORMAT = "carthago-episode-text-v1";
 
 export const EPISODE_STORY_CATEGORIES = Object.freeze([
   { id: "identity", label: { fr: "Identité de l’épisode", en: "Episode identity" }, fields: ["series", "episodeNumber", "title", "cycle"] },
@@ -12,6 +13,80 @@ export const EPISODE_STORY_CATEGORIES = Object.freeze([
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const hasValue = (value) => value !== undefined && value !== null && value !== "";
+
+function normalizeTextLabel(value) {
+  return String(value).replace(/[*_`]/g, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+const TEXT_LABELS = new Map([
+  ["serie", "series"], ["series", "series"],
+  ["numeroepisode", "episodeNumber"], ["numerodepisode", "episodeNumber"], ["numerodanslaserie", "episodeNumber"], ["episodenumber", "episodeNumber"],
+  ["titre", "title"], ["title", "title"],
+  ["cyclenarratif", "cycle"], ["cycle", "cycle"], ["narrativecycle", "cycle"],
+  ["recitoriginal", "sourceStory"], ["histoirecomplete", "sourceStory"], ["texteintegral", "sourceStory"], ["originalstory", "sourceStory"],
+  ["synopsis", "synopsis"], ["resume", "synopsis"], ["summary", "synopsis"], ["recit", "synopsis"], ["histoire", "synopsis"],
+  ["objectifdramatique", "objective"], ["objectif", "objective"], ["dramaticobjective", "objective"],
+  ["dates", "dates"], ["datesetperiodes", "dates"], ["datesperiodes", "dates"], ["repereschronologiques", "dates"], ["chronology", "dates"],
+  ["evenements", "events"], ["evenement", "events"], ["events", "events"],
+  ["personnages", "roles"], ["personnage", "roles"], ["roles", "roles"], ["characters", "roles"],
+  ["lieux", "locations"], ["locations", "locations"],
+  ["repereshistoriques", "historicalNotes"], ["referenceshistoriques", "historicalNotes"], ["historicalreferences", "historicalNotes"], ["historicalnotes", "historicalNotes"],
+  ["fiction", "fictionNotes"], ["fictionetdramatisation", "fictionNotes"], ["fictiondramatisation", "fictionNotes"], ["elementsfictionnels", "fictionNotes"], ["fictionnotes", "fictionNotes"],
+  ["effets", "effects"], ["consequences", "effects"], ["effetsetconsequences", "effects"], ["effects", "effects"],
+  ["fin", "cliffhanger"], ["finetrelai", "cliffhanger"], ["finrelai", "cliffhanger"], ["cliffhanger", "cliffhanger"],
+]);
+
+function textHeading(line) {
+  const clean = line.trim().replace(/^(?:[-*+]\s+|>\s+)/, "");
+  const colon = clean.match(/^(?:#{1,6}\s*)?(.+?)\s*[:：]\s*(.*)$/);
+  const markdown = clean.match(/^#{1,6}\s+(.+?)\s*$/);
+  const match = colon || markdown;
+  if (!match) return null;
+  const key = TEXT_LABELS.get(normalizeTextLabel(match[1]));
+  return key ? { key, value: colon ? match[2] : "" } : null;
+}
+
+export function parseEpisodeStoryText(text) {
+  if (typeof text !== "string") throw new Error("Le contenu TXT doit être du texte.");
+  if (!text.trim()) throw new Error("Le fichier TXT est vide.");
+
+  const sections = new Map();
+  const recognized = new Set();
+  let current = null;
+  for (const line of text.split(/\r\n|\n|\r/)) {
+    const heading = textHeading(line);
+    if (heading) {
+      current = heading.key;
+      recognized.add(current);
+      if (!sections.has(current)) sections.set(current, []);
+      if (heading.value.trim()) sections.get(current).push(heading.value.trim());
+    } else if (current) {
+      sections.get(current).push(line);
+    }
+  }
+  const readSection = (key) => (sections.get(key) || []).join("\n").trim();
+  const fields = { originalStory: text };
+  for (const key of ["title", "cycle", "synopsis", "objective", "cliffhanger", "dates", "events", "roles", "locations", "historicalNotes", "fictionNotes", "effects"]) {
+    const value = readSection(key);
+    if (value) fields[key] = value;
+  }
+
+  const seriesText = readSection("series");
+  if (seriesText) {
+    const series = seriesValue(seriesText);
+    if (!series) throw new Error("La rubrique « Série » doit indiquer 1, 2 ou 3.");
+    fields.series = series;
+  }
+  const numberText = readSection("episodeNumber");
+  if (numberText) {
+    const match = numberText.match(/(?:épisode|episode)?\s*(\d+)/i);
+    const number = match ? Number(match[1]) : Number.NaN;
+    if (!Number.isInteger(number) || number < 1) throw new Error("La rubrique « Numéro d’épisode » doit contenir un entier positif.");
+    fields.episodeNumber = number;
+  }
+
+  return { format: EPISODE_STORY_TEXT_FORMAT, fields, structured: recognized.size > 0 };
+}
 
 function seriesValue(value) {
   if (!hasValue(value)) return null;
