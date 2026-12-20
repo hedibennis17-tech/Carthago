@@ -10,6 +10,7 @@ import { createPublicStore, isValidPublicStore, PUBLIC_FIELDS, sanitizePublicRec
 import recordsHandler from "../api/admin/records.js";
 import relationsHandler from "../api/admin/relations.js";
 import episodeMediaHandler, { matchMediaPath } from "../api/admin/episode-media.js";
+import diagnosticsHandler from "../api/admin/diagnostics.js";
 import publicRecordsHandler from "../api/public/records.js";
 import sessionHandler from "../api/auth/session.js";
 
@@ -102,6 +103,41 @@ test("toutes les méthodes admin restent bloquées sans session avant tout accè
     await recordsHandler(req, res);
     assert.equal(res.statusCode, 401, `${method} admin refusé sans session`);
     assert.match(res.body, /Authentification requise/);
+  }
+});
+
+test("le diagnostic admin retourne du JSON, exige une session et n’autorise que GET", async () => {
+  const unauthenticated = { method: "GET", headers: { host: "carthago.test" }, query: {} };
+  const unauthorizedResponse = mockResponse();
+  await diagnosticsHandler(unauthenticated, unauthorizedResponse);
+  assert.equal(unauthorizedResponse.statusCode, 401);
+  assert.match(unauthorizedResponse.headers["Content-Type"], /application\/json/);
+
+  const unsupported = { method: "POST", headers: { host: "carthago.test" }, query: {} };
+  const methodResponse = mockResponse();
+  await diagnosticsHandler(unsupported, methodResponse);
+  assert.equal(methodResponse.statusCode, 405);
+  assert.equal(methodResponse.headers.Allow, "GET");
+  assert.equal(JSON.parse(methodResponse.body).allowedMethod, "GET");
+
+  const previousSecret = process.env.SESSION_SECRET;
+  const previousDatabaseUrl = process.env.DATABASE_URL;
+  process.env.SESSION_SECRET = "diagnostics-test-secret-at-least-32-characters-long";
+  delete process.env.DATABASE_URL;
+  try {
+    const sessionResponse = mockResponse();
+    const sessionCookieResponse = mockResponse();
+    setSession(sessionCookieResponse, "admin@example.test");
+    const authenticated = { method: "GET", headers: { host: "carthago.test", cookie: sessionCookieResponse.headers["Set-Cookie"].split(";")[0] }, query: {} };
+    await diagnosticsHandler(authenticated, sessionResponse);
+    assert.equal(sessionResponse.statusCode, 200);
+    const report = JSON.parse(sessionResponse.body);
+    assert.equal(report.database.status, "missing_database_url");
+    assert.equal(report.media.maxImagesPerEpisode, 10);
+    assert.equal(report.privacy.includes("Aucun titre"), true);
+  } finally {
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET; else process.env.SESSION_SECRET = previousSecret;
+    if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = previousDatabaseUrl;
   }
 });
 
