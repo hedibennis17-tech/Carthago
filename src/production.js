@@ -19,6 +19,7 @@ import { compareEpisodeRecords, sortRecordsBySeries } from "./record-order.js";
 import { addStoryboardScene, deleteStoryboardShot, duplicateStoryboardShot, parseScript, parseJsonArray, syncStoryboardAnalysis } from "./script-studio.js";
 import { createRemoteRelation, listRemoteRelations } from "./admin-api.js";
 import { filterGoogleServices, renderGoogleServicesCards } from "./google-services-view.js";
+import { EPISODE_STORY_CATEGORIES, parseEpisodeStoryJson } from "./episode-story-import.js";
 
 const lang = document.documentElement.lang === "en" ? "en" : "fr";
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -51,6 +52,12 @@ const TEXT = {
   addFirst: t("Créer une fiche", "Create a record"),
   edit: t("Modifier", "Edit"),
   delete: t("Supprimer", "Delete"),
+  importEpisodeStory: t("Importer l’histoire JSON", "Import story JSON"),
+  episodeStoryImportHelp: t("Importe un fichier carthago-episode-v1.json. Le récit source n’est pas réécrit; l’aperçu ne modifie rien tant que tu ne l’appliques pas au formulaire.", "Import a carthago-episode-v1.json file. The source story is not rewritten; the preview changes nothing until you apply it to the form."),
+  applyEpisodeStory: t("Appliquer les propositions au formulaire", "Apply proposals to form"),
+  dismissEpisodeStory: t("Fermer l’aperçu", "Close preview"),
+  episodeStoryApplied: t("Valeurs appliquées au formulaire seulement. Vérifie-les, puis enregistre la fiche pour les sauvegarder.", "Values applied to the form only. Review them, then save the record to persist them."),
+  episodeStoryImported: t("JSON lu. Vérifie l’aperçu avant d’appliquer les champs.", "JSON read. Review the preview before applying fields."),
   createScript: t("Créer un scénario", "Create screenplay"),
   openScript: t("Ouvrir le scénario", "Open screenplay"),
   moveUp: t("↑ Monter", "↑ Move up"),
@@ -591,6 +598,8 @@ function renderInput(item, value, id, moduleId) {
   const label = item.label[lang];
   const required = item.required ? "required" : "";
   const wide = item.type === "textarea" ? "wide" : "";
+  const storyCategory = moduleId === "episodes" ? ({ series: "identity", episodeNumber: "identity", title: "identity", cycle: "identity", synopsis: "narrative", objective: "narrative", originalStory: "narrative", roles: "characters", locations: "locations", dates: "chronology", events: "chronology", historicalNotes: "chronology", fictionNotes: "fiction", effects: "effects", cliffhanger: "effects" })[item.key] : "";
+  const storyClass = storyCategory ? ` story-category story-category--${storyCategory}` : "";
   if (item.hidden) return `<input id="${id}" name="${escapeHtml(item.key)}" type="hidden" value="${escapeHtml(value)}"/>`;
   if (item.type === "media-gallery") {
     const gallery = parseEpisodeGallery(value);
@@ -602,17 +611,33 @@ function renderInput(item, value, id, moduleId) {
     return `<div class="prod-field wide episode-media-field"><label for="${id}"><span>${escapeHtml(label)}</span></label><input id="${id}" name="${escapeHtml(item.key)}" type="url" value="${escapeHtml(value)}" placeholder="https://…" data-media-url="${escapeHtml(item.key)}"/><div class="media-upload-row"><label class="media-file-picker">${escapeHtml(TEXT.uploadButton)}<input type="file" accept="${accept}" data-media-upload="${escapeHtml(item.key)}"/></label><span class="media-upload-status" data-media-status="${escapeHtml(item.key)}" aria-live="polite"></span></div>${isImage ? `<small class="media-public-warning">${escapeHtml(TEXT.uploadPublicWarning)}</small>` : ""}<div class="media-preview" data-media-preview="${escapeHtml(item.key)}">${episodeMediaPreview(item.type, value)}</div></div>`;
   }
   if (item.type === "textarea") {
-    const rows = moduleId === "episodes" ? (item.key === "synopsis" ? 10 : ["roles", "locations", "objective"].includes(item.key) ? 5 : 4) : 3;
+    const rows = moduleId === "episodes" ? (item.key === "originalStory" || item.key === "synopsis" ? 10 : ["roles", "locations", "objective", "events", "dates"].includes(item.key) ? 5 : 4) : 3;
     const placeholder = moduleId === "episodes" && ["roles", "locations"].includes(item.key) ? t("Un élément par ligne", "One item per line") : "";
-    return `<label class="prod-field ${wide}" for="${id}"><span>${escapeHtml(label)}${item.required ? " *" : ""}</span><textarea id="${id}" name="${escapeHtml(item.key)}" rows="${rows}" ${placeholder ? `placeholder="${escapeHtml(placeholder)}"` : ""} ${required}>${escapeHtml(value)}</textarea></label>`;
+    return `<label class="prod-field ${wide}${storyClass}" for="${id}"><span>${escapeHtml(label)}${item.required ? " *" : ""}</span><textarea id="${id}" name="${escapeHtml(item.key)}" rows="${rows}" ${placeholder ? `placeholder="${escapeHtml(placeholder)}"` : ""} ${required}>${escapeHtml(value)}</textarea></label>`;
   }
   if (item.type === "select") {
     const options = (item.options || []).map((option) => `<option value="${escapeHtml(option.value)}" ${String(value) === option.value ? "selected" : ""}>${escapeHtml(optionLabel(option))}</option>`).join("");
-    return `<label class="prod-field" for="${id}"><span>${escapeHtml(label)}${item.required ? " *" : ""}</span><select id="${id}" name="${escapeHtml(item.key)}" ${required}>${options}</select></label>`;
+    return `<label class="prod-field${storyClass}" for="${id}"><span>${escapeHtml(label)}${item.required ? " *" : ""}</span><select id="${id}" name="${escapeHtml(item.key)}" ${required}>${options}</select></label>`;
   }
   const type = ["number", "date"].includes(item.type) ? item.type : "text";
   const step = type === "number" ? (moduleId === "episodes" && item.key === "episodeNumber" ? "min=\"1\" step=\"1\"" : "step=\"any\"") : "";
-  return `<label class="prod-field" for="${id}"><span>${escapeHtml(label)}${item.required ? " *" : ""}</span><input id="${id}" name="${escapeHtml(item.key)}" type="${type}" value="${escapeHtml(value)}" ${step} ${required}/></label>`;
+  return `<label class="prod-field${storyClass}" for="${id}"><span>${escapeHtml(label)}${item.required ? " *" : ""}</span><input id="${id}" name="${escapeHtml(item.key)}" type="${type}" value="${escapeHtml(value)}" ${step} ${required}/></label>`;
+}
+
+function renderEpisodeStoryImportPreview(fields, currentValues = {}) {
+  const definition = getModule("episodes");
+  const sections = EPISODE_STORY_CATEGORIES.map((category) => {
+    const rows = category.fields.filter((key) => Object.hasOwn(fields, key)).map((key) => {
+      const field = definition.fields.find((item) => item.key === key);
+      const label = field?.label?.[lang] || key;
+      const value = key === "series" ? fieldValueLabel(definition, key, fields[key]) : String(fields[key]);
+      const current = currentValues[key] ?? "";
+      const currentDisplay = current ? (key === "series" ? fieldValueLabel(definition, key, current) : String(current)) : t("(vide)", "(empty)");
+      return `<div class="story-import-value"><strong>${escapeHtml(label)}</strong><div class="story-import-comparison"><div><small>${escapeHtml(t("Actuel", "Current"))}</small><pre class="story-import-current">${escapeHtml(currentDisplay)}</pre></div><div><small>${escapeHtml(t("Proposé", "Proposed"))}</small><pre${key === "originalStory" ? ' class="story-import-original"' : ""}>${escapeHtml(value)}</pre></div></div></div>`;
+    }).join("");
+    return rows ? `<section class="story-import-card story-category--${category.id}"><h4>${escapeHtml(category.label[lang] || category.label.fr || category.id)}</h4>${rows}</section>` : "";
+  }).join("");
+  return `${sections}<div class="story-import-preview-actions"><button class="button-primary" type="button" data-apply-episode-story>${escapeHtml(TEXT.applyEpisodeStory)}</button><button class="button-secondary" type="button" data-dismiss-episode-story>${escapeHtml(TEXT.dismissEpisodeStory)}</button></div>`;
 }
 
 function openEditor(moduleId, recordId = null) {
@@ -627,9 +652,13 @@ function openEditor(moduleId, recordId = null) {
     const value = record?.[item.key] ?? defaultFieldValue(definition, item);
     return renderInput(item, value, `field-${moduleId}-${index}`, moduleId);
   }).join("");
-  dialog.innerHTML = `<form method="dialog" id="record-form" class="dialog-inner"><div class="dialog-head"><div><h2 id="dialog-title">${escapeHtml(record ? TEXT.editTitle : TEXT.addTitle)} · ${escapeHtml(optionLabel(definition.label))}</h2><p>${escapeHtml(TEXT.formNote)}</p></div><button class="dialog-close" type="button" data-close-dialog aria-label="${escapeHtml(TEXT.cancel)}">×</button></div><div class="form-grid">${fields}</div><div class="dialog-actions"><button class="button-danger small-button" type="button" data-dialog-delete ${record ? "" : "hidden"}>${escapeHtml(TEXT.delete)}</button><div class="dialog-actions-right"><button class="button-secondary" type="button" data-close-dialog>${escapeHtml(TEXT.cancel)}</button><button class="button-primary" type="submit">${escapeHtml(record ? TEXT.save : TEXT.create)}</button></div></div></form>`;
+  const storyImport = moduleId === "episodes" ? `<section class="episode-story-import"><div class="episode-story-import-head"><div><strong>${escapeHtml(TEXT.importEpisodeStory)}</strong><p>${escapeHtml(TEXT.episodeStoryImportHelp)}</p></div><label class="media-file-picker">${escapeHtml(t("Choisir un JSON", "Choose a JSON file"))}<input type="file" accept=".json,application/json" data-episode-story-file/></label></div><a class="episode-story-template" href="/templates/carthago-episode-v1.json" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Télécharger le modèle JSON", "Download the JSON template"))} ↗</a><p class="episode-story-import-status" data-episode-story-status aria-live="polite"></p><div class="story-import-preview" data-episode-story-preview hidden></div></section>` : "";
+  dialog.innerHTML = `<form method="dialog" id="record-form" class="dialog-inner"><div class="dialog-head"><div><h2 id="dialog-title">${escapeHtml(record ? TEXT.editTitle : TEXT.addTitle)} · ${escapeHtml(optionLabel(definition.label))}</h2><p>${escapeHtml(TEXT.formNote)}</p></div><button class="dialog-close" type="button" data-close-dialog aria-label="${escapeHtml(TEXT.cancel)}">×</button></div>${storyImport}<div class="form-grid">${fields}</div><div class="dialog-actions"><button class="button-danger small-button" type="button" data-dialog-delete ${record ? "" : "hidden"}>${escapeHtml(TEXT.delete)}</button><div class="dialog-actions-right"><button class="button-secondary" type="button" data-close-dialog>${escapeHtml(TEXT.cancel)}</button><button class="button-primary" type="submit">${escapeHtml(record ? TEXT.save : TEXT.create)}</button></div></div></form>`;
   const form = $("#record-form", dialog);
   let uploadingMedia = false;
+  let pendingEpisodeStory = null;
+  let exactOriginalStory = typeof record?.originalStory === "string" ? record.originalStory : null;
+  let displayedOriginalStory = form.elements.namedItem("originalStory")?.value ?? "";
   const uploadFolder = String(record?.id || `draft-${globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2)}`).replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 160);
   form.querySelectorAll("[data-media-url]").forEach((control) => control.addEventListener("input", () => {
     const key = control.dataset.mediaUrl;
@@ -637,6 +666,31 @@ function openEditor(moduleId, recordId = null) {
     if (preview) preview.innerHTML = episodeMediaPreview(key === "imageUrl" ? "media-image" : "media-video", control.value);
   }));
   form.addEventListener("change", async (event) => {
+    const storyFile = event.target.closest("[data-episode-story-file]");
+    if (storyFile) {
+      const file = storyFile.files?.[0];
+      const status = form.querySelector("[data-episode-story-status]");
+      const preview = form.querySelector("[data-episode-story-preview]");
+      if (!file) return;
+      if (file.size > 10 * 1024 * 1024) {
+        pendingEpisodeStory = null;
+        if (status) status.textContent = TEXT.importSize;
+        if (preview) { preview.hidden = true; preview.replaceChildren(); }
+      } else {
+        try {
+          pendingEpisodeStory = parseEpisodeStoryJson(await file.text());
+          const currentValues = Object.fromEntries(definition.fields.map((item) => [item.key, form.elements.namedItem(item.key)?.value ?? ""]));
+          if (preview) { preview.innerHTML = renderEpisodeStoryImportPreview(pendingEpisodeStory.fields, currentValues); preview.hidden = false; }
+          if (status) status.textContent = TEXT.episodeStoryImported;
+        } catch (error) {
+          pendingEpisodeStory = null;
+          if (preview) { preview.hidden = true; preview.replaceChildren(); }
+          if (status) status.textContent = error.message;
+        }
+      }
+      storyFile.value = "";
+      return;
+    }
     const galleryInput = event.target.closest("[data-gallery-upload]");
     if (galleryInput) {
       const files = [...(galleryInput.files || [])];
@@ -739,6 +793,8 @@ function openEditor(moduleId, recordId = null) {
       const value = control?.value ?? "";
       values[item.key] = item.type === "number" && value !== "" ? Number(value) : value;
     }
+    const originalStoryControl = form.elements.namedItem("originalStory");
+    if (originalStoryControl && exactOriginalStory !== null && originalStoryControl.value === displayedOriginalStory) values.originalStory = exactOriginalStory;
     if (moduleId === "episodes" && store.records.episodes.some((episode) => episode.id !== record?.id && String(episode.series) === String(values.series) && Number(episode.episodeNumber) === Number(values.episodeNumber))) {
       showToast(TEXT.duplicateEpisode, true);
       return;
@@ -747,6 +803,31 @@ function openEditor(moduleId, recordId = null) {
     if (await persist(next)) dialog.close();
   });
   form.addEventListener("click", (event) => {
+    const applyStory = event.target.closest("[data-apply-episode-story]");
+    if (applyStory && pendingEpisodeStory) {
+      for (const [key, value] of Object.entries(pendingEpisodeStory.fields)) {
+        const control = form.elements.namedItem(key);
+        if (!control) continue;
+        control.value = String(value);
+        if (key === "originalStory") {
+          exactOriginalStory = value;
+          displayedOriginalStory = control.value;
+        }
+      }
+      applyStory.disabled = true;
+      const status = form.querySelector("[data-episode-story-status]");
+      if (status) status.textContent = TEXT.episodeStoryApplied;
+      return;
+    }
+    const dismissStory = event.target.closest("[data-dismiss-episode-story]");
+    if (dismissStory) {
+      const preview = form.querySelector("[data-episode-story-preview]");
+      if (preview) { preview.hidden = true; preview.replaceChildren(); }
+      pendingEpisodeStory = null;
+      const status = form.querySelector("[data-episode-story-status]");
+      if (status) status.textContent = "";
+      return;
+    }
     const remove = event.target.closest("[data-gallery-remove]");
     if (!remove) return;
     const control = form.elements.namedItem("imageGallery");

@@ -1,0 +1,46 @@
+{
+  "format": "carthago-episode-v1",
+  "episode": {
+    "series": null,
+    "episodeNumber": null,
+    "title": "",
+    "cycle": "",
+    "originalStory": "",
+    "synopsis": "",
+    "objective": "",
+    "dates": [
+      {
+        "date": "",
+        "context": "",
+        "certainty": "exacte | approximative | période | inconnue"
+      }
+    ],
+    "events": [
+      {
+        "title": "",
+        "date": null,
+        "description": "",
+        "status": "historique | fiction | mixte | incertain"
+      }
+    ],
+    "characters": [
+      {
+        "name": "",
+        "role": "",
+        "status": "historique | fiction | incertain"
+      }
+    ],
+    "locations": [
+      {
+        "name": "",
+        "historicalName": null,
+        "modernName": null,
+        "note": ""
+      }
+    ],
+    "historicalReferences": [],
+    "fictionalElements": [],
+    "effects": [],
+    "cliffhanger": ""
+  }
+}
