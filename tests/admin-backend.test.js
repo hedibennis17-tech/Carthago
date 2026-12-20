@@ -507,10 +507,17 @@ test("le formulaire admin garde son gestionnaire de login même si un binding se
 
 test("l’import d’histoire appelle le diagnostic et rend visibles champs et en-têtes non reconnus", () => {
   const source = readFileSync(new URL("../src/production.js", import.meta.url), "utf8");
+  const editor = source.slice(source.indexOf("function openEditor("), source.indexOf("async function removeRecord("));
   assert.match(source, /fetch\(`\/api\/admin\/episode-story-diagnostic\?type=\$\{type\}`/);
   assert.match(source, /"Content-Type": "text\/plain; charset=utf-8"/);
   assert.match(source, /mappedFieldCount/);
   assert.match(source, /unrecognizedHeadings/);
-  assert.match(source, /Aucune rubrique reconnue/);
+  assert.match(source, /rubriques reconnues/);
   assert.match(source, /Aucune fiche n’est modifiée|preview.*hidden/);
+  assert.match(editor, /data-extract-episode-story/);
+  assert.match(editor, /await extractEpisodeStory\(selectedEpisodeStoryFile, extractStory\)/);
+  assert.match(editor, /control\.value = String\(value\)/);
+  assert.doesNotMatch(editor, /data-apply-episode-story/);
+  const selectionBranch = editor.slice(editor.indexOf('const storyFile = event.target.closest("[data-episode-story-file]")'), editor.indexOf('const galleryInput = event.target.closest("[data-gallery-upload]")'));
+  assert.doesNotMatch(selectionBranch, /fetch\(/);
 });

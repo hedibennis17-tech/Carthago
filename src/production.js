@@ -53,13 +53,13 @@ const TEXT = {
   edit: t("Modifier", "Edit"),
   delete: t("Supprimer", "Delete"),
   importEpisodeStory: t("Importer une histoire JSON ou TXT", "Import story from JSON or TXT"),
-  episodeStoryImportHelp: t("Le JSON accepte carthago-episode-v1 et carthago.episode-import (format de dossier de production). Le TXT conserve le récit intégral et classe les rubriques reconnues grâce à leurs en-têtes (modèle TXT ci-dessous). Vérifie l’aperçu, applique les propositions puis enregistre la fiche.", "JSON accepts carthago-episode-v1 and carthago.episode-import (production dossier format). TXT preserves the full story and maps recognized headings (see TXT template below). Review the preview, apply proposals, then save the record."),
-  applyEpisodeStory: t("Appliquer les propositions au formulaire", "Apply proposals to form"),
+  episodeStoryImportHelp: t("Choisis un fichier puis clique sur « Analyser et extraire » : les champs reconnus seront remplis sans sauvegarde. Vérifie-les puis enregistre la fiche.", "Choose a file and click “Analyze and extract”: recognized fields will be filled without saving. Review them, then save the record."),
+  analyzeEpisodeStory: t("Analyser et extraire", "Analyze and extract"),
+  analyzingEpisodeStory: t("Analyse en cours…", "Analyzing…"),
   dismissEpisodeStory: t("Fermer l’aperçu", "Close preview"),
-  episodeStoryApplied: t("Valeurs appliquées au formulaire seulement. Vérifie-les, puis enregistre la fiche pour les sauvegarder.", "Values applied to the form only. Review them, then save the record to persist them."),
-  episodeStoryImported: t("JSON lu. Vérifie l’aperçu avant d’appliquer les champs.", "JSON read. Review the preview before applying fields."),
-  episodeStoryTextImported: t("TXT lu et rubriques classées. Le fichier intégral est conservé comme récit original; vérifie l’aperçu.", "TXT read and headings mapped. The complete file is kept as the original story; review the preview."),
-  episodeStoryTextPlain: t("TXT lu et conservé intégralement. Aucune rubrique reconnue : utilise les en-têtes du modèle TXT pour classer les champs.", "TXT read and preserved in full. No headings recognized; use the TXT template headings to map fields."),
+  episodeStoryImported: t("JSON analysé : les champs reconnus sont remplis dans le formulaire, sans sauvegarde. Vérifie-les avant d’enregistrer.", "JSON analyzed: recognized fields are filled in the form, without saving. Review them before saving."),
+  episodeStoryTextImported: t("TXT analysé et rubriques classées dans le formulaire, sans sauvegarde. Le texte intégral est conservé comme récit original.", "TXT analyzed and headings mapped into the form, without saving. The full text is kept as the original story."),
+  episodeStoryTextPlain: t("TXT conservé dans « Récit original intégral », sans rubriques reconnues à classer. Utilise les en-têtes du modèle TXT pour remplir les autres champs.", "TXT kept in “Original story”, with no recognized headings to map. Use the TXT template headings to fill the other fields."),
   episodeStoryDiagnosticUnavailable: t("L’endpoint de diagnostic n’a pas répondu. Aucun champ n’a été appliqué; réessaie lorsque la connexion au serveur est rétablie.", "The diagnostic endpoint did not respond. No fields were applied; retry when the server connection is restored."),
   createScript: t("Créer un scénario", "Create screenplay"),
   openScript: t("Ouvrir le scénario", "Open screenplay"),
@@ -640,7 +640,7 @@ function renderEpisodeStoryImportPreview(fields, currentValues = {}) {
     }).join("");
     return rows ? `<section class="story-import-card story-category--${category.id}"><h4>${escapeHtml(category.label[lang] || category.label.fr || category.id)}</h4>${rows}</section>` : "";
   }).join("");
-  return `${sections}<div class="story-import-preview-actions"><button class="button-primary" type="button" data-apply-episode-story>${escapeHtml(TEXT.applyEpisodeStory)}</button><button class="button-secondary" type="button" data-dismiss-episode-story>${escapeHtml(TEXT.dismissEpisodeStory)}</button></div>`;
+  return `${sections}<div class="story-import-preview-actions"><button class="button-secondary" type="button" data-dismiss-episode-story>${escapeHtml(TEXT.dismissEpisodeStory)}</button></div>`;
 }
 
 function openEditor(moduleId, recordId = null) {
@@ -655,14 +655,68 @@ function openEditor(moduleId, recordId = null) {
     const value = record?.[item.key] ?? defaultFieldValue(definition, item);
     return renderInput(item, value, `field-${moduleId}-${index}`, moduleId);
   }).join("");
-  const storyImport = moduleId === "episodes" ? `<section class="episode-story-import"><div class="episode-story-import-head"><div><strong>${escapeHtml(TEXT.importEpisodeStory)}</strong><p>${escapeHtml(TEXT.episodeStoryImportHelp)}</p></div><label class="media-file-picker">${escapeHtml(t("Choisir JSON ou TXT", "Choose JSON or TXT"))}<input type="file" accept=".json,.txt,application/json,text/plain" data-episode-story-file/></label></div><a class="episode-story-template" href="/templates/carthago-episode-v1.json" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle JSON", "JSON template"))} ↗</a><span aria-hidden="true"> · </span><a class="episode-story-template" href="/templates/carthago-episode-v1.txt" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle TXT", "TXT template"))} ↗</a><p class="episode-story-import-status" data-episode-story-status aria-live="polite"></p><div class="story-import-preview" data-episode-story-preview hidden></div></section>` : "";
+  const storyImport = moduleId === "episodes" ? `<section class="episode-story-import"><div class="episode-story-import-head"><div><strong>${escapeHtml(TEXT.importEpisodeStory)}</strong><p>${escapeHtml(TEXT.episodeStoryImportHelp)}</p></div><div class="episode-story-controls"><label class="media-file-picker">${escapeHtml(t("Choisir JSON ou TXT", "Choose JSON or TXT"))}<input type="file" accept=".json,.txt,application/json,text/plain" data-episode-story-file/></label><button class="button-secondary" type="button" data-extract-episode-story disabled>${escapeHtml(TEXT.analyzeEpisodeStory)}</button></div></div><a class="episode-story-template" href="/templates/carthago-episode-v1.json" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle JSON", "JSON template"))} ↗</a><span aria-hidden="true"> · </span><a class="episode-story-template" href="/templates/carthago-episode-v1.txt" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle TXT", "TXT template"))} ↗</a><p class="episode-story-import-status" data-episode-story-status aria-live="polite"></p><div class="story-import-preview" data-episode-story-preview hidden></div></section>` : "";
   dialog.innerHTML = `<form method="dialog" id="record-form" class="dialog-inner"><div class="dialog-head"><div><h2 id="dialog-title">${escapeHtml(record ? TEXT.editTitle : TEXT.addTitle)} · ${escapeHtml(optionLabel(definition.label))}</h2><p>${escapeHtml(TEXT.formNote)}</p></div><button class="dialog-close" type="button" data-close-dialog aria-label="${escapeHtml(TEXT.cancel)}">×</button></div>${storyImport}<div class="form-grid">${fields}</div><div class="dialog-actions"><button class="button-danger small-button" type="button" data-dialog-delete ${record ? "" : "hidden"}>${escapeHtml(TEXT.delete)}</button><div class="dialog-actions-right"><button class="button-secondary" type="button" data-close-dialog>${escapeHtml(TEXT.cancel)}</button><button class="button-primary" type="submit">${escapeHtml(record ? TEXT.save : TEXT.create)}</button></div></div></form>`;
   const form = $("#record-form", dialog);
   let uploadingMedia = false;
-  let pendingEpisodeStory = null;
+  let selectedEpisodeStoryFile = null;
   let exactOriginalStory = typeof record?.originalStory === "string" ? record.originalStory : null;
   let displayedOriginalStory = form.elements.namedItem("originalStory")?.value ?? "";
   const uploadFolder = String(record?.id || `draft-${globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2)}`).replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 160);
+  async function extractEpisodeStory(file, button) {
+    const status = form.querySelector("[data-episode-story-status]");
+    const preview = form.querySelector("[data-episode-story-preview]");
+    const filePicker = form.querySelector("[data-episode-story-file]");
+    if (!file) return;
+    if (button) { button.disabled = true; button.textContent = TEXT.analyzingEpisodeStory; }
+    if (filePicker) filePicker.disabled = true;
+    try {
+      if (file.size > 10 * 1024 * 1024) throw new Error(TEXT.importSize);
+      const isTextFile = /\.txt$/i.test(file.name) || file.type === "text/plain";
+      const sourceText = await file.text();
+      const type = isTextFile ? "txt" : "json";
+      let response;
+      try {
+        response = await fetch(`/api/admin/episode-story-diagnostic?type=${type}`, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+          credentials: "same-origin",
+          body: sourceText,
+        });
+      } catch {
+        throw new Error(TEXT.episodeStoryDiagnosticUnavailable);
+      }
+      const diagnostic = await response.json().catch(() => null);
+      if (!diagnostic) throw new Error(TEXT.episodeStoryDiagnosticUnavailable);
+      if (!response.ok || !diagnostic.ok) throw new Error(diagnostic.error || TEXT.episodeStoryDiagnosticUnavailable);
+      const currentValues = Object.fromEntries(definition.fields.map((item) => [item.key, form.elements.namedItem(item.key)?.value ?? ""]));
+      for (const [key, value] of Object.entries(diagnostic.parsed.fields || {})) {
+        const control = form.elements.namedItem(key);
+        if (!control) continue;
+        control.value = String(value);
+        if (key === "originalStory") {
+          exactOriginalStory = value;
+          displayedOriginalStory = control.value;
+        }
+      }
+      if (preview) { preview.innerHTML = renderEpisodeStoryImportPreview(diagnostic.parsed.fields || {}, currentValues); preview.hidden = false; }
+      if (status) {
+        const { mappedFieldCount, unrecognizedHeadings = [] } = diagnostic.analysis;
+        const formatLabel = `${t("Format reconnu", "Recognized format")}: ${diagnostic.analysis.sourceFormat || diagnostic.parsed.format}.`;
+        const countLabel = `${mappedFieldCount} ${t("champ(s) de fiche détecté(s)", "record field(s) detected")}.`;
+        const unknownLabel = unrecognizedHeadings.length ? ` ${t("En-têtes non reconnus", "Unrecognized headings")}: ${unrecognizedHeadings.join(", ")}.` : "";
+        status.textContent = isTextFile
+          ? `${diagnostic.analysis.structured ? TEXT.episodeStoryTextImported : TEXT.episodeStoryTextPlain} ${formatLabel} ${countLabel}${unknownLabel}`
+          : `${TEXT.episodeStoryImported} ${formatLabel} ${countLabel}`;
+      }
+    } catch (error) {
+      if (preview) { preview.hidden = true; preview.replaceChildren(); }
+      if (status) status.textContent = error.message;
+    } finally {
+      if (filePicker) filePicker.disabled = false;
+      if (button) { button.disabled = !selectedEpisodeStoryFile || selectedEpisodeStoryFile.size > 10 * 1024 * 1024; button.textContent = TEXT.analyzeEpisodeStory; }
+    }
+  }
   form.querySelectorAll("[data-media-url]").forEach((control) => control.addEventListener("input", () => {
     const key = control.dataset.mediaUrl;
     const preview = form.querySelector(`[data-media-preview="${key}"]`);
@@ -674,48 +728,13 @@ function openEditor(moduleId, recordId = null) {
       const file = storyFile.files?.[0];
       const status = form.querySelector("[data-episode-story-status]");
       const preview = form.querySelector("[data-episode-story-preview]");
-      if (!file) return;
-      if (file.size > 10 * 1024 * 1024) {
-        pendingEpisodeStory = null;
-        if (status) status.textContent = TEXT.importSize;
-        if (preview) { preview.hidden = true; preview.replaceChildren(); }
-      } else {
-        try {
-          const isTextFile = /\.txt$/i.test(file.name) || file.type === "text/plain";
-          const sourceText = await file.text();
-          const type = isTextFile ? "txt" : "json";
-          let response;
-          try {
-            response = await fetch(`/api/admin/episode-story-diagnostic?type=${type}`, {
-              method: "POST",
-              headers: { "Content-Type": "text/plain; charset=utf-8" },
-              credentials: "same-origin",
-              body: sourceText,
-            });
-          } catch {
-            throw new Error(TEXT.episodeStoryDiagnosticUnavailable);
-          }
-          const diagnostic = await response.json().catch(() => null);
-          if (!diagnostic) throw new Error(TEXT.episodeStoryDiagnosticUnavailable);
-          if (!response.ok || !diagnostic.ok) throw new Error(diagnostic.error || TEXT.episodeStoryDiagnosticUnavailable);
-          pendingEpisodeStory = { ...diagnostic.parsed, diagnostics: diagnostic.analysis };
-          const currentValues = Object.fromEntries(definition.fields.map((item) => [item.key, form.elements.namedItem(item.key)?.value ?? ""]));
-          if (preview) { preview.innerHTML = renderEpisodeStoryImportPreview(pendingEpisodeStory.fields, currentValues); preview.hidden = false; }
-          if (status) {
-            const { mappedFieldCount, unrecognizedHeadings = [] } = diagnostic.analysis;
-            const formatLabel = `${t("Format reconnu", "Recognized format")}: ${diagnostic.analysis.sourceFormat || diagnostic.parsed.format}.`;
-            const countLabel = `${mappedFieldCount} ${t("champ(s) de fiche détecté(s)", "record field(s) detected")}.`;
-            const unknownLabel = unrecognizedHeadings.length ? ` ${t("En-têtes non reconnus", "Unrecognized headings")}: ${unrecognizedHeadings.join(", ")}.` : "";
-            status.textContent = isTextFile
-              ? `${diagnostic.analysis.structured ? TEXT.episodeStoryTextImported : TEXT.episodeStoryTextPlain} ${formatLabel} ${countLabel}${unknownLabel}`
-              : `${TEXT.episodeStoryImported} ${formatLabel} ${countLabel}`;
-          }
-        } catch (error) {
-          pendingEpisodeStory = null;
-          if (preview) { preview.hidden = true; preview.replaceChildren(); }
-          if (status) status.textContent = error.message;
-        }
-      }
+      const extractButton = form.querySelector("[data-extract-episode-story]");
+      selectedEpisodeStoryFile = file || null;
+      if (preview) { preview.hidden = true; preview.replaceChildren(); }
+      if (extractButton) extractButton.disabled = !file || file.size > 10 * 1024 * 1024;
+      if (status) status.textContent = !file ? "" : file.size > 10 * 1024 * 1024
+        ? TEXT.importSize
+        : `${file.name} ${t("sélectionné. Clique sur « Analyser et extraire ».", "selected. Click “Analyze and extract”.")}`;
       storyFile.value = "";
       return;
     }
@@ -830,28 +849,21 @@ function openEditor(moduleId, recordId = null) {
     const next = record ? updateRecord(store, moduleId, record.id, values) : createRecord(store, moduleId, values);
     if (await persist(next)) dialog.close();
   });
-  form.addEventListener("click", (event) => {
-    const applyStory = event.target.closest("[data-apply-episode-story]");
-    if (applyStory && pendingEpisodeStory) {
-      for (const [key, value] of Object.entries(pendingEpisodeStory.fields)) {
-        const control = form.elements.namedItem(key);
-        if (!control) continue;
-        control.value = String(value);
-        if (key === "originalStory") {
-          exactOriginalStory = value;
-          displayedOriginalStory = control.value;
-        }
+  form.addEventListener("click", async (event) => {
+    const extractStory = event.target.closest("[data-extract-episode-story]");
+    if (extractStory) {
+      if (!selectedEpisodeStoryFile) {
+        const status = form.querySelector("[data-episode-story-status]");
+        if (status) status.textContent = t("Choisis d’abord un fichier JSON ou TXT.", "Choose a JSON or TXT file first.");
+        return;
       }
-      applyStory.disabled = true;
-      const status = form.querySelector("[data-episode-story-status]");
-      if (status) status.textContent = TEXT.episodeStoryApplied;
+      await extractEpisodeStory(selectedEpisodeStoryFile, extractStory);
       return;
     }
     const dismissStory = event.target.closest("[data-dismiss-episode-story]");
     if (dismissStory) {
       const preview = form.querySelector("[data-episode-story-preview]");
       if (preview) { preview.hidden = true; preview.replaceChildren(); }
-      pendingEpisodeStory = null;
       const status = form.querySelector("[data-episode-story-status]");
       if (status) status.textContent = "";
       return;
