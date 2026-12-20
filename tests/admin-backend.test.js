@@ -276,6 +276,7 @@ test("les coordonnées dans les champs autorisés sont masquées et les URL risq
 test("les médias épisode sûrs sont exposés publiquement et les coordonnées restent expurgées", () => {
   const safeImage = "https://abc.public.blob.vercel-storage.com/episode-image.jpg";
   const safeTrailer = "https://abc.public.blob.vercel-storage.com/episode-trailer.mp4";
+  const timestampBlobImage = "https://abc.public.blob.vercel-storage.com/production-media/episodes/episode-27/image-1797777777777.jpg";
   const clean = sanitizePublicRecord("episodes", {
     id: "episode-1", series: "1", title: "Test", status: "ready",
     synopsis: "Rôle de test, contact secret@example.test", roles: "Marcia", locations: "Messana",
@@ -284,6 +285,16 @@ test("les médias épisode sûrs sont exposés publiquement et les coordonnées 
   });
   assert.equal(clean.imageUrl, safeImage);
   assert.deepEqual(clean.imageGallery, [safeImage]);
+  const timestampGallery = sanitizePublicRecord("episodes", {
+    id: "episode-27", series: "3", title: "Les flammes de Carthage", status: "draft",
+    imageGallery: JSON.stringify([timestampBlobImage]),
+  });
+  assert.deepEqual(timestampGallery.imageGallery, [timestampBlobImage]);
+  const phoneInBlobPath = sanitizePublicRecord("episodes", {
+    id: "episode-28", series: "3", title: "Test", status: "draft",
+    imageGallery: JSON.stringify(["https://abc.public.blob.vercel-storage.com/production-media/episodes/5551234567/image-upload.jpg"]),
+  });
+  assert.equal(phoneInBlobPath.imageGallery, undefined);
   assert.equal(clean.trailerUrl, safeTrailer);
   assert.equal(clean.roles, "Marcia");
   assert.equal(clean.locations, "Messana");
