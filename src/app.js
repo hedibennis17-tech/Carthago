@@ -37,6 +37,14 @@ function episodeRoles(value) {
   return String(value || "").split(/\n|\s*[·;]\s*/).map((role) => role.trim()).filter(Boolean);
 }
 
+function episodeGallery(value) {
+  if (Array.isArray(value)) return value.filter((url) => typeof url === "string").slice(0, 10);
+  try {
+    const parsed = JSON.parse(value || "[]");
+    return Array.isArray(parsed) ? parsed.filter((url) => typeof url === "string").slice(0, 10) : [];
+  } catch { return []; }
+}
+
 function fromAdminEpisode(record) {
   const number = Number(record.episodeNumber);
   const series = Number(record.series);
@@ -56,6 +64,7 @@ function fromAdminEpisode(record) {
     fiction: value("fictionNotes", fallback.fiction),
     cliff: value("cliffhanger", fallback.cliff),
     imageUrl: value("imageUrl"),
+    imageGallery: episodeGallery(value("imageGallery", fallback.imageGallery || [])),
     imageAlt: value("imageAlt", value("title", fallback.title)),
     trailerUrl: value("trailerUrl"),
     trailerTitle: value("trailerTitle"),
@@ -88,6 +97,8 @@ function renderEpisodes() {
     const imageUrl = safePublicMediaUrl(episode.imageUrl);
     const trailerUrl = safePublicMediaUrl(episode.trailerUrl);
     const image = imageUrl ? `<figure class="episode-public-image"><img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(episode.imageAlt || episode.title)}" loading="lazy" decoding="async"/></figure>` : "";
+    const galleryImages = (episode.imageGallery || []).map(safePublicMediaUrl).filter(Boolean).slice(0, 10);
+    const gallery = galleryImages.length ? `<div class="episode-public-gallery">${galleryImages.map((url, index) => `<img src="${escapeHtml(url)}" alt="${escapeHtml(`${episode.title} — image ${index + 1}`)}" loading="lazy" decoding="async"/>`).join("")}</div>` : "";
     const trailerPath = trailerUrl ? new URL(trailerUrl).pathname : "";
     const trailer = trailerUrl ? `<div class="episode-public-trailer"><span class="detail-label">${escapeHtml(episode.trailerTitle || "Bande-annonce")}</span>${/\.(?:mp4|webm|mov)$/i.test(trailerPath) ? `<video controls playsinline preload="metadata"><source src="${escapeHtml(trailerUrl)}"/></video>` : `<p><a href="${escapeHtml(trailerUrl)}" target="_blank" rel="noopener noreferrer">Voir la bande-annonce ↗</a></p>`}</div>` : "";
     const locations = episode.locations ? `<div><span class="detail-label">Lieux / emplacements</span><p>${escapeHtml(episode.locations)}</p></div>` : "";
@@ -104,7 +115,7 @@ function renderEpisodes() {
           <div><span class="detail-label"><span class="tag tag-fiction">Fiction / dramatisation</span></span><p>${escapeHtml(episode.fiction)}</p></div>
         </div>
         <div class="episode-cliff"><span>Fin d’épisode / relais</span><p>${escapeHtml(episode.cliff)}</p></div>
-        ${image}${trailer}
+        ${image}${gallery}${trailer}
       </div>
     </details>`;
   }).join("");
