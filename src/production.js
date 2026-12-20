@@ -93,6 +93,8 @@ const TEXT = {
   uploadButton: t("Choisir un fichier à téléverser", "Choose a file to upload"),
   uploadStarting: t("Préparation du téléversement…", "Preparing upload…"),
   uploadComplete: t("Téléversé. Enregistre la fiche pour publier ce média.", "Uploaded. Save the record to publish this media."),
+  characterImageComplete: t("Portrait recadré en 200 × 200 px et téléversé. Enregistre la fiche pour le publier.", "Portrait cropped to 200 × 200 px and uploaded. Save the record to publish it."),
+  characterImageCropping: t("Recadrage du portrait en 200 × 200 px…", "Cropping portrait to 200 × 200 px…"),
   storyboardImageComplete: t("Image téléversée. Enregistre le storyboard pour la rattacher au plan.", "Image uploaded. Save the storyboard to attach it to this shot."),
   uploadFailed: t("Échec du téléversement :", "Upload failed:"),
   uploadFileType: t("Format refusé. Images : JPEG, PNG, WebP, AVIF. Vidéos : MP4, WebM, MOV.", "Unsupported format. Images: JPEG, PNG, WebP, AVIF. Videos: MP4, WebM, MOV."),
@@ -352,6 +354,29 @@ function safeExternalUrl(value = "") {
     return url.protocol === "https:" ? url.href : "";
   } catch {
     return "";
+  }
+}
+
+async function squareCharacterPortrait(file) {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const size = 200;
+    const scale = Math.max(size / bitmap.width, size / bitmap.height);
+    const width = Math.round(bitmap.width * scale);
+    const height = Math.round(bitmap.height * scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Impossible de préparer le portrait.");
+    context.fillStyle = "#f3f0e8";
+    context.fillRect(0, 0, size, size);
+    context.drawImage(bitmap, (size - width) / 2, (size - height) / 2, width, height);
+    const blob = await new Promise((resolve, reject) => canvas.toBlob((result) => result ? resolve(result) : reject(new Error("Le recadrage du portrait a échoué.")), "image/jpeg", 0.9));
+    const baseName = String(file.name || "portrait").replace(/\.[^.]+$/, "");
+    return new File([blob], `${baseName}-200x200.jpg`, { type: "image/jpeg", lastModified: Date.now() });
+  } finally {
+    bitmap.close?.();
   }
 }
 
@@ -813,22 +838,27 @@ function openEditor(moduleId, recordId = null) {
     if (!acceptedTypes.includes(file.type)) { if (status) status.textContent = TEXT.uploadFileType; fileControl.value = ""; return; }
     if (file.size > maximum) { if (status) status.textContent = TEXT.uploadTooLarge; fileControl.value = ""; return; }
     const purpose = isImage ? "image" : "trailer";
-    const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" })[file.type];
-    const pathname = `production-media/${moduleId}/${uploadFolder}/${purpose}-${Date.now()}.${extension}`;
+    let uploadFile = file;
     uploadingMedia = true;
-    if (status) status.textContent = TEXT.uploadStarting;
     try {
-      const blob = await upload(pathname, file, {
+      if (moduleId === "characters" && isImage) {
+        if (status) status.textContent = TEXT.characterImageCropping;
+        uploadFile = await squareCharacterPortrait(file);
+      }
+      const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" })[uploadFile.type];
+      const pathname = `production-media/${moduleId}/${uploadFolder}/${purpose}-${Date.now()}.${extension}`;
+      if (status) status.textContent = TEXT.uploadStarting;
+      const blob = await upload(pathname, uploadFile, {
         access: "public",
         handleUploadUrl: "/api/admin/episode-media",
-        contentType: file.type,
+        contentType: uploadFile.type,
         clientPayload: JSON.stringify({ purpose, moduleId }),
-        multipart: file.size > 8 * 1024 * 1024,
+        multipart: uploadFile.size > 8 * 1024 * 1024,
         onUploadProgress: ({ percentage }) => { if (status) status.textContent = `${TEXT.uploadStarting} ${Math.round(percentage)}%`; },
       });
       urlControl.value = blob.url;
       urlControl.dispatchEvent(new Event("input", { bubbles: true }));
-      if (status) status.textContent = TEXT.uploadComplete;
+      if (status) status.textContent = moduleId === "characters" && isImage ? TEXT.characterImageComplete : TEXT.uploadComplete;
     } catch (error) {
       if (status) status.textContent = `${TEXT.uploadFailed} ${error.message}`;
     } finally {

@@ -1,4 +1,5 @@
-import { SERIES, EPISODES, CHARACTERS, STORY_RULES, TEASER, SOURCES } from "./content.js";
+import { SERIES, EPISODES, STORY_RULES, TEASER, SOURCES } from "./content.js";
+import { renderCharacterGroups } from "./character-view.js";
 
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 let selectedSeries = 1;
@@ -138,43 +139,15 @@ async function loadAdminEpisodes() {
   } catch { /* Keep the complete static outline visible if the API is unavailable. */ }
 }
 
-function renderCharacters(records = null) {
-  const characters = records?.length ? records : CHARACTERS.map((character, index) => ({
-    id: `fallback-${index}`, series: "shared", name: character.name, camp: character.camp, function: character.role,
-    biography: character.arc, chronology: character.arc, historicalStatus: character.label.toLocaleLowerCase("fr").includes("fiction") ? "fiction" : "attested",
-    characterType: character.label.toLocaleLowerCase("fr").includes("fiction") ? "fictional" : "historical", imageUrl: "", imageAlt: "",
-  }));
-  const campOrder = ["Rome", "Carthage", "Sicile · Syracuse · Messine"];
-  const groups = new Map();
-  for (const character of characters) {
-    const camp = String(character.camp || "Camp à préciser").trim();
-    if (!groups.has(camp)) groups.set(camp, []);
-    groups.get(camp).push(character);
-  }
-  const orderedCamps = [...groups.keys()].sort((a, b) => {
-    const ai = campOrder.indexOf(a), bi = campOrder.indexOf(b);
-    return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || a.localeCompare(b, "fr");
-  });
-  document.querySelector("#character-grid").innerHTML = orderedCamps.map((camp) => `
-    <h3 class="character-camp-heading">${escapeHtml(camp)} <small>${groups.get(camp).length} ${groups.get(camp).length === 1 ? "fiche" : "fiches"}</small></h3>
-    ${groups.get(camp).map((character) => {
-      const type = character.characterType || (character.historicalStatus === "fiction" ? "fictional" : "historical");
-      const className = type === "fictional" ? "tag-fiction" : type === "collective" ? "tag-tradition" : "tag-history";
-      const typeLabel = type === "fictional" ? "Fictionnel" : type === "collective" ? "Rôle collectif" : "Historique";
-      const roleLevel = ({ role_1: "Rôle 1 · principal", role_2: "Rôle 2 · récurrent", role_3: "Rôle 3 · soutien" })[character.roleLevel] || "Niveau à préciser";
-      const imageUrl = safePublicMediaUrl(character.imageUrl);
-      const image = imageUrl ? `<img class="character-portrait" src="${escapeHtml(imageUrl)}" alt="${escapeHtml(character.imageAlt || character.name)}" loading="lazy" decoding="async"/>` : "";
-      return `<details class="character-card"><summary>${image}<span class="character-camp">${escapeHtml(roleLevel)} · ${escapeHtml(typeLabel)}</span><h3>${escapeHtml(character.name)}</h3><span class="tag ${className}">${escapeHtml(typeLabel)}</span><p>${escapeHtml(character.function || "Fonction à préciser")}</p></summary><div class="character-extra"><div><span class="detail-label">Trajectoire</span><p>${escapeHtml(character.chronology || character.biography || "À développer.")}</p></div>${character.presence ? `<div><span class="detail-label">Présence</span><p>${escapeHtml(character.presence)}</p></div>` : ""}${character.historicalStatus && !["fiction", "attested"].includes(character.historicalStatus) ? `<div><span class="detail-label">Vérification historique</span><p>${escapeHtml(character.historicalStatus)}</p></div>` : ""}</div></details>`;
-    }).join("")}`).join("");
-}
-
 async function loadAdminCharacters() {
   try {
     const response = await fetch("/api/public/records", { headers: { Accept: "application/json" }, cache: "no-store" });
-    if (!response.ok) return;
+    if (!response.ok) throw new Error("Public character records unavailable");
     const store = await response.json();
-    if (Array.isArray(store.records?.characters) && store.records.characters.length) renderCharacters(store.records.characters);
-  } catch { /* Keep the curated local list visible when the public API is unavailable. */ }
+    document.querySelector("#character-grid").innerHTML = renderCharacterGroups(store.records?.characters || [], "fr", safePublicMediaUrl);
+  } catch {
+    document.querySelector("#character-grid").innerHTML = `<p class="character-empty-state">Impossible de charger les personnages. Réessaie dans un instant.</p>`;
+  }
 }
 
 function renderRules() {
@@ -192,7 +165,6 @@ function renderSources() {
 searchInput.addEventListener("input", (event) => { searchTerm = event.target.value; renderEpisodes(); });
 renderSeries();
 renderEpisodes();
-renderCharacters();
 loadAdminCharacters();
 renderRules();
 renderTeaser();

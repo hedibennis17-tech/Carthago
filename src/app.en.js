@@ -1,4 +1,5 @@
-import { SERIES, EPISODES, CHARACTERS, STORY_RULES, TEASER, SOURCES } from "./content.en.js";
+import { SERIES, EPISODES, STORY_RULES, TEASER, SOURCES } from "./content.en.js";
+import { renderCharacterGroups } from "./character-view.js";
 
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 let selectedSeries = 1;
@@ -138,11 +139,15 @@ async function loadAdminEpisodes() {
   } catch { /* Keep the complete static outline visible if the API is unavailable. */ }
 }
 
-function renderCharacters() {
-  document.querySelector("#character-grid").innerHTML = CHARACTERS.map((character) => {
-    const className = character.label.toLocaleLowerCase("en").includes("fiction") ? "tag-fiction" : character.label.toLocaleLowerCase("en").includes("tradition") ? "tag-tradition" : "tag-history";
-    return `<details class="character-card"><summary><span class="character-camp">${escapeHtml(character.camp)}</span><h3>${escapeHtml(character.name)}</h3><span class="tag ${className}">${escapeHtml(character.label)}</span><p>${escapeHtml(character.role)}</p></summary><div class="character-extra"><div><span class="detail-label">Arc</span><p>${escapeHtml(character.arc)}</p></div><div><span class="detail-label">Historical guardrail</span><p>${escapeHtml(character.guardrail)}</p></div></div></details>`;
-  }).join("");
+async function loadAdminCharacters() {
+  try {
+    const response = await fetch("/api/public/records", { headers: { Accept: "application/json" }, cache: "no-store" });
+    if (!response.ok) throw new Error("Public character records unavailable");
+    const store = await response.json();
+    document.querySelector("#character-grid").innerHTML = renderCharacterGroups(store.records?.characters || [], "en", safePublicMediaUrl);
+  } catch {
+    document.querySelector("#character-grid").innerHTML = `<p class="character-empty-state">Character records could not be loaded. Please try again shortly.</p>`;
+  }
 }
 
 function renderRules() {
@@ -160,8 +165,8 @@ function renderSources() {
 searchInput.addEventListener("input", (event) => { searchTerm = event.target.value; renderEpisodes(); });
 renderSeries();
 renderEpisodes();
-renderCharacters();
 renderRules();
 renderTeaser();
 renderSources();
 loadAdminEpisodes();
+loadAdminCharacters();

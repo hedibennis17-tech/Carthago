@@ -106,7 +106,8 @@ test("les personnages publics lisent les fiches admin et le module conserve Modi
   const publicApp = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
   const adminApp = readFileSync(new URL("../src/production.js", import.meta.url), "utf8");
   assert.match(publicApp, /fetch\("\/api\/public\/records"/);
-  assert.match(publicApp, /renderCharacters\(store\.records\.characters\)/);
+  assert.match(publicApp, /renderCharacterGroups\(store\.records\?\.characters \|\| \[\], "fr"/);
+  assert.doesNotMatch(publicApp, /CHARACTERS/);
   assert.match(adminApp, /data-edit="\$\{escapeHtml\(record\.id\)\}"/);
   assert.match(adminApp, /data-delete="\$\{escapeHtml\(record\.id\)\}"/);
   assert.match(adminApp, /closest\("\[data-edit\]"\)/);
