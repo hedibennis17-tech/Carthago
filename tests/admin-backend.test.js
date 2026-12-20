@@ -336,3 +336,10 @@ test("les divergences locales n’empêchent plus l’accès admin et l’archiv
   assert.doesNotMatch(page, /export-local-backup|continue-with-remote/);
   assert.match(page, /download-local-recovery/);
 });
+
+test("les erreurs de téléversement de galerie restent visibles avec les réussites partielles", () => {
+  const source = readFileSync(new URL("../src/production.js", import.meta.url), "utf8");
+  assert.match(source, /const uploadErrors = \[\]/);
+  assert.match(source, /uploadErrors\.push\(String\(error\?\.message/);
+  assert.match(source, /uploadErrors\.slice\(0, 3\)\.join/);
+});

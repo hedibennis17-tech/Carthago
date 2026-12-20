@@ -640,6 +640,7 @@ function openEditor(moduleId, recordId = null) {
       const status = form.querySelector("[data-gallery-status]");
       const preview = form.querySelector("[data-gallery-preview]");
       let images = parseEpisodeGallery(galleryControl.value);
+      const uploadErrors = [];
       const remaining = 10 - images.length;
       if (files.length > remaining) {
         if (status) status.textContent = t(`Il reste ${remaining} emplacement(s); sélectionne au maximum ${remaining} image(s).`, `Only ${remaining} slot(s) remain; select at most ${remaining} image(s).`);
@@ -672,11 +673,16 @@ function openEditor(moduleId, recordId = null) {
           galleryControl.value = JSON.stringify(images);
           if (preview) preview.innerHTML = renderEpisodeGallery(images);
         } catch (error) {
-          if (status) status.textContent = `${TEXT.uploadFailed} ${error.message}`;
+          uploadErrors.push(String(error?.message || error || t("Erreur inconnue", "Unknown error")).slice(0, 240));
         }
       }
       uploadingMedia = false;
-      if (status) status.textContent = `${images.length}/10 · ${images.length ? t("Téléversées; enregistre la fiche pour sauvegarder.", "Uploaded; save the record to persist them.") : t("Aucune image ajoutée.", "No image added.")}`;
+      if (status) {
+        const summary = `${images.length}/10 · ${images.length ? t("téléversée(s); enregistre la fiche pour sauvegarder.", "uploaded; save the record to persist them.") : t("aucune image ajoutée.", "no image added.")}`;
+        status.textContent = uploadErrors.length
+          ? `${summary} ${TEXT.uploadFailed} ${uploadErrors.length}: ${uploadErrors.slice(0, 3).join(" | ")}`
+          : summary;
+      }
       galleryInput.disabled = images.length >= 10;
       galleryInput.value = "";
       return;
