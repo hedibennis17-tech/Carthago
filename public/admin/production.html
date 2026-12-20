@@ -35,7 +35,7 @@
         <p class="eyebrow">CARTHAGO ONE · ADMIN</p>
         <h1 id="admin-login-title">Connexion à l’espace de production</h1>
         <p>Accès réservé. Vos données de session sont protégées par un cookie HTTP-only.</p>
-        <form id="admin-login-form">
+        <form id="admin-login-form" method="post" action="/admin/login">
           <label class="prod-field" for="admin-email"><span>Adresse administrateur</span><input id="admin-email" name="email" type="email" autocomplete="username" required /></label>
           <label class="prod-field" for="admin-password"><span>Mot de passe</span><input id="admin-password" name="password" type="password" autocomplete="current-password" required /></label>
           <button class="button-primary" type="submit">Se connecter</button>

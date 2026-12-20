@@ -742,6 +742,18 @@ function openEditor(moduleId, recordId = null) {
     const next = record ? updateRecord(store, moduleId, record.id, values) : createRecord(store, moduleId, values);
     if (await persist(next)) dialog.close();
   });
+  form.addEventListener("click", (event) => {
+    const remove = event.target.closest("[data-gallery-remove]");
+    if (!remove) return;
+    const control = form.elements.namedItem("imageGallery");
+    const images = parseEpisodeGallery(control.value);
+    images.splice(Number(remove.dataset.galleryRemove), 1);
+    control.value = JSON.stringify(images);
+    form.querySelector("[data-gallery-preview]").innerHTML = renderEpisodeGallery(images);
+    const picker = form.querySelector("[data-gallery-upload]");
+    picker.disabled = images.length >= 10;
+    form.querySelector("[data-gallery-status]").textContent = `${images.length}/10`;
+  });
   dialog.querySelectorAll("[data-close-dialog]").forEach((button) => button.addEventListener("click", () => dialog.close()));
   const deleteButton = $("[data-dialog-delete]", dialog);
   if (deleteButton && record) deleteButton.addEventListener("click", () => removeRecord(moduleId, record.id));
@@ -926,18 +938,6 @@ function bindEvents() {
     }
     input.value = "";
   });
-  form.addEventListener("click", (event) => {
-    const remove = event.target.closest("[data-gallery-remove]");
-    if (!remove) return;
-    const control = form.elements.namedItem("imageGallery");
-    const images = parseEpisodeGallery(control.value);
-    images.splice(Number(remove.dataset.galleryRemove), 1);
-    control.value = JSON.stringify(images);
-    form.querySelector("[data-gallery-preview]").innerHTML = renderEpisodeGallery(images);
-    const picker = form.querySelector("[data-gallery-upload]");
-    picker.disabled = images.length >= 10;
-    form.querySelector("[data-gallery-status]").textContent = `${images.length}/10`;
-  });
   $("#export-data").addEventListener("click", exportData);
   $("#import-file").addEventListener("change", async (event) => {
     await importData(event.target.files?.[0]);
@@ -968,7 +968,6 @@ async function start() {
   const savedScope = params.get("scope");
   if (savedModule && (savedModule === "dashboard" || savedModule === "google_services" || getModule(savedModule))) currentModule = savedModule;
   if (["all", "shared", "1", "2", "3"].includes(savedScope)) currentScope = savedScope;
-  bindEvents();
   loginForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const errorBox = $("#admin-login-error");
@@ -983,6 +982,7 @@ async function start() {
       errorBox.hidden = false;
     } finally { button.disabled = false; }
   });
+  bindEvents();
   $("#download-local-recovery")?.addEventListener("click", async () => {
     const raw = await readLocalRecoverySnapshot();
     if (!raw) { showToast(t("Aucune archive locale récupérable n’est disponible.", "No recoverable local archive is available."), true); return; }

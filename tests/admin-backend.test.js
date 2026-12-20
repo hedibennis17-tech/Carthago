@@ -343,3 +343,15 @@ test("les erreurs de téléversement de galerie restent visibles avec les réuss
   assert.match(source, /uploadErrors\.push\(String\(error\?\.message/);
   assert.match(source, /uploadErrors\.slice\(0, 3\)\.join/);
 });
+
+test("le formulaire admin garde son gestionnaire de login même si un binding secondaire échoue", () => {
+  const source = readFileSync(new URL("../src/production.js", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../public/admin/production.html", import.meta.url), "utf8");
+  const editor = source.slice(source.indexOf("function openEditor("), source.indexOf("async function removeRecord("));
+  const bindings = source.slice(source.indexOf("function bindEvents("), source.indexOf("async function start("));
+  const start = source.slice(source.indexOf("async function start("));
+  assert.match(editor, /form\.addEventListener\("click"/);
+  assert.doesNotMatch(bindings, /form\.addEventListener\("click"/);
+  assert.ok(start.indexOf('loginForm?.addEventListener("submit"') < start.indexOf("bindEvents();"));
+  assert.match(page, /<form id="admin-login-form" method="post" action="\/admin\/login">/);
+});
