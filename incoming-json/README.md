@@ -3336,3 +3336,640 @@ Mon ordre de travail recommandé : audit complet, architecture et registre des c
 
 On ne lance pas un développement massif à l'aveugle. On construit d'abord le plan directeur pour que chaque nouvelle étape s'ajoute à la précédente au lieu de la recommencer.
 
+
+========================================================================================================================
+Bro, là tu viens de trouver une fonction qui peut nous faire gagner énormément de temps. ❤️
+
+J'ai compris : tu ne veux plus remplir manuellement les champs de chaque épisode. Tu veux donner au système un document contenant toute l'histoire, et le système doit comprendre, extraire, classer et distribuer automatiquement les informations dans les rubriques de ton application.
+
+J'ai préparé un premier fichier JSON complet pour notre épisode 1, avec :
+
+* le synopsis et l'objectif ;
+
+* les cinq événements synchronisés ;
+
+* les cinq camps et leurs personnages ;
+
+* les épices sélectionnées ;
+
+* les lieux ;
+
+* les éléments historiques à vérifier ;
+
+* les traditions, religions, commerces et éléments de production ;
+
+* les images, vidéos, cartes et trailers à préparer ;
+
+* les intrigues qui continuent dans les épisodes suivants.
+
+Fichier JSON — Carthago épisode 1
+
+Structure complète de départ, prête à servir de modèle d'importation.
+
+Prêt
+
+Télécharger le JSON de l'épisode 1
+
+### 1\. Le nouveau module : « Importation intelligente »
+
+À intégrer dans le module Épisodes
+
+Sur la liste des épisodes, je propose un nouveau bouton à côté des actions existantes :
+
+Épisode 01 — Les ombres de Messine
+
+ModifierSupprimerMonterImporter JSON / TXT
+
+Dans le formulaire d'édition également :
+
+Importer un épisode complet
+
+Dépose un fichier JSON ou TXT. Le système extrait le contenu et préremplit les rubriques.
+
+JSON · TXT · Images · Vidéos
+
+### 2\. Comment le système doit fonctionner
+
+* Importation
+
+    L'utilisateur choisit un fichier JSON ou TXT, ou le dépose dans la zone d'importation.
+
+* Extraction intelligente
+
+    Le système identifie automatiquement les titres, synopsis, objectifs, personnages, camps, événements, épices, lieux, dates et continuités.
+
+* Classification
+
+    Chaque information est envoyée dans sa rubrique correspondante. Les personnages sont rapprochés de la base Personnages et rôles.
+
+* Aperçu avant validation
+
+    Le système montre ce qu'il a trouvé, les champs qui seront créés, ceux qui seront actualisés et les informations qui nécessitent une vérification.
+
+* Enregistrement
+
+    Après validation, les données sont enregistrées dans les modules correspondants, avec conservation du document original.
+
+### 3\. Les rubriques qui doivent être alimentées automatiquement
+
+| Rubrique de l'application | Données extraites                                      |
+| ------------------------- | ------------------------------------------------------ |
+| Épisodes                  | Titre, numéro, synopsis, objectif, période             |
+| Événements                | Les cinq événements synchronisés et leurs conséquences |
+| Camps                     | Rome, Carthage, Messine, société et entourage          |
+| Personnages et rôles      | Nom, fonction, camp, importance, relations             |
+| Épices                    | Catégorie, description, utilisation                    |
+| Emplacements              | Ville, palais, port, marché, camp, temple              |
+| Histoire                  | Faits historiques, dates, éléments à vérifier          |
+| Civilisation              | Religions, traditions, costumes, commerces             |
+| Production                | Décors, navires, armes, ateliers, objets               |
+| Images                    | Images de référence, affiches, storyboards             |
+| Vidéos                    | Trailers, teasers, séquences de présentation           |
+| Continuité                | Intrigues ouvertes, conséquences, épisodes liés        |
+
+Très important : si un personnage existe déjà dans la rubrique Personnages, il ne faut pas créer un doublon. Le système doit le reconnaître et simplement ajouter son rôle dans l'épisode.
+
+### 4\. Images, vidéos et trailers
+
+Je veux que le système dispose d'une vraie médiathèque associée à chaque épisode.
+
+![Carthaginian Harbor: Ancient Ships at Dusk - ChatbotsPlace](https://images.openai.com/static-rsc-4/FAV2xeOq919TRvo3CQNf6D6w7Xnq4T5RAg3NyizTjbkjPXtkEzGOGGayiNcqKKvwYdtPreB1D0tfQqI_6E5nJDdBePFycRsQplaDTSwVep1uXqmkzUwqylIf-rinwXYYJXNsTyreWqA0nIf6-mVO8cJU0Tr4fG0nzGqGRL0rhfBYAq965Dhwnp0l5oiWsps1?purpose=fullsize)
+
+Galerie d'images
+
+Références visuelles, personnages, costumes, décors, cartes et storyboards.
+
+![Una legión romana era una ciudad de 5,000 hombres que levantaba su propio campamento fortificado cada noche, producía su comida, fabricaba sus armas y se gobernaba a sí misma en territorio enemigo: así funcionaba la máquina militar más eficiente que existió antes del siglo XX y que ningún ejército posterior logró igualar en autosuficiencia](https://images.openai.com/static-rsc-4/drXzTzoIomQlqATC10mJIamYCxTWgMUihquwsYK9IvX0a20er_JjsU9xhsOBdt-giHoInQwxyvDWSBySCE1Q45dxB1x-8uVMnVLUD9Xkqil26a5f3JGe8RTET1jwUdFYOPEuTO4qQVIvtxwpLvPZC9L7DWvEyHXHAFB3bDOO1jiPHgP0TzwHMzv4byAZxc2B?purpose=fullsize)
+
+Médiathèque vidéo
+
+Trailers, teasers, séquences, extraits et vidéos de présentation.
+
+Le JSON contiendra les descriptions, références, liens et métadonnées des médias. Les fichiers image et vidéo seront téléversés séparément dans le stockage de l'application.
+
+Il faudra notamment pouvoir associer plusieurs trailers à un même épisode : 15 secondes, 30 secondes, 60 secondes, version française, version anglaise, version alternative.
+
+### 5\. Cahier des charges à transmettre au développeur
+
+Voici le texte technique que je recommande d'utiliser pour développer cette fonction dans ton application existante.
+
+# CAHIER DES CHARGES — IMPORTATION INTELLIGENTE DES ÉPISODES
+## Projet CARTHAGO — Module Épisodes
+
+### OBJECTIF
+
+Développer une fonction d'importation intelligente directement intégrée au module Épisodes de Carthago.
+
+L'administrateur doit pouvoir téléverser un document JSON ou TXT contenant toutes les informations d'un épisode. Le système doit analyser le contenu, extraire les données, les classer et préremplir automatiquement les rubriques existantes de l'application.
+
+L'objectif est de supprimer la saisie manuelle répétitive.
+
+### 1. INTERFACE
+
+Ajouter un bouton « Importer JSON / TXT » dans la liste des épisodes, à proximité des boutons Modifier, Supprimer et des commandes de positionnement.
+
+Ajouter également un bouton d'importation dans le formulaire de création et de modification d'un épisode.
+
+Créer une fenêtre d'importation avec :
+- Zone de glisser-déposer.
+- Sélection de fichiers JSON et TXT.
+- Affichage du nom et de la taille du fichier.
+- Bouton Analyser le document.
+- Barre de progression.
+- Aperçu des informations extraites.
+- Bouton Importer et enregistrer.
+- Bouton Annuler.
+
+### 2. EXTRACTION DES DONNÉES
+
+Le système doit reconnaître et extraire :
+
+- Informations générales de l'épisode.
+- Numéro, titre, série et saison.
+- Synopsis court et détaillé.
+- Objectif principal et enjeux dramatiques.
+- Événements synchronisés.
+- Camps et factions.
+- Personnages et fonctions.
+- Relations entre personnages.
+- Épices et catégories.
+- Lieux et emplacements.
+- Dates et périodes historiques.
+- Traditions et religions.
+- Activités économiques et commerciales.
+- Marchés et esclavage.
+- Ateliers, industries et constructions navales.
+- Armes, équipements et costumes.
+- Palette de couleurs.
+- Décors et accessoires.
+- Images et vidéos.
+- Storyboards.
+- Trailers et teasers.
+- Intrigues ouvertes et continuité.
+- Éléments historiques à vérifier.
+
+### 3. CLASSIFICATION AUTOMATIQUE
+
+Chaque information doit être affectée à sa rubrique correspondante.
+
+Les personnages doivent être enregistrés dans la rubrique globale Personnages et rôles et associés à leur camp et à leurs épisodes.
+
+Les camps doivent utiliser des couleurs distinctes et configurables.
+
+Les épices doivent être associées à leur catégorie et à l'événement dans lequel elles interviennent.
+
+Les événements doivent conserver leur ordre, leurs relations et leurs conséquences.
+
+Les emplacements doivent être réutilisables entre plusieurs épisodes.
+
+### 4. GESTION DES DOUBLONS
+
+Avant toute création :
+
+- Rechercher les personnages existants par identifiant et nom normalisé.
+- Rechercher les camps existants.
+- Rechercher les lieux existants.
+- Rechercher les épices déjà enregistrées.
+- Réutiliser les entités existantes lorsque cela est possible.
+- Ne jamais supprimer ou remplacer une donnée existante sans confirmation.
+
+### 5. IMPORTATION JSON
+
+Le JSON constitue le format structuré de référence.
+
+Le système doit :
+- Valider la structure et la version du schéma.
+- Vérifier les champs obligatoires.
+- Accepter les champs optionnels.
+- Afficher les erreurs de validation.
+- Accepter les imports partiels.
+- Préserver les données inconnues dans le document source.
+- Afficher un aperçu avant enregistrement.
+
+### 6. IMPORTATION TXT
+
+Développer un extracteur capable de comprendre un document narratif libre.
+
+Il doit identifier les titres, paragraphes, listes, tableaux, noms de personnages, dialogues descriptifs, lieux, événements, objectifs et catégories.
+
+Si un service d'intelligence artificielle est utilisé, il doit produire une structure JSON conforme au schéma Carthago.
+
+Ne jamais inventer silencieusement une information manquante. Les informations incertaines doivent être marquées « À vérifier ».
+
+### 7. FUSION AVEC LE FORMULAIRE EXISTANT
+
+L'importation doit fonctionner dans les deux sens :
+
+- Si un champ du formulaire contient déjà une information, la préserver.
+- Si le fichier contient une nouvelle information, proposer de l'ajouter.
+- Si une information est différente, présenter les deux versions.
+- Permettre de choisir entre conserver, remplacer ou fusionner.
+- Ne jamais écraser automatiquement un contenu déjà validé.
+
+Les données déjà saisies manuellement dans le formulaire doivent être intégrées à la même structure que les données importées.
+
+### 8. IMAGES ET VIDÉOS
+
+Créer une médiathèque par épisode avec :
+
+- Importation de plusieurs images.
+- Importation de plusieurs vidéos.
+- Prévisualisation des fichiers.
+- Description et catégorie de chaque média.
+- Association aux personnages, lieux et événements.
+- Galerie d'images.
+- Gestion des storyboards.
+- Gestion de plusieurs trailers par épisode.
+- Versions linguistiques et durées différentes.
+
+Les médias doivent être stockés dans le stockage du projet, avec leurs URL et métadonnées enregistrées en base de données.
+
+Ne pas intégrer les fichiers binaires dans le JSON.
+
+### 9. CONTINUITÉ ENTRE ÉPISODES
+
+Créer des relations entre les intrigues et les épisodes.
+
+Une intrigue peut commencer dans un épisode, continuer dans plusieurs épisodes et se terminer plus tard.
+
+Le système doit enregistrer :
+- Épisode d'introduction.
+- Épisodes de continuation.
+- Personnages concernés.
+- Événements liés.
+- Épisode de résolution.
+- Conséquences narratives.
+
+### 10. STOCKAGE ET SÉCURITÉ
+
+Respecter l'architecture existante du projet et sa base de données.
+
+Si le projet utilise Supabase :
+- Stocker les métadonnées dans PostgreSQL.
+- Stocker les images et vidéos dans Supabase Storage.
+- Respecter les politiques RLS.
+- Vérifier les droits administrateur.
+- Conserver le document importé original.
+- Journaliser les opérations d'importation.
+
+Ne pas créer une deuxième base de données indépendante si les tables existantes peuvent être étendues.
+
+### 11. DESIGN
+
+Respecter strictement le thème visuel existant de Carthago.
+
+Interface professionnelle, lisible et responsive.
+
+Utiliser des couleurs distinctes pour :
+- Rome.
+- Carthage.
+- Messine et les territoires siciliens.
+- Personnages.
+- Épices.
+- Événements.
+- Alertes historiques.
+- Médias.
+
+### 12. RÉSULTAT ATTENDU
+
+Un administrateur peut importer un seul document contenant toute l'histoire d'un épisode et retrouver automatiquement les informations réparties dans les différents modules de Carthago.
+
+Le système doit permettre de gérer les 90 épisodes sans avoir à remplir manuellement chaque champ.
+
+L'importation doit être réversible, contrôlable et sans perte de données.
+
+IMPORTANT : analyser d'abord l'architecture existante, les formulaires, les tables, les composants et les relations entre modules. Réutiliser les fonctions et les composants existants. Ne pas reconstruire le dashboard et ne pas modifier les autres modules sans nécessité.
+
+### 6\. Ma recommandation technique
+
+Je ferais le développement en deux étapes :
+
+Étape 1 — Importation structurée JSON/TXT. C'est la priorité. On teste notre fichier épisode 1, puis on vérifie que toutes les rubriques sont correctement alimentées.
+
+Étape 2 — Intelligence et médias. On ajoute l'extraction des documents narratifs libres, les associations automatiques de personnages, la médiathèque et la continuité des intrigues.
+
+Et une règle essentielle : le système ne doit jamais considérer un épisode comme définitivement validé simplement parce qu'un fichier a été importé. L'importation prépare et organise le travail ; c'est toi qui valides le contenu.
+
+C'est cette fonction qui va devenir notre outil central pour construire les 90 épisodes sans passer notre temps à recopier les mêmes informations dans quinze formulaires. ❤️
+import json, os
+
+data = {
+  "format": "carthago.episode-import",
+  "schema_version": "1.0.0",
+  "project": {
+    "title": "Carthago",
+    "series": 1,
+    "season": 1,
+    "language": "fr",
+    "purpose": "Bible de développement audiovisuel et présentation aux maisons de production",
+    "historical_fiction_policy": {
+      "preserve_original_episode_story": True,
+      "distinguish_historical_facts_from_fiction": True,
+      "do_not_invent_historical_certainties": True,
+      "allow_dramatic_improvisation": True
+    }
+  },
+  "episode": {
+    "episode_number": 1,
+    "episode_code": "S1E01",
+    "title": "Les ombres de Messine",
+    "working_title": "Les ombres de Messine",
+    "status": "draft",
+    "period": {
+      "display": "Crise de Messine, contexte menant à 264 av. J.-C.",
+      "start_year_bce": 265,
+      "end_year_bce": 264,
+      "chronology_note": "La mort d'Agathocle date de 289 av. J.-C. et la prise de Messine par les Mamertins lui est postérieure. La crise d'Hiéron II et l'intervention romaine se situent autour de 265–264 av. J.-C. Ne pas représenter ces événements comme simultanés sans transition temporelle explicite."
+    },
+    "logline": "Alors que Rome prépare secrètement son avancée vers la Sicile, un marchand carthaginois apparemment respectable transmet des renseignements aux Romains pendant qu'Hamilcar commence à bâtir son propre réseau d'observation.",
+    "objective": "Présenter les deux puissances, introduire les personnages majeurs, établir la crise de Messine et lancer les premiers réseaux d'espionnage sans déclencher encore une guerre ouverte entre Rome et Carthage.",
+    "synopsis": {
+      "short": "À la suite des bouleversements en Sicile, Rome prépare discrètement une intervention autour de Messine. À Carthage, une grande réception chez Hamilcar et Imilcé rassemble les élites, tandis qu'un marchand lié au marché des esclaves collecte des renseignements pour Rome. Hamilcar remarque des rumeurs inquiétantes et commence à organiser un réseau carthaginois. À Messine, Hiéron II tente de contenir les Mamertins, dont les chefs Brutus et Marisso maintiennent la cité sous tension.",
+      "detailed": "La mort d'Agathocle a laissé un héritage de rivalités en Sicile. Les Mamertins, anciens mercenaires campaniens, se sont emparés de Messine et y ont établi leur domination. La cité est devenue un point de tension entre les puissances voisines. À Rome, Appius Claudius rassemble des responsables politiques et militaires favorables à une action en Sicile. Des officiers étudient les routes, les mouvements maritimes et les rapports de force locaux. Une opération clandestine cherche à affaiblir les positions carthaginoises, à recueillir des informations et à préparer le terrain politique à une intervention romaine.\n\nÀ Messine, Brutus et son adjoint Marisso contrôlent la cité et ses accès. Une foule d'environ deux mille mercenaires agités se rassemble devant le palais d'Hiéron II. Les soldats réclament satisfaction et menacent de provoquer le chaos. Hiéron II tente d'éviter une confrontation immédiate. Il laisse les Mamertins quitter le village ou la cité selon la version retenue dans le conducteur, tout en promettant de les poursuivre. Leur départ ne résout rien : il déplace la menace.\n\nÀ Carthage, la ville poursuit son activité : port, marchés, ateliers, entrepôts, commerces et sanctuaires. Hamilcar et Imilcé accueillent une grande réception réunissant familles influentes, sénateurs, généraux, marchands, ambassadeurs, mercenaires et représentants de différentes cités. La célébration donne à voir la richesse de Carthage, ses traditions, ses vêtements, ses musiciens et sa vie religieuse. Hamilcar circule parmi les invités, écoute les nouvelles de Sicile et observe les rivalités et les conversations interrompues.\n\nParmi les invités se trouve un riche marchand connu dans le commerce des esclaves. Il est en réalité un informateur romain. Sa couverture lui permet d'observer les officiers, de repérer les alliances et de recueillir des informations sur les navires et les cargaisons. Il ne doit pas être découvert dans cet épisode. Hamilcar, de son côté, commence à organiser un réseau de renseignements à partir de personnes de confiance dans les ports et les marchés. À Rome, Appius Claudius poursuit ses préparatifs. À Messine, les Mamertins restent une menace. L'épisode se termine sur l'idée que la guerre secrète a commencé avant la guerre ouverte.",
+      "source_text": "Synopsis développé à partir des éléments fournis par le créateur dans la conversation. À valider et à compléter avec le conducteur original de l'épisode."
+    },
+    "core_story": {
+      "premise": "Rome et Carthage cherchent à préserver ou étendre leur influence en Sicile. La crise de Messine devient un terrain d'observation, de manipulation et de préparation.",
+      "central_conflict": "La préparation clandestine de Rome et la mise en place progressive d'un réseau carthaginois de renseignement.",
+      "dramatic_question": "Hamilcar découvrira-t-il qu'un marchand invité à sa réception travaille pour Rome avant que celui-ci ne transmette des informations décisives ?",
+      "ending_hook": "Le marchand espion quitte la réception avec des informations et une couverture intacte. Hamilcar ordonne discrètement de surveiller les mouvements commerciaux liés à Messine."
+    },
+    "camps": [
+      {
+        "id": "rome",
+        "name": "Rome",
+        "color": "#A83232",
+        "objective": "Préparer une intervention en Sicile et obtenir des renseignements sans révéler immédiatement toutes les intentions romaines.",
+        "characters": [
+          {"name": "Appius Claudius", "role": "Responsable politique et moteur de la préparation romaine", "importance": "principal", "historical_status": "historical"},
+          {"name": "Marcus", "role": "Collaborateur ou officier associé à Appius Claudius; identité à préciser", "importance": "secondary", "historical_status": "to_verify"},
+          {"name": "Sénateurs favorables à l'intervention", "role": "Faction politique favorable à l'action en Sicile", "importance": "ensemble", "historical_status": "fictional_group"},
+          {"name": "Sénateurs conservateurs", "role": "Faction prudente opposée à une aventure militaire mal préparée", "importance": "ensemble", "historical_status": "fictional_group"},
+          {"name": "Officiers supérieurs romains", "role": "Préparation militaire et étude des mouvements", "importance": "ensemble", "historical_status": "fictional_group"},
+          {"name": "Responsables du renseignement", "role": "Coordination des informateurs et opérations clandestines", "importance": "ensemble", "historical_status": "fictional_group"}
+        ]
+      },
+      {
+        "id": "carthage",
+        "name": "Carthage",
+        "color": "#D49A35",
+        "objective": "Comprendre les intentions romaines et protéger les intérêts carthaginois en Sicile.",
+        "characters": [
+          {"name": "Hamilcar Barca", "role": "Général carthaginois; observateur stratégique et organisateur du renseignement", "importance": "principal", "historical_status": "historical"},
+          {"name": "Imilcé", "role": "Épouse d'Hamilcar; hôtesse et figure familiale", "importance": "principal", "historical_status": "historical_tradition_to_verify"},
+          {"name": "Hannibal enfant", "role": "Jeune fils d'Hamilcar; présence familiale", "importance": "secondary", "historical_status": "historical"},
+          {"name": "Hannon", "role": "Personnalité politique carthaginoise; faction et identité à préciser", "importance": "secondary", "historical_status": "historical_name_to_disambiguate"},
+          {"name": "Magon", "role": "Personnage carthaginois; lien familial ou politique à préciser", "importance": "secondary", "historical_status": "to_verify"},
+          {"name": "Adonibal", "role": "Proche ou officier d'Hamilcar; fonction à confirmer dans le conducteur", "importance": "secondary", "historical_status": "fictional_or_to_verify"},
+          {"name": "Généraux carthaginois", "role": "Représentants de l'appareil militaire", "importance": "ensemble", "historical_status": "fictional_group"},
+          {"name": "Anciens du Conseil", "role": "Élite politique et délibérative", "importance": "ensemble", "historical_status": "fictional_group"}
+        ]
+      },
+      {
+        "id": "messina_sicily",
+        "name": "Messine / Sicile",
+        "color": "#3C78A8",
+        "objective": "Contrôler Messine, contenir les Mamertins et préserver l'équilibre local.",
+        "characters": [
+          {"name": "Hiéron II", "role": "Dirigeant de Syracuse; cherche à contenir la crise mamertine", "importance": "principal", "historical_status": "historical"},
+          {"name": "Brutus", "role": "Chef mamertin dans cette adaptation; identité historique à vérifier", "importance": "principal", "historical_status": "fictional_or_to_verify"},
+          {"name": "Marisso", "role": "Adjoint de Brutus dans cette adaptation", "importance": "secondary", "historical_status": "fictional"},
+          {"name": "Chefs mamertins", "role": "Commandement des groupes mercenaires", "importance": "ensemble", "historical_status": "historical_group_fictional_members"},
+          {"name": "Officiers de Syracuse", "role": "Exécution des décisions d'Hiéron II", "importance": "ensemble", "historical_status": "fictional_group"},
+          {"name": "Messagers", "role": "Transmission des nouvelles entre les cités et les camps", "importance": "ensemble", "historical_status": "fictional_group"}
+        ]
+      },
+      {
+        "id": "carthaginian_society",
+        "name": "Société carthaginoise",
+        "color": "#4A8B69",
+        "objective": "Montrer la vie urbaine, les échanges, les réseaux commerciaux et les espaces sociaux où circulent les informations.",
+        "characters": [
+          {"name": "Grand marchand du marché des esclaves", "role": "Commerçant influent et espion romain sous couverture", "importance": "principal", "historical_status": "fictional"},
+          {"name": "Commerçants", "role": "Réseaux économiques et sources de rumeurs", "importance": "ensemble", "historical_status": "fictional_group"},
+          {"name": "Artisans", "role": "Vie économique et production urbaine", "importance": "ensemble", "historical_status": "fictional_group"},
+          {"name": "Prêtres", "role": "Vie religieuse et cérémonies", "importance": "ensemble", "historical_status": "fictional_group"},
+          {"name": "Danseuses et musiciens", "role": "Animation de la réception et vie culturelle", "importance": "ensemble", "historical_status": "fictional_group"},
+          {"name": "Invités et serviteurs", "role": "Vie de palais, circulation des informations et observation", "importance": "ensemble", "historical_status": "fictional_group"}
+        ]
+      },
+      {
+        "id": "entourage",
+        "name": "Entourage et réseaux",
+        "color": "#8A6AA8",
+        "objective": "Faire exister les relations privées, les rivalités et les intermédiaires qui influencent les décisions publiques.",
+        "characters": [
+          {"name": "Femmes des familles influentes", "role": "Relations sociales, observation, alliances et rivalités", "importance": "ensemble", "historical_status": "fictional_group"},
+          {"name": "Gardes du palais", "role": "Protection et contrôle des accès", "importance": "ensemble", "historical_status": "fictional_group"},
+          {"name": "Représentants des mercenaires", "role": "Négociation, pression et circulation des nouvelles", "importance": "ensemble", "historical_status": "fictional_group"},
+          {"name": "Ambassadeurs", "role": "Relations entre cités et puissances", "importance": "ensemble", "historical_status": "fictional_group"}
+        ]
+      }
+    ],
+    "synchronized_events": [
+      {
+        "event_id": "E01-01",
+        "title": "Préparation clandestine romaine",
+        "camp_ids": ["rome"],
+        "locations": ["Rome", "Curie", "lieux de réunion militaires"],
+        "objective": "Préparer une action en Sicile et mettre en place des relais de renseignement.",
+        "actions": ["Appius Claudius réunit des responsables influents", "Des officiers étudient les routes et les positions", "Des agents reçoivent des instructions confidentielles"],
+        "spices": ["sabotage", "opération clandestine", "espionnage", "pression politique"],
+        "consequence": "Rome dispose de premiers renseignements et prépare une intervention.",
+        "continuity": "À poursuivre dans les épisodes suivants; ne pas révéler immédiatement l'ensemble du plan."
+      },
+      {
+        "event_id": "E01-02",
+        "title": "La crise des mercenaires devant Hiéron II",
+        "camp_ids": ["messina_sicily"],
+        "locations": ["Messine", "palais d'Hiéron II", "abords de la cité"],
+        "objective": "Éviter une explosion de violence tout en maintenant une menace contre les Mamertins.",
+        "actions": ["Environ 2 000 mercenaires se rassemblent", "Brutus et Marisso maintiennent leur autorité", "Hiéron II cherche à calmer la situation", "Un départ est autorisé ou négocié, avec promesse de poursuite ultérieure"],
+        "spices": ["révolte de mercenaires", "pression politique", "rivalité de chefs", "ultimatum"],
+        "consequence": "La crise immédiate est contenue, mais le conflit est déplacé et non résolu.",
+        "continuity": "Les Mamertins restent actifs; préciser dans le conducteur s'ils quittent Messine ou un village voisin."
+      },
+      {
+        "event_id": "E01-03",
+        "title": "La réception d'Hamilcar et d'Imilcé",
+        "camp_ids": ["carthage", "carthaginian_society", "entourage"],
+        "locations": ["Carthage", "résidence d'Hamilcar", "cour et salles de réception"],
+        "objective": "Présenter les élites, la famille d'Hamilcar, les réseaux sociaux et les tensions sous les apparences festives.",
+        "actions": ["Les invités arrivent", "Hamilcar circule et recueille les nouvelles de Sicile", "Les conversations révèlent des rivalités et des jalousies", "La fête montre les traditions, la musique, les vêtements et les pratiques sociales"],
+        "spices": ["réception", "jalousie", "chuchotements", "regards suspects", "alliances sociales", "relations secrètes"],
+        "consequence": "Le spectateur découvre les personnages et les rapports de force carthaginois.",
+        "continuity": "Les relations et rivalités introduites doivent être suivies dans les épisodes ultérieurs."
+      },
+      {
+        "event_id": "E01-04",
+        "title": "Le marchand espion",
+        "camp_ids": ["rome", "carthage", "carthaginian_society"],
+        "locations": ["marché de Carthage", "résidence d'Hamilcar", "port et entrepôts"],
+        "objective": "Installer un espion romain durable sous la couverture d'un marchand influent.",
+        "actions": ["Le marchand invité observe les officiers", "Il écoute les conversations sur la Sicile", "Il repère les relations et les cargaisons", "Il prépare la transmission d'informations"],
+        "spices": ["espion sous couverture", "réseau commercial", "vol de renseignements", "double identité"],
+        "consequence": "Rome obtient un accès discret aux cercles carthaginois.",
+        "continuity": "L'espion ne doit pas être découvert dans l'épisode 1; conserver sa couverture et développer son réseau."
+      },
+      {
+        "event_id": "E01-05",
+        "title": "Naissance du réseau carthaginois",
+        "camp_ids": ["carthage", "messina_sicily"],
+        "locations": ["port de Carthage", "marchés", "routes maritimes", "points de contact en Sicile"],
+        "objective": "Hamilcar commence à organiser une surveillance des mouvements et des informations en Sicile.",
+        "actions": ["Hamilcar interroge discrètement des hommes de confiance", "Des commerçants sont identifiés comme sources possibles", "Les cargaisons et les navires liés à Messine sont surveillés", "Les premières missions de reconnaissance sont préparées"],
+        "spices": ["contre-espionnage", "réseau d'informateurs", "surveillance", "reconnaissance"],
+        "consequence": "Carthage commence à répondre à la menace clandestine sans provoquer une guerre ouverte.",
+        "continuity": "Faire évoluer le réseau au fil des épisodes et montrer ses succès, erreurs et coûts."
+      }
+    ],
+    "spices_selected": [
+      {"id": "SP-001", "name": "Sabotage et opération clandestine romaine", "category": "espionnage", "purpose": "Créer les conditions d'une intervention romaine."},
+      {"id": "SP-002", "name": "Espion romain sous couverture de marchand", "category": "espionnage", "purpose": "Introduire un antagoniste récurrent et un réseau commercial clandestin."},
+      {"id": "SP-003", "name": "Réseau d'informations dans les marchés", "category": "économie_et_espionnage", "purpose": "Faire des marchés des lieux d'échange de marchandises et de renseignements."},
+      {"id": "SP-004", "name": "Rassemblement de 2 000 mercenaires", "category": "militaire_et_social", "purpose": "Matérialiser la pression sur Hiéron II."},
+      {"id": "SP-005", "name": "Tension politique autour d'Hiéron II", "category": "politique", "purpose": "Montrer la fragilité du pouvoir en Sicile."},
+      {"id": "SP-006", "name": "Rivalité entre chefs mamertins", "category": "rivalité", "purpose": "Installer des divisions internes chez les Mamertins."},
+      {"id": "SP-007", "name": "Réception et célébration au palais", "category": "traditions_et_societe", "purpose": "Présenter les élites et la richesse de Carthage."},
+      {"id": "SP-008", "name": "Chuchotements, jalousies et regards suspects", "category": "relations", "purpose": "Créer des tensions personnelles dans un cadre mondain."},
+      {"id": "SP-009", "name": "Premières opérations des services secrets carthaginois", "category": "espionnage", "purpose": "Lancer le contre-réseau d'Hamilcar."},
+      {"id": "SP-010", "name": "Surveillance des cargaisons et des navires", "category": "commerce_et_militaire", "purpose": "Relier économie et préparation stratégique."},
+      {"id": "SP-011", "name": "Pression politique entre les deux puissances", "category": "politique", "purpose": "Faire monter les enjeux sans bataille ouverte."},
+      {"id": "SP-012", "name": "Préparation militaire à Rome", "category": "militaire", "purpose": "Montrer la concentration romaine et la préparation de l'action."}
+    ],
+    "locations": [
+      {"id": "LOC-01", "name": "Rome", "type": "city", "camp_id": "rome", "purpose": "Centre politique et militaire romain."},
+      {"id": "LOC-02", "name": "Curie romaine", "type": "political_building", "camp_id": "rome", "purpose": "Délibérations et préparation politique."},
+      {"id": "LOC-03", "name": "Carthage", "type": "city", "camp_id": "carthage", "purpose": "Centre politique, commercial et maritime."},
+      {"id": "LOC-04", "name": "Port de Carthage", "type": "harbor", "camp_id": "carthage", "purpose": "Commerce, flotte et circulation des renseignements."},
+      {"id": "LOC-05", "name": "Résidence d'Hamilcar", "type": "residence", "camp_id": "carthage", "purpose": "Réception et rencontres privées."},
+      {"id": "LOC-06", "name": "Messine", "type": "city", "camp_id": "messina_sicily", "purpose": "Centre de la crise mamertine."},
+      {"id": "LOC-07", "name": "Palais d'Hiéron II", "type": "palace", "camp_id": "messina_sicily", "purpose": "Négociations et gestion de la pression mercenaire."},
+      {"id": "LOC-08", "name": "Marchés de Carthage", "type": "market", "camp_id": "carthaginian_society", "purpose": "Commerce, rencontres et collecte d'informations."}
+    ],
+    "civilization_and_production": {
+      "religion": [
+        {"name": "Baal Hammon", "use": "Présence religieuse carthaginoise à représenter avec prudence historique."},
+        {"name": "Tanit", "use": "Sanctuaires, symboles et pratiques à documenter."},
+        {"name": "Melqart", "use": "Référence aux racines phéniciennes et aux réseaux religieux méditerranéens."}
+      ],
+      "traditions": ["réception de grandes familles", "banquet", "musique et danse", "présence des prêtres et sanctuaires", "rites et gestes sociaux à documenter"],
+      "economy": ["commerce maritime", "métaux", "textiles", "poteries", "épices", "grain", "entrepôts", "marché des esclaves", "transport portuaire"],
+      "crafts_and_industry": ["travail du bois", "forge", "réparation navale", "cordages et voiles", "fabrication d'outils", "construction navale à montrer uniquement si la scène le justifie"],
+      "visual_palette": {
+        "rome": ["rouge sombre", "ivoire", "bronze", "terre cuite"],
+        "carthage": ["ocre", "pourpre", "ivoire", "bleu méditerranéen", "bronze"],
+        "messina": ["pierre grise", "sable", "bleu marin", "bois patiné"],
+        "night_and_secret": ["bleu nuit", "noir doux", "lumière de torche", "ambre"]
+      },
+      "costume_notes": ["Distinguer les vêtements civils, religieux et militaires.", "Éviter les uniformes standardisés anachroniques.", "Documenter les textiles et insignes par région et statut."]
+    },
+    "visual_assets": {
+      "images": [
+        {"asset_id": "IMG-01", "purpose": "Vue aérienne de Rome et de ses espaces politiques", "status": "to_create"},
+        {"asset_id": "IMG-02", "purpose": "Port et rues de Carthage", "status": "to_create"},
+        {"asset_id": "IMG-03", "purpose": "Réception dans la résidence d'Hamilcar", "status": "to_create"},
+        {"asset_id": "IMG-04", "purpose": "Marché carthaginois et marchand espion", "status": "to_create"},
+        {"asset_id": "IMG-05", "purpose": "Messine et le détroit", "status": "to_create"}
+      ],
+      "videos": [
+        {"asset_id": "VID-01", "type": "episode_trailer", "duration_seconds": 30, "purpose": "Trailer de l'épisode 1", "status": "planned"},
+        {"asset_id": "VID-02", "type": "scene_teaser", "duration_seconds": 15, "purpose": "Teaser de la réception et de l'espion", "status": "planned"}
+      ],
+      "maps": [
+        {"asset_id": "MAP-01", "purpose": "Carte de Rome, Carthage, Sicile et Messine", "status": "to_create"},
+        {"asset_id": "MAP-02", "purpose": "Carte des routes commerciales et points de renseignement", "status": "to_create"}
+      ]
+    },
+    "trailers": [
+      {
+        "trailer_id": "TR-S1E01-30",
+        "type": "episode",
+        "duration_seconds": 30,
+        "status": "planned",
+        "concept": "Montage alterné entre la préparation romaine, la foule des mercenaires à Messine, la réception carthaginoise et le marchand espion."
+      }
+    ],
+    "historical_review": [
+      {
+        "topic": "Mort d'Agathocle",
+        "note": "Date généralement située en 289 av. J.-C.; ne pas confondre avec la crise de Messine autour de 265–264 av. J.-C.",
+        "status": "to_verify"
+      },
+      {
+        "topic": "Mamertins à Messine",
+        "note": "La prise de Messine par les Mamertins suit la mort d'Agathocle; préciser la chronologie dans la bible historique.",
+        "status": "to_verify"
+      },
+      {
+        "topic": "Hiéron II",
+        "note": "Son action contre les Mamertins et la crise menant à l'intervention romaine se situent autour de 265–264 av. J.-C.",
+        "status": "to_verify"
+      },
+      {
+        "topic": "Appius Claudius",
+        "note": "Son rôle doit être positionné dans la séquence de l'intervention romaine de 264 av. J.-C.",
+        "status": "to_verify"
+      },
+      {
+        "topic": "Réception / mariage d'Hamilcar et Imilcé",
+        "note": "La réception est une proposition dramatique. Ne pas présenter le mariage comme un fait historiquement établi sans source.",
+        "status": "fictionalized_or_to_verify"
+      },
+      {
+        "topic": "Marchand espion romain",
+        "note": "Personnage fictif créé pour la série.",
+        "status": "fictional"
+      },
+      {
+        "topic": "Brutus et Marisso",
+        "note": "Noms et fonctions à vérifier dans le conducteur; à traiter comme personnages fictifs ou à confirmer.",
+        "status": "fictional_or_to_verify"
+      }
+    ],
+    "continuity": {
+      "threads_opened": [
+        {"thread_id": "TH-01", "name": "Marchand espion romain", "introduced_episode": 1, "planned_followup": "Continuer à collecter des renseignements et étendre son réseau; ne pas le démasquer immédiatement."},
+        {"thread_id": "TH-02", "name": "Réseau carthaginois d'Hamilcar", "introduced_episode": 1, "planned_followup": "Développer les informateurs dans les ports, marchés et cités siciliennes."},
+        {"thread_id": "TH-03", "name": "Crise mamertine", "introduced_episode": 1, "planned_followup": "Faire suivre les conséquences du départ ou de la dispersion des mercenaires."},
+        {"thread_id": "TH-04", "name": "Préparation romaine", "introduced_episode": 1, "planned_followup": "Faire progresser les préparatifs politiques, militaires et clandestins."},
+        {"thread_id": "TH-05", "name": "Rivalités de la réception", "introduced_episode": 1, "planned_followup": "Réutiliser les relations, jalousies et alliances introduites."}
+      ],
+      "threads_resolved": [],
+      "next_episode_hooks": [
+        "Le marchand espion transmet une première information à Rome.",
+        "Hamilcar reçoit un rapport incomplet sur les mouvements autour de Messine.",
+        "Les Mamertins réorganisent leurs forces après leur départ ou leur dispersion.",
+        "À Rome, les préparatifs se rapprochent d'une décision politique."
+      ]
+    },
+    "form_mapping": {
+      "title": "episode.title",
+      "episode_number": "episode.episode_number",
+      "synopsis": "episode.synopsis.detailed",
+      "description": "episode.synopsis.short",
+      "characters": "episode.camps[].characters",
+      "locations": "episode.locations",
+      "images": "episode.visual_assets.images",
+      "videos": "episode.visual_assets.videos",
+      "duration": "episode.trailers[].duration_seconds",
+      "status": "episode.status"
+    },
+    "import_options": {
+      "merge_with_existing_form": True,
+      "preserve_existing_fields_not_present_in_file": True,
+      "replace_existing_fields_only_when_user_confirms": True,
+      "deduplicate_characters_by_normalized_name": True,
+      "deduplicate_spices_by_id_or_normalized_name": True,
+      "allow_partial_import": True,
+      "show_preview_before_save": True,
+      "require_user_confirmation_before_database_write": True
+    }
+  }
+}
+
+path = "/mnt/data/carthago_episode_01_import.json"
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(data, f, ensure_ascii=False, indent=2)
+print(path, os.path.getsize(path))
+
