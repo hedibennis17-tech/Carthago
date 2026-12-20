@@ -42,8 +42,9 @@ function textHeading(line) {
   const markdown = clean.match(/^#{1,6}\s+(.+?)\s*$/);
   const match = colon || markdown;
   if (!match) return null;
-  const key = TEXT_LABELS.get(normalizeTextLabel(match[1]));
-  return key ? { key, value: colon ? match[2] : "" } : null;
+  const label = match[1].trim();
+  const key = TEXT_LABELS.get(normalizeTextLabel(label));
+  return { key, label, value: colon ? match[2] : "" };
 }
 
 export function parseEpisodeStoryText(text) {
@@ -52,10 +53,11 @@ export function parseEpisodeStoryText(text) {
 
   const sections = new Map();
   const recognized = new Set();
+  const unrecognized = new Set();
   let current = null;
   for (const line of text.split(/\r\n|\n|\r/)) {
     const heading = textHeading(line);
-    if (heading) {
+    if (heading?.key) {
       current = heading.key;
       recognized.add(current);
       if (!sections.has(current)) sections.set(current, []);
@@ -63,6 +65,7 @@ export function parseEpisodeStoryText(text) {
     } else if (current) {
       sections.get(current).push(line);
     }
+    if (heading && !heading.key && unrecognized.size < 25) unrecognized.add(heading.label.slice(0, 80));
   }
   const readSection = (key) => (sections.get(key) || []).join("\n").trim();
   const fields = { originalStory: text };
@@ -85,7 +88,13 @@ export function parseEpisodeStoryText(text) {
     fields.episodeNumber = number;
   }
 
-  return { format: EPISODE_STORY_TEXT_FORMAT, fields, structured: recognized.size > 0 };
+  return {
+    format: EPISODE_STORY_TEXT_FORMAT,
+    fields,
+    structured: recognized.size > 0,
+    recognizedHeadings: [...recognized],
+    unrecognizedHeadings: [...unrecognized],
+  };
 }
 
 function seriesValue(value) {

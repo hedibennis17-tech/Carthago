@@ -11,6 +11,7 @@ import recordsHandler from "../api/admin/records.js";
 import relationsHandler from "../api/admin/relations.js";
 import episodeMediaHandler, { matchMediaPath } from "../api/admin/episode-media.js";
 import diagnosticsHandler from "../api/admin/diagnostics.js";
+import episodeStoryDiagnosticHandler from "../api/admin/episode-story-diagnostic.js";
 import publicRecordsHandler from "../api/public/records.js";
 import sessionHandler from "../api/auth/session.js";
 
@@ -138,6 +139,100 @@ test("le diagnostic admin retourne du JSON, exige une session et n’autorise qu
   } finally {
     if (previousSecret === undefined) delete process.env.SESSION_SECRET; else process.env.SESSION_SECRET = previousSecret;
     if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = previousDatabaseUrl;
+  }
+});
+
+test("le diagnostic d’import d’épisode exige une session et annonce ses formats sans stockage", async () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  process.env.SESSION_SECRET = "episode-story-diagnostic-secret-at-least-32-characters";
+  try {
+    const unauthenticatedResponse = mockResponse();
+    await episodeStoryDiagnosticHandler({ method: "GET", headers: { host: "carthago.test" }, query: {} }, unauthenticatedResponse);
+    assert.equal(unauthenticatedResponse.statusCode, 401);
+
+    const sessionResponse = mockResponse();
+    setSession(sessionResponse, "admin@example.test");
+    const cookie = sessionResponse.headers["Set-Cookie"].split(";")[0];
+    const readyResponse = mockResponse();
+    await episodeStoryDiagnosticHandler({ method: "GET", headers: { host: "carthago.test", cookie }, query: {} }, readyResponse);
+    assert.equal(readyResponse.statusCode, 200);
+    const report = JSON.parse(readyResponse.body);
+    assert.equal(report.diagnostic, "carthago-episode-story-upload-v1");
+    assert.equal(report.status, "ready");
+    assert.equal(report.supportedTypes.txt, "carthago-episode-text-v1");
+    assert.equal(report.storesFile, false);
+
+    const methodResponse = mockResponse();
+    await episodeStoryDiagnosticHandler({ method: "DELETE", headers: { host: "carthago.test", cookie }, query: {} }, methodResponse);
+    assert.equal(methodResponse.statusCode, 405);
+  } finally {
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET; else process.env.SESSION_SECRET = previousSecret;
+  }
+});
+
+test("le diagnostic d’upload analyse le vrai TXT et renvoie le nombre de champs sans persister", async () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  process.env.SESSION_SECRET = "episode-story-post-secret-at-least-32-characters-long";
+  const sessionResponse = mockResponse();
+  setSession(sessionResponse, "admin@example.test");
+  const cookie = sessionResponse.headers["Set-Cookie"].split(";")[0];
+  const source = "Titre : Épisode test\nPersonnages :\nHamilcar\nRécit original :\nTexte intact.";
+  try {
+    const response = mockResponse();
+    await episodeStoryDiagnosticHandler({
+      method: "POST",
+      headers: { host: "carthago.test", origin: "https://carthago.test", cookie, "content-type": "text/plain; charset=utf-8" },
+      query: { type: "txt" },
+      body: source,
+    }, response);
+    assert.equal(response.statusCode, 200);
+    const report = JSON.parse(response.body);
+    assert.equal(report.ok, true);
+    assert.equal(report.analysis.sourceType, "txt");
+    assert.equal(report.analysis.sourceBytes, Buffer.byteLength(source));
+    assert.equal(report.analysis.structured, true);
+    assert.equal(report.analysis.mappedFieldCount, 2);
+    assert.deepEqual(report.analysis.fieldKeys, ["originalStory", "title", "roles"]);
+    assert.deepEqual(report.analysis.categories.map(({ id }) => id), ["identity", "narrative", "characters"]);
+    assert.equal(report.analysis.persisted, false);
+    assert.equal(report.parsed.fields.originalStory, source);
+  } finally {
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET; else process.env.SESSION_SECRET = previousSecret;
+  }
+});
+
+test("le diagnostic révèle zéro rubrique pour un récit libre et refuse un JSON invalide", async () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  process.env.SESSION_SECRET = "episode-story-free-text-secret-at-least-32-characters";
+  const sessionResponse = mockResponse();
+  setSession(sessionResponse, "admin@example.test");
+  const cookie = sessionResponse.headers["Set-Cookie"].split(";")[0];
+  try {
+    const freeTextResponse = mockResponse();
+    await episodeStoryDiagnosticHandler({
+      method: "POST",
+      headers: { host: "carthago.test", cookie, "content-type": "text/plain" },
+      query: { type: "txt" },
+      body: "Récit libre sans en-tête reconnu.",
+    }, freeTextResponse);
+    const freeText = JSON.parse(freeTextResponse.body);
+    assert.equal(freeText.analysis.structured, false);
+    assert.equal(freeText.analysis.mappedFieldCount, 0);
+    assert.deepEqual(freeText.analysis.fieldKeys, ["originalStory"]);
+    assert.equal(freeText.parsed.fields.originalStory, "Récit libre sans en-tête reconnu.");
+
+    const invalidResponse = mockResponse();
+    await episodeStoryDiagnosticHandler({
+      method: "POST",
+      headers: { host: "carthago.test", cookie, "content-type": "text/plain" },
+      query: { type: "json" },
+      body: "{invalid json",
+    }, invalidResponse);
+    assert.equal(invalidResponse.statusCode, 422);
+    assert.match(JSON.parse(invalidResponse.body).error, /JSON valide/);
+    assert.equal(JSON.parse(invalidResponse.body).analysis.persisted, false);
+  } finally {
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET; else process.env.SESSION_SECRET = previousSecret;
   }
 });
 
@@ -365,4 +460,14 @@ test("le formulaire admin garde son gestionnaire de login même si un binding se
   assert.doesNotMatch(bindings, /form\.addEventListener\("click"/);
   assert.ok(start.indexOf('loginForm?.addEventListener("submit"') < start.indexOf("bindEvents();"));
   assert.match(page, /<form id="admin-login-form" method="post" action="\/admin\/login">/);
+});
+
+test("l’import d’histoire appelle le diagnostic et rend visibles champs et en-têtes non reconnus", () => {
+  const source = readFileSync(new URL("../src/production.js", import.meta.url), "utf8");
+  assert.match(source, /fetch\(`\/api\/admin\/episode-story-diagnostic\?type=\$\{type\}`/);
+  assert.match(source, /"Content-Type": "text\/plain; charset=utf-8"/);
+  assert.match(source, /mappedFieldCount/);
+  assert.match(source, /unrecognizedHeadings/);
+  assert.match(source, /Aucune rubrique reconnue/);
+  assert.match(source, /Aucune fiche n’est modifiée|preview.*hidden/);
 });

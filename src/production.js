@@ -19,7 +19,7 @@ import { compareEpisodeRecords, sortRecordsBySeries } from "./record-order.js";
 import { addStoryboardScene, deleteStoryboardShot, duplicateStoryboardShot, parseScript, parseJsonArray, syncStoryboardAnalysis } from "./script-studio.js";
 import { createRemoteRelation, listRemoteRelations } from "./admin-api.js";
 import { filterGoogleServices, renderGoogleServicesCards } from "./google-services-view.js";
-import { EPISODE_STORY_CATEGORIES, parseEpisodeStoryJson, parseEpisodeStoryText } from "./episode-story-import.js";
+import { EPISODE_STORY_CATEGORIES } from "./episode-story-import.js";
 
 const lang = document.documentElement.lang === "en" ? "en" : "fr";
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -60,6 +60,7 @@ const TEXT = {
   episodeStoryImported: t("JSON lu. Vérifie l’aperçu avant d’appliquer les champs.", "JSON read. Review the preview before applying fields."),
   episodeStoryTextImported: t("TXT lu et rubriques classées. Le fichier intégral est conservé comme récit original; vérifie l’aperçu.", "TXT read and headings mapped. The complete file is kept as the original story; review the preview."),
   episodeStoryTextPlain: t("TXT lu et conservé intégralement. Aucune rubrique reconnue : utilise les en-têtes du modèle TXT pour classer les champs.", "TXT read and preserved in full. No headings recognized; use the TXT template headings to map fields."),
+  episodeStoryDiagnosticUnavailable: t("L’endpoint de diagnostic n’a pas répondu. Aucun champ n’a été appliqué; réessaie lorsque la connexion au serveur est rétablie.", "The diagnostic endpoint did not respond. No fields were applied; retry when the server connection is restored."),
   createScript: t("Créer un scénario", "Create screenplay"),
   openScript: t("Ouvrir le scénario", "Open screenplay"),
   moveUp: t("↑ Monter", "↑ Move up"),
@@ -682,12 +683,32 @@ function openEditor(moduleId, recordId = null) {
         try {
           const isTextFile = /\.txt$/i.test(file.name) || file.type === "text/plain";
           const sourceText = await file.text();
-          pendingEpisodeStory = isTextFile ? parseEpisodeStoryText(sourceText) : parseEpisodeStoryJson(sourceText);
+          const type = isTextFile ? "txt" : "json";
+          let response;
+          try {
+            response = await fetch(`/api/admin/episode-story-diagnostic?type=${type}`, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain; charset=utf-8" },
+              credentials: "same-origin",
+              body: sourceText,
+            });
+          } catch {
+            throw new Error(TEXT.episodeStoryDiagnosticUnavailable);
+          }
+          const diagnostic = await response.json().catch(() => null);
+          if (!diagnostic) throw new Error(TEXT.episodeStoryDiagnosticUnavailable);
+          if (!response.ok || !diagnostic.ok) throw new Error(diagnostic.error || TEXT.episodeStoryDiagnosticUnavailable);
+          pendingEpisodeStory = { ...diagnostic.parsed, diagnostics: diagnostic.analysis };
           const currentValues = Object.fromEntries(definition.fields.map((item) => [item.key, form.elements.namedItem(item.key)?.value ?? ""]));
           if (preview) { preview.innerHTML = renderEpisodeStoryImportPreview(pendingEpisodeStory.fields, currentValues); preview.hidden = false; }
-          if (status) status.textContent = isTextFile
-            ? pendingEpisodeStory.structured ? TEXT.episodeStoryTextImported : TEXT.episodeStoryTextPlain
-            : TEXT.episodeStoryImported;
+          if (status) {
+            const { mappedFieldCount, unrecognizedHeadings = [] } = diagnostic.analysis;
+            const countLabel = `${mappedFieldCount} ${t("champ(s) de fiche détecté(s)", "record field(s) detected")}.`;
+            const unknownLabel = unrecognizedHeadings.length ? ` ${t("En-têtes non reconnus", "Unrecognized headings")}: ${unrecognizedHeadings.join(", ")}.` : "";
+            status.textContent = isTextFile
+              ? `${diagnostic.analysis.structured ? TEXT.episodeStoryTextImported : TEXT.episodeStoryTextPlain} ${countLabel}${unknownLabel}`
+              : `${TEXT.episodeStoryImported} ${countLabel}`;
+          }
         } catch (error) {
           pendingEpisodeStory = null;
           if (preview) { preview.hidden = true; preview.replaceChildren(); }
