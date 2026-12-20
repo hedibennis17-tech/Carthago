@@ -39,6 +39,26 @@ test("le prototype démarre avec trois séries, 90 épisodes, des personnages et
   assert.equal(getScopedRecords(store, "research", "2").length, store.records.research.length);
 });
 
+test("un scénario se rattache à un épisode sans modifier sa fiche existante", () => {
+  let store = createDemoStore();
+  const episode = store.records.episodes[0];
+  const originalEpisode = structuredClone(episode);
+  store = createRecord(store, "script_studio", {
+    series: episode.series,
+    episodeId: episode.id,
+    scriptTitle: episode.title,
+    scriptText: "Texte de test non persisté.",
+    versionsJson: "[]",
+    analysisJson: "{}",
+    storyboardJson: "[]",
+    breakdownJson: "[]",
+    status: "draft",
+  });
+  assert.equal(store.records.script_studio.length, 1);
+  assert.equal(store.records.script_studio[0].episodeId, episode.id);
+  assert.deepEqual(store.records.episodes[0], originalEpisode);
+});
+
 test("250 fiches de scène sourcées couvrent les 30 épisodes de la série 1 en brouillon", () => {
   const scenes = createDemoStore().records.scenes;
   assert.equal(scenes.length, 250);

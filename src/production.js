@@ -51,6 +51,8 @@ const TEXT = {
   addFirst: t("Créer une fiche", "Create a record"),
   edit: t("Modifier", "Edit"),
   delete: t("Supprimer", "Delete"),
+  createScript: t("Créer un scénario", "Create screenplay"),
+  openScript: t("Ouvrir le scénario", "Open screenplay"),
   moveUp: t("↑ Monter", "↑ Move up"),
   moveDown: t("↓ Descendre", "↓ Move down"),
   create: t("Créer la fiche", "Create record"),
@@ -375,8 +377,9 @@ function renderModule(moduleId) {
     const episodeIndex = seriesEpisodes.findIndex((item) => item.id === record.id);
     const movementDisabled = Boolean(currentSearch.trim()) || currentStatus !== "all";
     const moveControls = moduleId === "episodes" ? `<button class="button-secondary small-button" type="button" data-move-episode="-1" data-id="${escapeHtml(record.id)}" aria-label="${escapeHtml(TEXT.moveUp)}" title="${escapeHtml(TEXT.moveUp)}" ${movementDisabled || episodeIndex <= 0 ? "disabled" : ""}>${escapeHtml(TEXT.moveUp)}</button><button class="button-secondary small-button" type="button" data-move-episode="1" data-id="${escapeHtml(record.id)}" aria-label="${escapeHtml(TEXT.moveDown)}" title="${escapeHtml(TEXT.moveDown)}" ${movementDisabled || episodeIndex === seriesEpisodes.length - 1 ? "disabled" : ""}>${escapeHtml(TEXT.moveDown)}</button>` : "";
+    const scriptStudioControl = moduleId === "episodes" ? `<button class="button-secondary small-button" type="button" data-open-script-studio="${escapeHtml(record.id)}" data-series="${escapeHtml(record.series)}">${escapeHtml(store.records.script_studio?.some((script) => script.episodeId === record.id) ? TEXT.openScript : TEXT.createScript)}</button>` : "";
     const episodeMarker = moduleId === "episodes" ? `<div class="admin-episode-rank"><strong>${String(record.episodeNumber).padStart(2, "0")}</strong><span>Rang ${episodeIndex + 1} / ${seriesEpisodes.length}</span></div>` : "";
-    return `<article class="record-row${image ? " record-with-image" : ""}">${image}<div class="record-main">${episodeMarker}<span class="record-eyebrow">${escapeHtml(TEXT.scopeLabel(record.series || "shared"))}</span><h2 class="record-title">${escapeHtml(title)}</h2><p class="record-summary">${escapeHtml(summary || definition.description[lang])}</p><div class="record-meta"><span class="status-tag" data-status="${escapeHtml(status)}">${escapeHtml(currentStatusLabel(status))}</span>${record.historicalStatus ? `<span class="scope-tag">${escapeHtml(fieldValueLabel(definition, "historicalStatus", record.historicalStatus))}</span>` : ""}</div></div><div class="record-actions">${moveControls}<button class="button-secondary small-button" type="button" data-edit="${escapeHtml(record.id)}">${escapeHtml(TEXT.edit)}</button><button class="button-danger small-button" type="button" data-delete="${escapeHtml(record.id)}">${escapeHtml(TEXT.delete)}</button></div></article>`;
+    return `<article class="record-row${image ? " record-with-image" : ""}">${image}<div class="record-main">${episodeMarker}<span class="record-eyebrow">${escapeHtml(TEXT.scopeLabel(record.series || "shared"))}</span><h2 class="record-title">${escapeHtml(title)}</h2><p class="record-summary">${escapeHtml(summary || definition.description[lang])}</p><div class="record-meta"><span class="status-tag" data-status="${escapeHtml(status)}">${escapeHtml(currentStatusLabel(status))}</span>${record.historicalStatus ? `<span class="scope-tag">${escapeHtml(fieldValueLabel(definition, "historicalStatus", record.historicalStatus))}</span>` : ""}</div></div><div class="record-actions">${moveControls}${scriptStudioControl}<button class="button-secondary small-button" type="button" data-edit="${escapeHtml(record.id)}">${escapeHtml(TEXT.edit)}</button><button class="button-danger small-button" type="button" data-delete="${escapeHtml(record.id)}">${escapeHtml(TEXT.delete)}</button></div></article>`;
   }).join("") : `<div class="empty-state"><strong>${escapeHtml(TEXT.noResultsTitle)}</strong><p>${escapeHtml(TEXT.noResultsText)}</p><button class="button-primary" type="button" data-add-record>${escapeHtml(TEXT.addFirst)}</button></div>`;
   const libraryNotice = moduleId === "props" ? `<aside class="weapon-library-notice"><strong>${escapeHtml(t("Repères d’usage", "Reference guide"))}</strong><p>${escapeHtml(TEXT.weaponLibraryNotice)}</p><a href="/assets/weapons/ATTRIBUTIONS.md" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Voir le registre complet des crédits et licences", "View the complete credits and licenses register"))} ↗</a></aside>` : "";
 
@@ -835,6 +838,12 @@ function bindEvents() {
     render();
   });
   mainContent.addEventListener("click", (event) => {
+    const openScriptStudio = event.target.closest("[data-open-script-studio]");
+    if (openScriptStudio) {
+      scriptStudioEpisodeId = openScriptStudio.dataset.openScriptStudio;
+      scriptStudioTab = "scenario";
+      return navigate("script_studio", openScriptStudio.dataset.series || currentScope);
+    }
     const addScene = event.target.closest("[data-studio-add-scene]");
     if (addScene) {
       const shots = readStoryboardForm(studioDraftFor(scriptStudioEpisodeId).storyboard);
