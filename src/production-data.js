@@ -2,10 +2,11 @@ import { SERIES, EPISODES, CHARACTERS, SOURCES } from "./content.js";
 import { INITIAL_COSTUMES, INITIAL_RESEARCH, INITIAL_SHIPS, INITIAL_UNITS } from "./production-inventory.js";
 import { INITIAL_WEAPON_REFERENCES } from "./weapon-visuals.js";
 import { SCENE_BREAKDOWN_SOURCE } from "./scene-breakdowns.js";
+import { SERIES_ONE_CAST } from "./series-one-cast.js";
 
 export const STORAGE_KEY = "carthago-one.production.v1";
 export const SCHEMA_VERSION = 1;
-export const PRODUCTION_SEED_VERSION = 4;
+export const PRODUCTION_SEED_VERSION = 5;
 
 const workflowOptions = [
   { value: "draft", fr: "Brouillon", en: "Draft" },
@@ -125,6 +126,16 @@ export const MODULES = [
   moduleDef("characters", { fr: "Personnages", en: "Characters" }, { fr: "Identité, camp, fonction, chronologie, apparence, costumes, accessoires, interprète et présence.", en: "Identity, side, function, chronology, appearance, costumes, props, performer, and availability." }, "name", [
     field("name", "Nom", "Name", "text", null, true),
     field("camp", "Camp / cité / faction", "Side / city / faction"),
+    field("characterType", "Type de personnage", "Character type", "select", [
+      { value: "historical", fr: "Historique", en: "Historical" },
+      { value: "fictional", fr: "Fictionnel", en: "Fictional" },
+      { value: "collective", fr: "Rôle collectif", en: "Collective role" },
+    ]),
+    field("roleLevel", "Niveau de rôle", "Role level", "select", [
+      { value: "role_1", fr: "Rôle 1 · principal", en: "Role 1 · lead" },
+      { value: "role_2", fr: "Rôle 2 · récurrent", en: "Role 2 · recurring" },
+      { value: "role_3", fr: "Rôle 3 · soutien", en: "Role 3 · supporting" },
+    ]),
     field("function", "Fonction narrative", "Narrative function"),
     field("rank", "Rang / statut", "Rank / status"),
     field("biography", "Biographie", "Biography", "textarea"),
@@ -138,7 +149,7 @@ export const MODULES = [
     field("relations", "Liens structurants", "Key relationships", "textarea"),
     historyField,
     field("sourceNotes", "Sources / garde-fous", "Sources / continuity guardrails", "textarea"),
-  ], ["camp", "function", "historicalStatus"]),
+  ], ["camp", "function", "roleLevel", "characterType"]),
 
   moduleDef("casting", { fr: "Casting & figurants", en: "Cast & extras" }, { fr: "Affectations de casting, disponibilités et présences; éviter les données personnelles sensibles dans ce prototype.", en: "Casting assignments, availability, and attendance; avoid sensitive personal data in this prototype." }, "performer", [
     field("performer", "Nom d’usage / code casting", "Display name / casting code", "text", null, true),
@@ -466,7 +477,7 @@ export function createDemoStore() {
     sourceNotes: item.guardrail,
     presence: "À affecter aux épisodes et scènes de production.",
     status: "draft",
-  }));
+  })).concat(SERIES_ONE_CAST);
   records.research = SOURCES.map((item, index) => ({
     id: `source-${index + 1}`,
     series: "shared",
@@ -509,6 +520,7 @@ export function migrateStore(parsed) {
   if (seedVersion < 2) mergeMissing("props");
   if (seedVersion < 3) mergeMissing("research");
   if (seedVersion < 4) mergeMissing("scenes");
+  if (seedVersion < 5) mergeMissing("characters");
   return { ...parsed, productionSeedVersion: PRODUCTION_SEED_VERSION, records };
 }
 

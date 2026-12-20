@@ -2,7 +2,7 @@ export const PUBLIC_FIELDS = Object.freeze({
   series: ["id", "series", "name", "historicalName", "years", "logline", "arc", "targetEpisodes", "targetMinutes", "imageUrl", "imageAlt", "status"],
   episodes: ["id", "series", "title", "episodeNumber", "displayOrder", "cycle", "synopsis", "objective", "roles", "locations", "historicalNotes", "fictionNotes", "cliffhanger", "imageUrl", "imageGallery", "imageAlt", "trailerUrl", "trailerTitle", "durationMinutes", "status"],
   scenes: ["id", "series", "sceneCode", "episodeRef", "sequence", "heading", "timeOfDay", "estimatedMinutes", "characters", "extras", "departments", "sourceSceneNumber", "sourceVariant", "alignmentNote", "continuity", "imageUrl", "imageAlt", "status"],
-  characters: ["id", "series", "name", "camp", "function", "rank", "biography", "chronology", "appearance", "costumeRefs", "propWeaponRefs", "presence", "relations", "historicalStatus", "imageUrl", "imageAlt", "status"],
+  characters: ["id", "series", "name", "camp", "characterType", "roleLevel", "function", "rank", "biography", "chronology", "appearance", "costumeRefs", "propWeaponRefs", "presence", "relations", "historicalStatus", "imageUrl", "imageAlt", "status"],
   casting: ["id", "series", "character", "kind", "roleDescription", "episodeRefs"],
   units: ["id", "series", "unitName", "camp", "unitType", "appearanceNotes", "episodeRefs", "historicalStatus", "sourceReferences", "imageUrl", "imageAlt", "status"],
   costumes: ["id", "series", "costumeName", "character", "camp", "period", "appearance", "episodeRefs", "historicalStatus", "historicalReference", "continuity", "imageUrl", "imageAlt", "status"],

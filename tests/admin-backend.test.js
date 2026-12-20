@@ -443,6 +443,22 @@ test("les médias épisode sûrs sont exposés publiquement et les coordonnées 
   assert.equal(sanitizePublicRecord("documents", { id: "doc-1", series: "1", imageUrl: safeImage }).imageUrl, undefined);
 });
 
+test("les personnages publics exposent leurs portraits et classifications, sans données privées", () => {
+  const image = "https://abc.public.blob.vercel-storage.com/production-media/characters/character-1/image-1797777777777.jpg";
+  const clean = sanitizePublicRecord("characters", {
+    id: "character-1", series: "1", name: "Marcia", camp: "Sicile", status: "draft",
+    characterType: "fictional", roleLevel: "role_3", function: "Courrière indépendante",
+    imageUrl: image, imageAlt: "Portrait de Marcia", sourceNotes: "Note privée", performer: "Interprète privé", availability: "Disponibilité privée",
+  });
+  assert.equal(clean.characterType, "fictional");
+  assert.equal(clean.roleLevel, "role_3");
+  assert.equal(clean.imageUrl, image);
+  assert.equal(clean.imageAlt, "Portrait de Marcia");
+  assert.equal(clean.sourceNotes, undefined);
+  assert.equal(clean.performer, undefined);
+  assert.equal(clean.availability, undefined);
+});
+
 test("la réponse publique expose les 18 tableaux et n’inclut aucune rubrique inconnue", () => {
   const store = createPublicStore([
     { module_id: "series", payload: { id: "s1", series: "1", name: "Test", status: "ready", producerNotes: "secret" } },
