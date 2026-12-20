@@ -1,6 +1,6 @@
 export const PUBLIC_FIELDS = Object.freeze({
   series: ["id", "series", "name", "historicalName", "years", "logline", "arc", "targetEpisodes", "targetMinutes", "imageUrl", "imageAlt", "status"],
-  episodes: ["id", "series", "title", "episodeNumber", "displayOrder", "cycle", "synopsis", "objective", "roles", "locations", "historicalNotes", "fictionNotes", "cliffhanger", "imageUrl", "imageAlt", "trailerUrl", "trailerTitle", "durationMinutes", "status"],
+  episodes: ["id", "series", "title", "episodeNumber", "displayOrder", "cycle", "synopsis", "objective", "roles", "locations", "historicalNotes", "fictionNotes", "cliffhanger", "imageUrl", "imageGallery", "imageAlt", "trailerUrl", "trailerTitle", "durationMinutes", "status"],
   scenes: ["id", "series", "sceneCode", "episodeRef", "sequence", "heading", "timeOfDay", "estimatedMinutes", "characters", "extras", "departments", "sourceSceneNumber", "sourceVariant", "alignmentNote", "continuity", "imageUrl", "imageAlt", "status"],
   characters: ["id", "series", "name", "camp", "function", "rank", "biography", "chronology", "appearance", "costumeRefs", "propWeaponRefs", "presence", "relations", "historicalStatus", "imageUrl", "imageAlt", "status"],
   casting: ["id", "series", "character", "kind", "roleDescription", "episodeRefs"],
@@ -59,6 +59,15 @@ export function sanitizePublicRecord(moduleId, record) {
     if (key.endsWith("Url")) {
       const safe = publicUrl(value, { image: key === "imageUrl" });
       if (safe) result[key] = safe;
+      continue;
+    }
+    if (key === "imageGallery") {
+      let gallery;
+      try { gallery = Array.isArray(value) ? value : JSON.parse(value); } catch { gallery = []; }
+      if (Array.isArray(gallery)) {
+        const safeImages = [...new Set(gallery.slice(0, 10).map((url) => publicUrl(url, { image: true })).filter(Boolean))];
+        if (safeImages.length) result[key] = safeImages;
+      }
       continue;
     }
     if (typeof value === "string") result[key] = redactPublicText(value);

@@ -570,11 +570,28 @@ function episodeMediaPreview(type, value) {
     : `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Ouvrir la bande-annonce", "Open trailer"))} ↗</a>`;
 }
 
+function parseEpisodeGallery(value) {
+  try {
+    const rows = Array.isArray(value) ? value : JSON.parse(value || "[]");
+    return Array.isArray(rows) ? [...new Set(rows.filter((url) => typeof url === "string").map(safeImageUrl).filter(Boolean))].slice(0, 10) : [];
+  } catch { return []; }
+}
+
+function renderEpisodeGallery(value) {
+  const images = parseEpisodeGallery(value);
+  if (!images.length) return `<span class="media-preview-empty">${escapeHtml(t("Aucune image dans la galerie.", "No gallery images yet."))}</span>`;
+  return images.map((url, index) => `<figure class="episode-gallery-item"><img src="${escapeHtml(url)}" alt="${escapeHtml(t(`Image ${index + 1}`, `Image ${index + 1}`))}" loading="lazy"/><figcaption>${escapeHtml(t(`Image ${index + 1}`, `Image ${index + 1}`))}<button type="button" class="button-danger small-button" data-gallery-remove="${index}">${escapeHtml(t("Retirer", "Remove"))}</button></figcaption></figure>`).join("");
+}
+
 function renderInput(item, value, id, moduleId) {
   const label = item.label[lang];
   const required = item.required ? "required" : "";
   const wide = item.type === "textarea" ? "wide" : "";
   if (item.hidden) return `<input id="${id}" name="${escapeHtml(item.key)}" type="hidden" value="${escapeHtml(value)}"/>`;
+  if (item.type === "media-gallery") {
+    const gallery = parseEpisodeGallery(value);
+    return `<div class="prod-field wide episode-gallery-field"><label for="${id}-picker"><span>${escapeHtml(label)}</span></label><input id="${id}" name="${escapeHtml(item.key)}" type="hidden" value="${escapeHtml(JSON.stringify(gallery))}"/><div class="media-upload-row"><label class="media-file-picker">${escapeHtml(t("Choisir plusieurs images", "Choose multiple images"))}<input id="${id}-picker" type="file" accept="image/jpeg,image/png,image/webp,image/avif" data-gallery-upload multiple ${gallery.length >= 10 ? "disabled" : ""}/></label><span class="media-upload-status" data-gallery-status aria-live="polite">${gallery.length}/10</span></div><small>${escapeHtml(t("Jusqu’à 10 images JPEG, PNG, WebP ou AVIF; 20 Mo maximum par image. Téléverse, puis appuie sur « Enregistrer les modifications » pour enregistrer toute la fiche.", "Up to 10 JPEG, PNG, WebP, or AVIF images; 20 MB maximum per image. Upload, then press “Save changes” to save the complete record."))}</small><div class="episode-gallery-preview" data-gallery-preview>${renderEpisodeGallery(gallery)}</div></div>`;
+  }
   if (item.type === "media-image" || item.type === "media-video") {
     const isImage = item.type === "media-image";
     const accept = isImage ? "image/jpeg,image/png,image/webp,image/avif" : "video/mp4,video/webm,video/quicktime";
@@ -616,6 +633,54 @@ function openEditor(moduleId, recordId = null) {
     if (preview) preview.innerHTML = episodeMediaPreview(key === "imageUrl" ? "media-image" : "media-video", control.value);
   }));
   form.addEventListener("change", async (event) => {
+    const galleryInput = event.target.closest("[data-gallery-upload]");
+    if (galleryInput) {
+      const files = [...(galleryInput.files || [])];
+      const galleryControl = form.elements.namedItem("imageGallery");
+      const status = form.querySelector("[data-gallery-status]");
+      const preview = form.querySelector("[data-gallery-preview]");
+      let images = parseEpisodeGallery(galleryControl.value);
+      const remaining = 10 - images.length;
+      if (files.length > remaining) {
+        if (status) status.textContent = t(`Il reste ${remaining} emplacement(s); sélectionne au maximum ${remaining} image(s).`, `Only ${remaining} slot(s) remain; select at most ${remaining} image(s).`);
+        galleryInput.value = "";
+        return;
+      }
+      uploadingMedia = true;
+      for (const [index, file] of files.entries()) {
+        if (!file.type.startsWith("image/" ) || !["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type)) {
+          if (status) status.textContent = TEXT.uploadFileType;
+          continue;
+        }
+        if (file.size > 20 * 1024 * 1024) {
+          if (status) status.textContent = TEXT.uploadTooLarge;
+          continue;
+        }
+        const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" })[file.type];
+        const pathname = `production-media/${moduleId}/${uploadFolder}/image-${Date.now() + index}.${extension}`;
+        if (status) status.textContent = `${TEXT.uploadStarting} ${index + 1}/${files.length}`;
+        try {
+          const blob = await upload(pathname, file, {
+            access: "public",
+            handleUploadUrl: "/api/admin/episode-media",
+            contentType: file.type,
+            clientPayload: JSON.stringify({ purpose: "image", moduleId }),
+            multipart: file.size > 8 * 1024 * 1024,
+            onUploadProgress: ({ percentage }) => { if (status) status.textContent = `${TEXT.uploadStarting} ${index + 1}/${files.length} · ${Math.round(percentage)}%`; },
+          });
+          images = [...images, blob.url].slice(0, 10);
+          galleryControl.value = JSON.stringify(images);
+          if (preview) preview.innerHTML = renderEpisodeGallery(images);
+        } catch (error) {
+          if (status) status.textContent = `${TEXT.uploadFailed} ${error.message}`;
+        }
+      }
+      uploadingMedia = false;
+      if (status) status.textContent = `${images.length}/10 · ${images.length ? t("Téléversées; enregistre la fiche pour sauvegarder.", "Uploaded; save the record to persist them.") : t("Aucune image ajoutée.", "No image added.")}`;
+      galleryInput.disabled = images.length >= 10;
+      galleryInput.value = "";
+      return;
+    }
     const fileControl = event.target.closest("[data-media-upload]");
     const file = fileControl?.files?.[0];
     if (!fileControl || !file) return;
@@ -855,13 +920,36 @@ function bindEvents() {
     }
     input.value = "";
   });
+  form.addEventListener("click", (event) => {
+    const remove = event.target.closest("[data-gallery-remove]");
+    if (!remove) return;
+    const control = form.elements.namedItem("imageGallery");
+    const images = parseEpisodeGallery(control.value);
+    images.splice(Number(remove.dataset.galleryRemove), 1);
+    control.value = JSON.stringify(images);
+    form.querySelector("[data-gallery-preview]").innerHTML = renderEpisodeGallery(images);
+    const picker = form.querySelector("[data-gallery-upload]");
+    picker.disabled = images.length >= 10;
+    form.querySelector("[data-gallery-status]").textContent = `${images.length}/10`;
+  });
   $("#export-data").addEventListener("click", exportData);
   $("#import-file").addEventListener("change", async (event) => {
     await importData(event.target.files?.[0]);
     event.target.value = "";
   });
   $("#admin-logout")?.addEventListener("click", async () => {
-    try { await logout(); } finally { workspacePanel.hidden = true; loginPanel.hidden = false; }
+    const button = $("#admin-logout");
+    button.disabled = true;
+    try {
+      await logout();
+      workspacePanel.hidden = true;
+      loginPanel.hidden = false;
+      loginForm?.reset();
+      const errorBox = $("#admin-login-error");
+      if (errorBox) errorBox.hidden = true;
+    } catch (error) {
+      showToast(`${t("La déconnexion n’a pas abouti :", "Sign-out failed:")} ${error.message}`, true);
+    } finally { button.disabled = false; }
   });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();

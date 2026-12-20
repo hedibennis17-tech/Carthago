@@ -87,6 +87,7 @@ export const MODULES = [
     field("fictionNotes", "Fiction / dramatisation", "Fiction / dramatization", "textarea"),
     field("cliffhanger", "Fin / relais vers la suite", "Ending / handoff to next episode", "textarea"),
     field("imageUrl", "Image principale — URL ou téléversement", "Main image — URL or upload", "media-image"),
+    field("imageGallery", "Galerie de l’épisode — jusqu’à 10 images", "Episode image gallery — up to 10 images", "media-gallery"),
     field("imageAlt", "Description de l’image", "Image description", "text"),
     field("trailerUrl", "Bande-annonce — URL ou téléversement", "Trailer — URL or upload", "media-video"),
     field("trailerTitle", "Titre de la bande-annonce", "Trailer title", "text"),

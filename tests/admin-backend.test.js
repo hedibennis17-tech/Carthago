@@ -54,19 +54,20 @@ test("server validation enforces required fields and module select options", () 
 
 test("les fiches épisode acceptent un résumé long, les rôles, les lieux et les médias", () => {
   const episodeModule = MODULES.find(({ id }) => id === "episodes");
-  for (const key of ["synopsis", "roles", "locations", "imageUrl", "imageAlt", "trailerUrl", "trailerTitle"]) {
+  for (const key of ["synopsis", "roles", "locations", "imageUrl", "imageGallery", "imageAlt", "trailerUrl", "trailerTitle"]) {
     assert.ok(episodeModule.fields.some((field) => field.key === key), `${key} est éditable`);
   }
   const cleaned = validateRecord("episodes", {
     id: "episode-test", series: "1", title: "Test", episodeNumber: 1, status: "draft",
     synopsis: "Résumé détaillé. ".repeat(1000), roles: "Marcia\nHiéron", locations: "Messana\nSyracuse",
-    imageUrl: "https://abc.public.blob.vercel-storage.com/episode.jpg", imageAlt: "Messana",
+    imageUrl: "https://abc.public.blob.vercel-storage.com/episode.jpg", imageGallery: JSON.stringify(Array.from({ length: 10 }, (_, index) => `https://abc.public.blob.vercel-storage.com/episode-${index + 1}.jpg`)), imageAlt: "Messana",
     trailerUrl: "https://abc.public.blob.vercel-storage.com/trailer.mp4", trailerTitle: "Bande-annonce",
   });
   assert.ok(cleaned.synopsis.length > 10_000);
   assert.equal(cleaned.roles, "Marcia\nHiéron");
   assert.equal(cleaned.locations, "Messana\nSyracuse");
   assert.equal(cleaned.imageUrl, "https://abc.public.blob.vercel-storage.com/episode.jpg");
+  assert.equal(JSON.parse(cleaned.imageGallery).length, 10);
   assert.equal(cleaned.trailerUrl, "https://abc.public.blob.vercel-storage.com/trailer.mp4");
 });
 
@@ -242,10 +243,11 @@ test("les médias épisode sûrs sont exposés publiquement et les coordonnées 
   const clean = sanitizePublicRecord("episodes", {
     id: "episode-1", series: "1", title: "Test", status: "ready",
     synopsis: "Rôle de test, contact secret@example.test", roles: "Marcia", locations: "Messana",
-    imageUrl: safeImage, imageAlt: "Vue de Messana", trailerUrl: safeTrailer, trailerTitle: "Teaser",
+    imageUrl: safeImage, imageGallery: JSON.stringify([safeImage, "http://abc.public.blob.vercel-storage.com/insecure.jpg"]), imageAlt: "Vue de Messana", trailerUrl: safeTrailer, trailerTitle: "Teaser",
     producerNotes: "ne pas exposer",
   });
   assert.equal(clean.imageUrl, safeImage);
+  assert.deepEqual(clean.imageGallery, [safeImage]);
   assert.equal(clean.trailerUrl, safeTrailer);
   assert.equal(clean.roles, "Marcia");
   assert.equal(clean.locations, "Messana");
