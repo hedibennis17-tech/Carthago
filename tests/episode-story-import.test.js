@@ -43,6 +43,66 @@ test("le JSON Carthago v1 mappe les rubriques d’épisode et conserve le récit
   assert.equal(result.fields.originalStory, source);
 });
 
+test("le JSON de production `carthago.episode-import` mappe les structures imbriquées de l’épisode 1", () => {
+  const result = parseEpisodeStoryJson(JSON.stringify({
+    format: "carthago.episode-import",
+    project: { series: 1, historical_fiction_policy: { distinguish_historical_facts_from_fiction: true } },
+    episode: {
+      episode_number: 1,
+      title: "Les ombres de Messine",
+      working_title: "Titre secondaire ignoré si titre présent",
+      status: "draft",
+      period: { display: "Crise de Messine", start_year_bce: 265, end_year_bce: 264, chronology_note: "Vérifier la transition." },
+      logline: "Un marchand transmet des renseignements à Rome.",
+      objective: "Présenter les deux puissances.",
+      synopsis: { short: "Résumé bref.", detailed: "Résumé détaillé.", source_text: "Source à vérifier." },
+      core_story: { premise: "Prémisse.", central_conflict: "Conflit central.", dramatic_question: "Question dramatique ?", ending_hook: "Un rapport quitte Carthage." },
+      camps: [{ name: "Rome", characters: [{ name: "Appius Claudius", role: "Responsable politique", importance: "principal", historical_status: "historical" }] }],
+      synchronized_events: [{ title: "Préparation romaine", objective: "Préparer une action.", actions: ["Réunir les responsables"], locations: ["Rome", "Curie"], spices: ["Espionnage"], consequence: "Rome obtient des renseignements.", continuity: "À poursuivre." }],
+      spices_selected: [{ name: "Espion sous couverture", category: "espionnage", purpose: "Créer un réseau." }],
+      locations: [{ name: "Rome", type: "city", camp_id: "rome", purpose: "Centre politique." }],
+      historical_review: [{ topic: "Chronologie", note: "À valider.", status: "to_verify" }],
+      continuity: { next_episode_hooks: ["Hamilcar reçoit un rapport."] },
+      visual_assets: { images: [{ asset_id: "IMG-01", status: "to_create" }] },
+      scenes: [{ scene_code: "S1E01-SC01" }],
+    },
+  }));
+
+  assert.equal(result.sourceFormat, "carthago.episode-import");
+  assert.equal(result.fields.series, "1");
+  assert.equal(result.fields.episodeNumber, 1);
+  assert.equal(result.fields.title, "Les ombres de Messine");
+  assert.equal(result.fields.status, "draft");
+  assert.match(result.fields.synopsis, /Résumé détaillé\./);
+  assert.match(result.fields.synopsis, /Prémisse\./);
+  assert.match(result.fields.objective, /Question dramatique/);
+  assert.match(result.fields.dates, /265–264/);
+  assert.match(result.fields.events, /Réunir les responsables/);
+  assert.match(result.fields.roles, /Appius Claudius — Responsable politique — Camp : Rome/);
+  assert.equal(result.fields.locations.split("\n").filter((line) => line.startsWith("Rome")).length, 1);
+  assert.match(result.fields.historicalNotes, /À valider/);
+  assert.match(result.fields.fictionNotes, /Distinguer faits historiques et fiction : oui/);
+  assert.match(result.fields.effects, /Espion sous couverture/);
+  assert.match(result.fields.cliffhanger, /Hamilcar reçoit un rapport/);
+  assert.equal("scenes" in result.fields, false);
+  assert.equal("imageGallery" in result.fields, false);
+  assert.equal("originalStory" in result.fields, false);
+
+  const store = createDemoStore();
+  const target = store.records.episodes.find((item) => item.series === "1" && item.episodeNumber === 1);
+  const otherEpisodes = structuredClone(store.records.episodes.filter((item) => item.id !== target.id));
+  const scenesBefore = structuredClone(store.records.scenes);
+  const gallery = JSON.stringify(["https://example.test/existing-episode-image.jpg"]);
+  const withExistingMedia = updateRecord(store, "episodes", target.id, { imageGallery: gallery, displayOrder: 27 });
+  const applied = updateRecord(withExistingMedia, "episodes", target.id, result.fields);
+  const updated = applied.records.episodes.find((item) => item.id === target.id);
+  assert.equal(updated.title, "Les ombres de Messine");
+  assert.equal(updated.imageGallery, gallery);
+  assert.equal(updated.displayOrder, 27);
+  assert.deepEqual(applied.records.episodes.filter((item) => item.id !== target.id), otherEpisodes);
+  assert.deepEqual(applied.records.scenes, scenesBefore);
+});
+
 test("le TXT structuré remplit les mêmes rubriques et conserve le fichier source verbatim", () => {
   const source = [
     "Série : Série 1", "Numéro d’épisode : 1", "Titre : Les ombres de Messine", "Cycle narratif : Messana entre deux puissances",

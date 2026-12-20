@@ -1,7 +1,7 @@
 import { json, originAllowed, requireSession } from "../_lib/security.js";
 import {
   EPISODE_STORY_CATEGORIES,
-  EPISODE_STORY_FORMAT,
+  EPISODE_STORY_JSON_FORMATS,
   EPISODE_STORY_TEXT_FORMAT,
   parseEpisodeStoryJson,
   parseEpisodeStoryText,
@@ -45,6 +45,7 @@ function summarize(type, bytes, text, parsed) {
   })).filter((category) => category.fields.length > 0);
   return {
     sourceType: type,
+    sourceFormat: parsed.sourceFormat || parsed.format,
     sourceBytes: bytes,
     sourceCharacters: text.length,
     structured: parsed.structured ?? true,
@@ -68,7 +69,7 @@ export default async function handler(req, res) {
       ok: true,
       diagnostic: DIAGNOSTIC_ID,
       status: "ready",
-      supportedTypes: { json: EPISODE_STORY_FORMAT, txt: EPISODE_STORY_TEXT_FORMAT },
+      supportedTypes: { json: EPISODE_STORY_JSON_FORMATS, txt: EPISODE_STORY_TEXT_FORMAT },
       maxFileBytes: MAX_FILE_BYTES,
       storesFile: false,
       requiresAdmin: true,
@@ -127,6 +128,7 @@ export default async function handler(req, res) {
     analysis: summarize(type, bytes, text, parsed),
     parsed: {
       format: parsed.format,
+      sourceFormat: parsed.sourceFormat || parsed.format,
       fields: parsed.fields,
       structured: parsed.structured ?? true,
     },

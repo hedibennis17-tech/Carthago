@@ -1,8 +1,10 @@
 export const EPISODE_STORY_FORMAT = "carthago-episode-v1";
 export const EPISODE_STORY_TEXT_FORMAT = "carthago-episode-text-v1";
+export const EPISODE_STORY_IMPORT_FORMAT = "carthago.episode-import";
+export const EPISODE_STORY_JSON_FORMATS = Object.freeze([EPISODE_STORY_FORMAT, EPISODE_STORY_IMPORT_FORMAT]);
 
 export const EPISODE_STORY_CATEGORIES = Object.freeze([
-  { id: "identity", label: { fr: "Identité de l’épisode", en: "Episode identity" }, fields: ["series", "episodeNumber", "title", "cycle"] },
+  { id: "identity", label: { fr: "Identité de l’épisode", en: "Episode identity" }, fields: ["series", "episodeNumber", "title", "cycle", "status"] },
   { id: "narrative", label: { fr: "Récit et objectif dramatique", en: "Story and dramatic objective" }, fields: ["synopsis", "objective", "originalStory"] },
   { id: "chronology", label: { fr: "Dates, événements et repères historiques", en: "Dates, events, and historical references" }, fields: ["dates", "events", "historicalNotes"] },
   { id: "characters", label: { fr: "Personnages", en: "Characters" }, fields: ["roles"] },
@@ -137,16 +139,253 @@ function addText(fields, source, sourceKey, targetKey = sourceKey) {
   fields[targetKey] = value;
 }
 
+function textValue(value) {
+  return typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+}
+
+function block(label, value) {
+  const text = textValue(value);
+  return text ? `${label} : ${text}` : "";
+}
+
+function stringList(value) {
+  if (typeof value === "string") return value.trim() ? [value.trim()] : [];
+  return Array.isArray(value) ? value.map((item) => textValue(item)).filter(Boolean) : [];
+}
+
+function recordValue(item, keys) {
+  if (typeof item === "string" || typeof item === "number") return String(item).trim();
+  if (!isObject(item)) return "";
+  const parts = [];
+  for (const key of keys) {
+    const value = textValue(item[key]);
+    if (value && !parts.includes(value)) parts.push(value);
+  }
+  return parts.join(" — ");
+}
+
+function parseCarthagoEpisodeImport(source) {
+  const episode = source.episode;
+  const project = isObject(source.project) ? source.project : {};
+  const fields = {};
+
+  addText(fields, episode, "title");
+  if (!fields.title) addText(fields, episode, "working_title", "title");
+
+  const seriesValueInput = episode.series ?? project.series;
+  if (hasValue(seriesValueInput)) {
+    const series = seriesValue(seriesValueInput);
+    if (!series) throw new Error("« project.series » doit être 1, 2 ou 3.");
+    fields.series = series;
+  }
+  const episodeNumber = episode.episodeNumber ?? episode.episode_number;
+  if (hasValue(episodeNumber)) {
+    const number = Number(episodeNumber);
+    if (!Number.isInteger(number) || number < 1) throw new Error("« episode.episode_number » doit être un entier positif.");
+    fields.episodeNumber = number;
+  }
+  const status = textValue(episode.status);
+  if (["draft", "planned", "in_progress", "ready", "blocked", "done", "archived"].includes(status)) fields.status = status;
+
+  const synopsis = isObject(episode.synopsis) ? episode.synopsis : {};
+  const core = isObject(episode.core_story) ? episode.core_story : {};
+  const synopsisParts = [
+    block("Logline", episode.logline),
+    block("Résumé", synopsis.short),
+    block("Résumé détaillé", synopsis.detailed),
+    block("Prémisse", core.premise),
+  ].filter(Boolean);
+  if (synopsisParts.length) fields.synopsis = synopsisParts.join("\n\n");
+
+  const objectiveParts = [
+    block("Objectif dramatique", episode.objective),
+    block("Conflit central", core.central_conflict),
+    block("Question dramatique", core.dramatic_question),
+  ].filter(Boolean);
+  for (const camp of (Array.isArray(episode.camps) ? episode.camps : [])) {
+    if (!isObject(camp)) continue;
+    const campObjective = block(`Objectif — ${textValue(camp.name ?? camp.id) || "camp"}`, camp.objective);
+    if (campObjective) objectiveParts.push(campObjective);
+  }
+  if (objectiveParts.length) fields.objective = objectiveParts.join("\n\n");
+
+  const originalStory = episode.originalStory ?? episode.original_story ?? episode.story ?? source.originalStory ?? source.original_story;
+  if (hasValue(originalStory)) {
+    if (typeof originalStory !== "string") throw new Error("« original_story » doit être un texte.");
+    fields.originalStory = originalStory;
+  }
+
+  const dateParts = [];
+  const period = isObject(episode.period) ? episode.period : {};
+  if (period.display) dateParts.push(block("Période", period.display));
+  const startYear = textValue(period.start_year_bce);
+  const endYear = textValue(period.end_year_bce);
+  if (startYear || endYear) dateParts.push(block("Années av. J.-C.", startYear && endYear ? `${startYear}–${endYear}` : startYear || endYear));
+  if (period.chronology_note) dateParts.push(block("Note chronologique", period.chronology_note));
+  const dates = episode.dates ?? episode.date_references;
+  for (const item of (Array.isArray(dates) ? dates : [])) {
+    const value = recordValue(item, ["date", "period", "label", "context", "certainty", "note"]);
+    if (value) dateParts.push(value);
+  }
+  if (dateParts.length) fields.dates = dateParts.join("\n");
+
+  const events = [];
+  const eventList = episode.synchronized_events ?? episode.events;
+  for (const event of (Array.isArray(eventList) ? eventList : [])) {
+    if (!isObject(event)) {
+      const value = textValue(event);
+      if (value) events.push(value);
+      continue;
+    }
+    const title = textValue(event.title ?? event.name ?? event.event);
+    const details = [
+      block("Objectif", event.objective),
+      ...stringList(event.actions).map((item) => `Action : ${item}`),
+      ...stringList(event.locations).map((item) => `Lieu : ${item}`),
+      ...stringList(event.spices).map((item) => `Ressort : ${item}`),
+      block("Conséquence", event.consequence),
+      block("Continuité", event.continuity),
+    ].filter(Boolean);
+    if (title || details.length) events.push([title, ...details].filter(Boolean).join("\n"));
+  }
+  if (events.length) fields.events = events.join("\n\n");
+
+  const roleLines = [];
+  for (const camp of (Array.isArray(episode.camps) ? episode.camps : [])) {
+    if (!isObject(camp)) continue;
+    const campName = textValue(camp.name ?? camp.id);
+    for (const character of (Array.isArray(camp.characters) ? camp.characters : [])) {
+      if (typeof character === "string") {
+        roleLines.push(campName ? `${character.trim()} — ${campName}` : character.trim());
+      } else if (isObject(character)) {
+        const name = textValue(character.name ?? character.character);
+        if (!name) continue;
+        const details = [
+          textValue(character.role),
+          campName ? `Camp : ${campName}` : "",
+          textValue(character.importance) ? `Importance : ${textValue(character.importance)}` : "",
+          textValue(character.historical_status) ? `Statut historique : ${textValue(character.historical_status)}` : "",
+        ].filter(Boolean);
+        roleLines.push([name, ...details].join(" — "));
+      }
+    }
+  }
+  if (!roleLines.length && (episode.characters ?? episode.roles)) {
+    roleLines.push(...stringList(episode.characters ?? episode.roles));
+  }
+  if (roleLines.length) fields.roles = [...new Set(roleLines)].join("\n");
+
+  const locationLines = [];
+  const locationSeen = new Set();
+  const addLocation = (item) => {
+    const line = recordValue(item, ["name", "historicalName", "modernName", "type", "camp_id", "purpose", "note"]);
+    if (!line) return;
+    const key = line.split(" — ", 1)[0].normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (locationSeen.has(key)) return;
+    locationSeen.add(key);
+    locationLines.push(line);
+  };
+  for (const item of (Array.isArray(episode.locations) ? episode.locations : [])) addLocation(item);
+  for (const event of (Array.isArray(eventList) ? eventList : [])) {
+    if (isObject(event)) for (const item of stringList(event.locations)) addLocation(item);
+  }
+  if (locationLines.length) fields.locations = locationLines.join("\n");
+
+  const historicalLines = [];
+  for (const item of (Array.isArray(episode.historical_review) ? episode.historical_review : [])) {
+    const line = recordValue(item, ["topic", "note", "status"]);
+    if (line) historicalLines.push(line);
+  }
+  if (synopsis.source_text) historicalLines.push(block("Source du synopsis", synopsis.source_text));
+  const civilization = isObject(episode.civilization_and_production) ? episode.civilization_and_production : {};
+  for (const item of (Array.isArray(civilization.religion) ? civilization.religion : [])) {
+    const line = recordValue(item, ["name", "use"]);
+    if (line) historicalLines.push(`Religion / référence — ${line}`);
+  }
+  for (const [key, label] of [["traditions", "Traditions"], ["economy", "Économie"], ["crafts_and_industry", "Artisanat et industrie"], ["costume_notes", "Costumes"]]) {
+    const items = stringList(civilization[key]);
+    if (items.length) historicalLines.push(`${label} : ${items.join("; ")}`);
+  }
+  if (isObject(civilization.visual_palette)) {
+    const palette = Object.entries(civilization.visual_palette).map(([key, values]) => {
+      const items = stringList(values);
+      return items.length ? `${key} : ${items.join(", ")}` : "";
+    }).filter(Boolean);
+    if (palette.length) historicalLines.push(`Palette visuelle indicative : ${palette.join("; ")}`);
+  }
+  if (historicalLines.length) fields.historicalNotes = historicalLines.join("\n");
+
+  const fictionLines = [];
+  const policy = isObject(project.historical_fiction_policy) ? project.historical_fiction_policy : {};
+  const policyLabels = [
+    ["preserve_original_episode_story", "Préserver le récit original"],
+    ["distinguish_historical_facts_from_fiction", "Distinguer faits historiques et fiction"],
+    ["do_not_invent_historical_certainties", "Ne pas inventer de certitudes historiques"],
+    ["allow_dramatic_improvisation", "Improvisation dramatique autorisée"],
+  ];
+  for (const [key, label] of policyLabels) if (typeof policy[key] === "boolean") fictionLines.push(`${label} : ${policy[key] ? "oui" : "non"}`);
+  for (const item of (Array.isArray(episode.fictional_elements) ? episode.fictional_elements : [])) {
+    const line = recordValue(item, ["element", "title", "description", "note", "status"]);
+    if (line) fictionLines.push(line);
+  }
+  for (const camp of (Array.isArray(episode.camps) ? episode.camps : [])) {
+    if (!isObject(camp)) continue;
+    for (const character of (Array.isArray(camp.characters) ? camp.characters : [])) {
+      if (!isObject(character)) continue;
+      const status = textValue(character.historical_status);
+      const name = textValue(character.name ?? character.character);
+      if (name && status && !/^historical$/i.test(status)) fictionLines.push(`${name} — statut historique : ${status}`);
+    }
+  }
+  if (fictionLines.length) fields.fictionNotes = [...new Set(fictionLines)].join("\n");
+
+  const effectLines = [];
+  for (const event of (Array.isArray(eventList) ? eventList : [])) {
+    if (!isObject(event)) continue;
+    const title = textValue(event.title ?? event.name ?? event.event);
+    const consequence = textValue(event.consequence);
+    if (consequence) effectLines.push(`${title ? `${title} — ` : ""}${consequence}`);
+  }
+  const selectedSpices = episode.spices_selected ?? episode.spices;
+  for (const item of (Array.isArray(selectedSpices) ? selectedSpices : [])) {
+    const line = recordValue(item, ["name", "category", "purpose"]);
+    if (line) effectLines.push(`Ressort dramatique — ${line}`);
+  }
+  for (const item of stringList(episode.effects ?? episode.consequences)) effectLines.push(item);
+  if (effectLines.length) fields.effects = [...new Set(effectLines)].join("\n");
+
+  const cliffhangerParts = [
+    block("Fin / relais", core.ending_hook),
+    ...stringList(isObject(episode.continuity) ? episode.continuity.next_episode_hooks : []).map((item) => `Suite : ${item}`),
+  ].filter(Boolean);
+  const continuity = isObject(episode.continuity) ? episode.continuity : {};
+  for (const thread of (Array.isArray(continuity.threads_opened) ? continuity.threads_opened : [])) {
+    const line = recordValue(thread, ["name", "planned_followup"]);
+    if (line) cliffhangerParts.push(`Fil ouvert : ${line}`);
+  }
+  for (const thread of (Array.isArray(continuity.threads_resolved) ? continuity.threads_resolved : [])) {
+    const line = recordValue(thread, ["name", "resolution", "note"]);
+    if (line) cliffhangerParts.push(`Fil résolu : ${line}`);
+  }
+  if (cliffhangerParts.length) fields.cliffhanger = cliffhangerParts.join("\n");
+
+  if (!Object.keys(fields).length) throw new Error("Le fichier ne contient aucun champ d’épisode à importer.");
+  return fields;
+}
+
 export function parseEpisodeStoryJson(text) {
   if (typeof text !== "string") throw new Error("Le contenu JSON doit être du texte.");
   let parsed;
   try { parsed = JSON.parse(text); }
   catch { throw new Error("Le fichier sélectionné n’est pas un JSON valide."); }
-  if (!isObject(parsed) || parsed.format !== EPISODE_STORY_FORMAT || !isObject(parsed.episode)) {
-    throw new Error(`Format non reconnu. Le fichier doit utiliser « ${EPISODE_STORY_FORMAT} » et contenir un objet « episode ».`);
+  if (!isObject(parsed) || !EPISODE_STORY_JSON_FORMATS.includes(parsed.format) || !isObject(parsed.episode)) {
+    throw new Error(`Format non reconnu. Le fichier doit utiliser « ${EPISODE_STORY_FORMAT} » ou « ${EPISODE_STORY_IMPORT_FORMAT} » et contenir un objet « episode ».`);
   }
 
   const episode = parsed.episode;
+  if (parsed.format === EPISODE_STORY_IMPORT_FORMAT) {
+    return { format: EPISODE_STORY_IMPORT_FORMAT, sourceFormat: parsed.format, fields: parseCarthagoEpisodeImport(parsed) };
+  }
   const fields = {};
   addText(fields, episode, "title");
   addText(fields, episode, "cycle");
@@ -206,5 +445,5 @@ export function parseEpisodeStoryJson(text) {
   }
 
   if (!Object.keys(fields).length) throw new Error("Le fichier ne contient aucun champ d’épisode à importer.");
-  return { format: EPISODE_STORY_FORMAT, fields };
+  return { format: EPISODE_STORY_FORMAT, sourceFormat: parsed.format, fields };
 }

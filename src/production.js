@@ -53,7 +53,7 @@ const TEXT = {
   edit: t("Modifier", "Edit"),
   delete: t("Supprimer", "Delete"),
   importEpisodeStory: t("Importer une histoire JSON ou TXT", "Import story from JSON or TXT"),
-  episodeStoryImportHelp: t("Le JSON suit carthago-episode-v1. Le TXT conserve le récit intégral et classe les rubriques reconnues grâce à leurs en-têtes (modèle TXT ci-dessous). L’aperçu ne modifie rien tant que tu ne l’appliques pas au formulaire.", "JSON uses carthago-episode-v1. TXT preserves the full story and maps recognized headings (see TXT template below). The preview changes nothing until you apply it to the form."),
+  episodeStoryImportHelp: t("Le JSON accepte carthago-episode-v1 et carthago.episode-import (format de dossier de production). Le TXT conserve le récit intégral et classe les rubriques reconnues grâce à leurs en-têtes (modèle TXT ci-dessous). Vérifie l’aperçu, applique les propositions puis enregistre la fiche.", "JSON accepts carthago-episode-v1 and carthago.episode-import (production dossier format). TXT preserves the full story and maps recognized headings (see TXT template below). Review the preview, apply proposals, then save the record."),
   applyEpisodeStory: t("Appliquer les propositions au formulaire", "Apply proposals to form"),
   dismissEpisodeStory: t("Fermer l’aperçu", "Close preview"),
   episodeStoryApplied: t("Valeurs appliquées au formulaire seulement. Vérifie-les, puis enregistre la fiche pour les sauvegarder.", "Values applied to the form only. Review them, then save the record to persist them."),
@@ -703,11 +703,12 @@ function openEditor(moduleId, recordId = null) {
           if (preview) { preview.innerHTML = renderEpisodeStoryImportPreview(pendingEpisodeStory.fields, currentValues); preview.hidden = false; }
           if (status) {
             const { mappedFieldCount, unrecognizedHeadings = [] } = diagnostic.analysis;
+            const formatLabel = `${t("Format reconnu", "Recognized format")}: ${diagnostic.analysis.sourceFormat || diagnostic.parsed.format}.`;
             const countLabel = `${mappedFieldCount} ${t("champ(s) de fiche détecté(s)", "record field(s) detected")}.`;
             const unknownLabel = unrecognizedHeadings.length ? ` ${t("En-têtes non reconnus", "Unrecognized headings")}: ${unrecognizedHeadings.join(", ")}.` : "";
             status.textContent = isTextFile
-              ? `${diagnostic.analysis.structured ? TEXT.episodeStoryTextImported : TEXT.episodeStoryTextPlain} ${countLabel}${unknownLabel}`
-              : `${TEXT.episodeStoryImported} ${countLabel}`;
+              ? `${diagnostic.analysis.structured ? TEXT.episodeStoryTextImported : TEXT.episodeStoryTextPlain} ${formatLabel} ${countLabel}${unknownLabel}`
+              : `${TEXT.episodeStoryImported} ${formatLabel} ${countLabel}`;
           }
         } catch (error) {
           pendingEpisodeStory = null;

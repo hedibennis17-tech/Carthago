@@ -159,6 +159,7 @@ test("le diagnostic d’import d’épisode exige une session et annonce ses for
     const report = JSON.parse(readyResponse.body);
     assert.equal(report.diagnostic, "carthago-episode-story-upload-v1");
     assert.equal(report.status, "ready");
+    assert.ok(report.supportedTypes.json.includes("carthago.episode-import"));
     assert.equal(report.supportedTypes.txt, "carthago-episode-text-v1");
     assert.equal(report.storesFile, false);
 
@@ -196,6 +197,48 @@ test("le diagnostic d’upload analyse le vrai TXT et renvoie le nombre de champ
     assert.deepEqual(report.analysis.categories.map(({ id }) => id), ["identity", "narrative", "characters"]);
     assert.equal(report.analysis.persisted, false);
     assert.equal(report.parsed.fields.originalStory, source);
+  } finally {
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET; else process.env.SESSION_SECRET = previousSecret;
+  }
+});
+
+test("le diagnostic analyse l’export JSON de production imbriqué de l’épisode 1", async () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  process.env.SESSION_SECRET = "episode-story-production-json-secret-32-characters";
+  const sessionResponse = mockResponse();
+  setSession(sessionResponse, "admin@example.test");
+  const cookie = sessionResponse.headers["Set-Cookie"].split(";")[0];
+  const source = JSON.stringify({
+    format: "carthago.episode-import",
+    project: { series: 1 },
+    episode: {
+      episode_number: 1,
+      title: "Les ombres de Messine",
+      status: "draft",
+      synopsis: { short: "Résumé bref.", detailed: "Résumé détaillé." },
+      camps: [{ name: "Rome", characters: [{ name: "Appius Claudius", role: "Responsable politique" }] }],
+      synchronized_events: [{ title: "Préparation romaine", actions: ["Réunir les responsables"] }],
+    },
+  });
+  try {
+    const response = mockResponse();
+    await episodeStoryDiagnosticHandler({
+      method: "POST",
+      headers: { host: "carthago.test", origin: "https://carthago.test", cookie, "content-type": "text/plain" },
+      query: { type: "json" },
+      body: source,
+    }, response);
+    assert.equal(response.statusCode, 200);
+    const report = JSON.parse(response.body);
+    assert.equal(report.analysis.sourceFormat, "carthago.episode-import");
+    assert.equal(report.parsed.sourceFormat, "carthago.episode-import");
+    assert.equal(report.analysis.mappedFieldCount, 7);
+    assert.ok(report.analysis.categories.find(({ id }) => id === "identity").fields.includes("status"));
+    assert.equal(report.parsed.fields.series, "1");
+    assert.equal(report.parsed.fields.episodeNumber, 1);
+    assert.match(report.parsed.fields.roles, /Appius Claudius/);
+    assert.match(report.parsed.fields.events, /Réunir les responsables/);
+    assert.equal(report.analysis.persisted, false);
   } finally {
     if (previousSecret === undefined) delete process.env.SESSION_SECRET; else process.env.SESSION_SECRET = previousSecret;
   }
