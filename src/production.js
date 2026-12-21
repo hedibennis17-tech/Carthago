@@ -689,7 +689,7 @@ function openEditor(moduleId, recordId = null) {
     const value = record?.[item.key] ?? legacyCharacterValue ?? defaultFieldValue(definition, item);
     return renderInput(item, value, `field-${moduleId}-${index}`, moduleId);
   }).join("");
-  const storyImport = moduleId === "episodes" ? `<section class="episode-story-import"><div class="episode-story-import-head"><div><strong>${escapeHtml(TEXT.importEpisodeStory)}</strong><p>${escapeHtml(TEXT.episodeStoryImportHelp)}</p></div><div class="episode-story-controls"><label class="media-file-picker">${escapeHtml(t("Choisir JSON ou TXT", "Choose JSON or TXT"))}<input type="file" accept=".json,.txt,application/json,text/plain" data-episode-story-file/></label><button class="button-secondary" type="button" data-extract-episode-story disabled>${escapeHtml(TEXT.analyzeEpisodeStory)}</button><button class="button-secondary" type="button" data-extract-stored-episode-story ${record?.originalStory ? "" : "disabled"}>${escapeHtml(t("Réextraire le TXT déjà enregistré", "Re-extract the saved story text"))}</button></div></div><a class="episode-story-template" href="/templates/carthago-episode-v1.json" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle JSON", "JSON template"))} ↗</a><span aria-hidden="true"> · </span><a class="episode-story-template" href="/templates/carthago-episode-v1.txt" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle TXT", "TXT template"))} ↗</a><p class="episode-story-import-status" data-episode-story-status aria-live="polite"></p><div class="story-import-preview" data-episode-story-preview hidden></div></section>` : "";
+  const storyImport = moduleId === "episodes" ? `<section class="episode-story-import"><div class="episode-story-import-head"><div><strong>${escapeHtml(TEXT.importEpisodeStory)}</strong><p>${escapeHtml(TEXT.episodeStoryImportHelp)}</p></div><div class="episode-story-controls"><label class="media-file-picker">${escapeHtml(t("Choisir JSON ou TXT", "Choose JSON or TXT"))}<input type="file" accept=".json,.txt,application/json,text/plain" data-episode-story-file/></label><button class="button-secondary" type="button" data-extract-episode-story disabled>${escapeHtml(TEXT.analyzeEpisodeStory)}</button><button class="button-secondary" type="button" data-extract-stored-episode-story ${record?.originalStory ? "" : "disabled"}>${escapeHtml(t("Réextraire le TXT déjà enregistré", "Re-extract the saved story text"))}</button><button class="button-secondary" type="button" data-clear-episode-content>${escapeHtml(t("Effacer le contenu éditorial", "Clear story content"))}</button></div></div><a class="episode-story-template" href="/templates/carthago-episode-v1.json" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle JSON", "JSON template"))} ↗</a><span aria-hidden="true"> · </span><a class="episode-story-template" href="/templates/carthago-episode-v1.txt" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle TXT", "TXT template"))} ↗</a><p class="episode-story-import-status" data-episode-story-status aria-live="polite"></p><div class="story-import-preview" data-episode-story-preview hidden></div></section>` : "";
   dialog.innerHTML = `<form method="dialog" id="record-form" class="dialog-inner"><div class="dialog-head"><div><h2 id="dialog-title">${escapeHtml(record ? TEXT.editTitle : TEXT.addTitle)} · ${escapeHtml(optionLabel(definition.label))}</h2><p>${escapeHtml(TEXT.formNote)}</p></div><button class="dialog-close" type="button" data-close-dialog aria-label="${escapeHtml(TEXT.cancel)}">×</button></div>${storyImport}<div class="form-grid">${fields}</div><div class="dialog-actions"><button class="button-danger small-button" type="button" data-dialog-delete ${record ? "" : "hidden"}>${escapeHtml(TEXT.delete)}</button><div class="dialog-actions-right"><button class="button-secondary" type="button" data-close-dialog>${escapeHtml(TEXT.cancel)}</button><button class="button-primary" type="submit">${escapeHtml(record ? TEXT.save : TEXT.create)}</button></div></div></form>`;
   const form = $("#record-form", dialog);
   let uploadingMedia = false;
@@ -905,6 +905,32 @@ function openEditor(moduleId, recordId = null) {
     if (await persist(next)) dialog.close();
   });
   form.addEventListener("click", async (event) => {
+    const clearEpisodeContent = event.target.closest("[data-clear-episode-content]");
+    if (clearEpisodeContent) {
+      const confirmed = window.confirm(t(
+        "Effacer les champs éditoriaux de cette fiche (titre, cycle, récit, personnages, lieux, dates, événements, repères, fiction, effets et fin) ? Le numéro, la série, l’ordre, le statut et les médias seront conservés. Rien ne sera enregistré avant de cliquer sur Enregistrer.",
+        "Clear this record’s editorial fields (title, cycle, story, characters, locations, dates, events, historical notes, fiction, effects, and ending)? Series, episode number, order, status, and media will be preserved. Nothing is saved until you click Save.",
+      ));
+      if (!confirmed) return;
+      for (const key of ["title", "cycle", "synopsis", "objective", "originalStory", "roles", "locations", "dates", "events", "historicalNotes", "fictionNotes", "effects", "cliffhanger", "imageAlt", "trailerTitle", "shootingDay"]) {
+        const control = form.elements.namedItem(key);
+        if (control) control.value = "";
+      }
+      exactOriginalStory = null;
+      displayedOriginalStory = "";
+      selectedEpisodeStoryFile = null;
+      const filePicker = form.querySelector("[data-episode-story-file]");
+      if (filePicker) filePicker.value = "";
+      const extractButton = form.querySelector("[data-extract-episode-story]");
+      if (extractButton) extractButton.disabled = true;
+      const storedButton = form.querySelector("[data-extract-stored-episode-story]");
+      if (storedButton) storedButton.disabled = true;
+      const preview = form.querySelector("[data-episode-story-preview]");
+      if (preview) { preview.hidden = true; preview.replaceChildren(); }
+      const status = form.querySelector("[data-episode-story-status]");
+      if (status) status.textContent = t("Contenu éditorial effacé dans le formulaire. Enregistre la fiche pour confirmer l’effacement.", "Editorial content cleared in the form. Save the record to confirm the change.");
+      return;
+    }
     const extractStoredStory = event.target.closest("[data-extract-stored-episode-story]");
     if (extractStoredStory) {
       const control = form.elements.namedItem("originalStory");

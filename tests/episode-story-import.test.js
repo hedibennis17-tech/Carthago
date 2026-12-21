@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createDemoStore, updateRecord } from "../src/production-data.js";
 import { EPISODE_STORY_FORMAT, EPISODE_STORY_TEXT_FORMAT, parseEpisodeStoryJson, parseEpisodeStoryText } from "../src/episode-story-import.js";
 import { sanitizePublicRecord } from "../src/public-fields.js";
@@ -219,6 +220,49 @@ test("le format Markdown gras réellement enregistré pour l’épisode 4 mappe 
   assert.match(result.fields.historicalNotes, /première guerre punique/);
   assert.equal(result.fields.originalStory, source);
   assert.equal("imageGallery" in result.fields, false);
+});
+
+test("le TXT complet réel de l’épisode 4 remplit personnages, lieux, période, événements, histoire, fiction, effets et fin", () => {
+  const source = readFileSync(new URL("./fixtures/episode-4-original.txt", import.meta.url), "utf8");
+  const result = parseEpisodeStoryText(source);
+
+  assert.equal(result.fields.originalStory, source);
+  assert.match(result.fields.roles, /Hamilcar Barca — Carthage/);
+  assert.match(result.fields.roles, /La servante infiltrée — Carthage/);
+  assert.match(result.fields.locations, /Agrigente/);
+  assert.match(result.fields.locations, /Syracuse/);
+  assert.match(result.fields.locations, /Afrique du Nord/);
+  assert.match(result.fields.dates, /Première guerre punique — phase initiale/);
+  assert.match(result.fields.events, /Rome construit sa puissance terrestre/);
+  assert.match(result.fields.events, /Les premières attaques contre les positions romaines/);
+  assert.match(result.fields.historicalNotes, /50 000 combattants/);
+  assert.match(result.fields.fictionNotes, /éléments de dramatisation/);
+  assert.match(result.fields.effects, /change l['’]équilibre militaire/);
+  assert.match(result.fields.effects, /attaques provoquent des représailles/);
+  assert.match(result.fields.cliffhanger, /les légions se mettent en marche vers Agrigente/);
+});
+
+test("les libellés TXT reprenant les noms exacts des champs du formulaire sont reconnus", () => {
+  const source = [
+    "Personnages / rôles", "Hamilcar — commandant",
+    "**Lieux / emplacements**", "Carthage",
+    "Dates / périodes", "264 av. J.-C.",
+    "Événements", "Alliance conclue.",
+    "Repères historiques", "Première guerre punique.",
+    "**Fiction / dramatique**", "Servante infiltrée fictive.",
+    "Effets / conséquences", "L’alliance modifie le rapport de force.",
+    "Fin / relais vers la suite", "Les armées marchent vers Agrigente.",
+  ].join("\n");
+  const result = parseEpisodeStoryText(source);
+
+  assert.equal(result.fields.roles, "Hamilcar — commandant");
+  assert.equal(result.fields.locations, "Carthage");
+  assert.equal(result.fields.dates, "264 av. J.-C.");
+  assert.equal(result.fields.events, "Alliance conclue.");
+  assert.equal(result.fields.historicalNotes, "Première guerre punique.");
+  assert.equal(result.fields.fictionNotes, "Servante infiltrée fictive.");
+  assert.equal(result.fields.effects, "L’alliance modifie le rapport de force.");
+  assert.equal(result.fields.cliffhanger, "Les armées marchent vers Agrigente.");
 });
 
 test("un TXT libre est accepté et conservé intégralement sans inventer de catégories", () => {

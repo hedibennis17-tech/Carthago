@@ -47,6 +47,15 @@ test("le bloc récit et objectif dramatique est ordonné en bas du formulaire é
   assert.ok(keys.indexOf("shootingDay") < keys.indexOf("cycle"));
 });
 
+test("le formulaire TXT propose un effacement éditorial confirmé qui préserve numéro, série et médias", () => {
+  const adminApp = readFileSync(new URL("../src/production.js", import.meta.url), "utf8");
+  assert.match(adminApp, /data-clear-episode-content/);
+  assert.match(adminApp, /Effacer le contenu éditorial/);
+  assert.match(adminApp, /window\.confirm\(t\(/);
+  assert.match(adminApp, /Le numéro, la série, l’ordre, le statut et les médias seront conservés/);
+  assert.match(adminApp, /Enregistre la fiche pour confirmer l’effacement/);
+});
+
 test("le casting de la série 1 est organisé par camp, type et niveau de rôle", () => {
   assert.ok(SERIES_ONE_CAST.length >= 70);
   assert.equal(new Set(SERIES_ONE_CAST.map(({ id }) => id)).size, SERIES_ONE_CAST.length);

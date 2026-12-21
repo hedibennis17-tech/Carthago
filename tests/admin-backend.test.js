@@ -236,6 +236,36 @@ test("le diagnostic d’upload analyse le vrai TXT et renvoie le nombre de champ
   }
 });
 
+test("le véritable endpoint mappe les huit rubriques réclamées du TXT complet de l’épisode 4 sans persister", async () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  process.env.SESSION_SECRET = "episode-four-full-story-secret-at-least-32-characters";
+  const sessionResponse = mockResponse();
+  setSession(sessionResponse, "admin@example.test");
+  const cookie = sessionResponse.headers["Set-Cookie"].split(";")[0];
+  const source = readFileSync(new URL("./fixtures/episode-4-original.txt", import.meta.url), "utf8");
+  try {
+    const response = mockResponse();
+    await episodeStoryDiagnosticHandler({
+      method: "POST",
+      headers: { host: "carthago.test", origin: "https://carthago.test", cookie, "content-type": "text/plain; charset=utf-8" },
+      query: { type: "txt" },
+      body: source,
+    }, response);
+    assert.equal(response.statusCode, 200);
+    const report = JSON.parse(response.body);
+    assert.equal(report.analysis.sourceBytes, Buffer.byteLength(source));
+    assert.equal(report.analysis.persisted, false);
+    assert.equal(report.analysis.mappedFieldCount, 11);
+    for (const field of ["roles", "locations", "dates", "events", "historicalNotes", "fictionNotes", "effects", "cliffhanger"]) {
+      assert.ok(report.analysis.fieldKeys.includes(field), `${field} doit être classé`);
+      assert.ok(report.analysis.fieldMappings.find((item) => item.field === field)?.populated, `${field} doit contenir une valeur`);
+    }
+    assert.equal(report.parsed.fields.originalStory, source);
+  } finally {
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET; else process.env.SESSION_SECRET = previousSecret;
+  }
+});
+
 test("le diagnostic analyse l’export JSON de production imbriqué de l’épisode 1", async () => {
   const previousSecret = process.env.SESSION_SECRET;
   process.env.SESSION_SECRET = "episode-story-production-json-secret-32-characters";
