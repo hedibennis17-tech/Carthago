@@ -136,6 +136,48 @@ test("le TXT structuré remplit les mêmes rubriques et conserve le fichier sour
   });
 });
 
+test("le dossier Markdown joint mappe ses titres numérotés, ses sous-rubriques et les champs de production", () => {
+  const source = [
+    "### CARTHAGO — SÉRIE 1", "### ÉPISODE 3 — LE PIÈGE DU DÉTROIT", "![Image](https://example.test/photo.jpg)",
+    "### 1\\. Résumé détaillé", "Résumé complet de l’épisode.",
+    "### 2\\. Objectif dramatique", "Montrer le basculement vers la guerre.",
+    "### 3\\. Récit original intégral — conservé tel quel", "Le texte original est une référence.",
+    "### 4\\. Personnages et rôles", "### Rôles principaux — 2", "1. Hamilcar Barca — Carthage", "2. Appius Claudius — Rome",
+    "### Deuxièmes rôles", "* Sophon — informateur.", "### 5\\. Lieux et emplacements", "* Messine.", "### 6\\. Dates et périodes", "* Cadre historique : 264 av. J.-C.",
+    "### 7\\. Événements — 15 points essentiels", "* Arrivée de la flotte romaine.",
+    "### 8\\. Épices dramatiques", "* Espionnage.", "### 9\\. Repères historiques", "* La guerre commence en 264.",
+    "### 10\\. Fiction / dramatisation", "* La scène privée est inventée.", "### 11\\. Effets / conséquences", "* Rome contrôle Messine.",
+    "### 12\\. Fin / relais vers la suite", "Les consuls prennent le commandement.",
+    "### 13\\. Images et bande-annonce", "* Image principale : les légions encerclent le camp.", "* Titre de bande-annonce : Le Piège du détroit.", "* Durée prévue : 30 secondes.", "* Journées de tournage : à déterminer.",
+    "### 14\\. Éléments complémentaires de civilisation et de production", "| Religions | Tanit, Baal et rites |",
+  ].join("\n");
+  const result = parseEpisodeStoryText(source);
+
+  assert.equal(result.structured, true);
+  assert.equal(result.fields.series, "1");
+  assert.equal(result.fields.episodeNumber, 3);
+  assert.equal(result.fields.title, "LE PIÈGE DU DÉTROIT");
+  assert.match(result.fields.synopsis, /Résumé complet/);
+  assert.match(result.fields.objective, /basculement vers la guerre/);
+  assert.match(result.fields.roles, /Hamilcar Barca/);
+  assert.match(result.fields.roles, /Sophon/);
+  assert.match(result.fields.locations, /Messine/);
+  assert.match(result.fields.dates, /264 av\. J\.-C\./);
+  assert.match(result.fields.events, /Arrivée de la flotte/);
+  assert.match(result.fields.effects, /Espionnage/);
+  assert.match(result.fields.effects, /Rome contrôle Messine/);
+  assert.match(result.fields.historicalNotes, /La guerre commence/);
+  assert.match(result.fields.historicalNotes, /Tanit/);
+  assert.match(result.fields.fictionNotes, /inventée/);
+  assert.match(result.fields.cliffhanger, /prennent le commandement/);
+  assert.equal(result.fields.imageAlt, "les légions encerclent le camp.");
+  assert.equal(result.fields.trailerTitle, "Le Piège du détroit.");
+  assert.equal(result.fields.durationMinutes, 0.5);
+  assert.equal(result.fields.shootingDay, "à déterminer.");
+  assert.equal(result.fields.originalStory, source);
+  assert.equal("imageGallery" in result.fields, false, "une image externe de Markdown n’est pas prise à tort pour un téléversement média");
+});
+
 test("un TXT libre est accepté et conservé intégralement sans inventer de catégories", () => {
   const source = "  Récit libre sans étiquette.\r\nUne seconde ligne, inchangée.\n";
   const result = parseEpisodeStoryText(source);

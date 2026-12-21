@@ -11,6 +11,7 @@ export const EPISODE_STORY_CATEGORIES = Object.freeze([
   { id: "locations", label: { fr: "Lieux", en: "Locations" }, fields: ["locations"] },
   { id: "fiction", label: { fr: "Fiction et dramatisation", en: "Fiction and dramatization" }, fields: ["fictionNotes"] },
   { id: "effects", label: { fr: "Effets, conséquences et fin", en: "Effects, consequences, and ending" }, fields: ["effects", "cliffhanger"] },
+  { id: "production", label: { fr: "Images et informations de production", en: "Images and production information" }, fields: ["imageAlt", "trailerTitle", "durationMinutes", "shootingDay"] },
 ]);
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -26,27 +27,37 @@ const TEXT_LABELS = new Map([
   ["titre", "title"], ["title", "title"],
   ["cyclenarratif", "cycle"], ["cycle", "cycle"], ["narrativecycle", "cycle"],
   ["recitoriginal", "sourceStory"], ["histoirecomplete", "sourceStory"], ["texteintegral", "sourceStory"], ["originalstory", "sourceStory"],
+  ["recitoriginalintegralconservetelquel", "sourceStory"], ["recitoriginalintegral", "sourceStory"],
   ["synopsis", "synopsis"], ["resume", "synopsis"], ["summary", "synopsis"], ["recit", "synopsis"], ["histoire", "synopsis"],
+  ["resumedetaille", "synopsis"],
   ["objectifdramatique", "objective"], ["objectif", "objective"], ["dramaticobjective", "objective"],
   ["dates", "dates"], ["datesetperiodes", "dates"], ["datesperiodes", "dates"], ["repereschronologiques", "dates"], ["chronology", "dates"],
-  ["evenements", "events"], ["evenement", "events"], ["events", "events"],
-  ["personnages", "roles"], ["personnage", "roles"], ["roles", "roles"], ["characters", "roles"],
-  ["lieux", "locations"], ["locations", "locations"],
+  ["evenements", "events"], ["evenement", "events"], ["events", "events"], ["evenements15pointsessentiels", "events"],
+  ["personnages", "roles"], ["personnage", "roles"], ["roles", "roles"], ["characters", "roles"], ["personnagesetroles", "roles"],
+  ["lieux", "locations"], ["locations", "locations"], ["lieuxetemplacements", "locations"],
   ["repereshistoriques", "historicalNotes"], ["referenceshistoriques", "historicalNotes"], ["historicalreferences", "historicalNotes"], ["historicalnotes", "historicalNotes"],
   ["fiction", "fictionNotes"], ["fictionetdramatisation", "fictionNotes"], ["fictiondramatisation", "fictionNotes"], ["elementsfictionnels", "fictionNotes"], ["fictionnotes", "fictionNotes"],
-  ["effets", "effects"], ["consequences", "effects"], ["effetsetconsequences", "effects"], ["effects", "effects"],
-  ["fin", "cliffhanger"], ["finetrelai", "cliffhanger"], ["finrelai", "cliffhanger"], ["cliffhanger", "cliffhanger"],
+  ["effets", "effects"], ["consequences", "effects"], ["effetsetconsequences", "effects"], ["effetsconsequences", "effects"], ["effects", "effects"], ["epicesdramatiques", "effects"],
+  ["fin", "cliffhanger"], ["finetrelai", "cliffhanger"], ["finrelai", "cliffhanger"], ["finrelaisverslasuite", "cliffhanger"], ["finrelaiverslasuite", "cliffhanger"], ["cliffhanger", "cliffhanger"],
+  ["imagesetbandeannonce", "media"],
+  ["imageprincipale", "imageAlt"], ["descriptionimage", "imageAlt"], ["titrebandeannonce", "trailerTitle"], ["titredebandeannonce", "trailerTitle"],
+  ["duree", "durationMinutes"], ["dureeprevue", "durationMinutes"], ["dureeprevueepisode", "durationMinutes"],
+  ["journeedetournage", "shootingDay"], ["journeesdetournage", "shootingDay"],
+  ["elementscomplementairesdecivilisationetdeproduction", "historicalNotes"],
 ]);
 
 function textHeading(line) {
   const clean = line.trim().replace(/^(?:[-*+]\s+|>\s+)/, "");
+  if (clean.startsWith("![") || /^https?:\/\//i.test(clean)) return null;
   const colon = clean.match(/^(?:#{1,6}\s*)?(.+?)\s*[:：]\s*(.*)$/);
   const markdown = clean.match(/^#{1,6}\s+(.+?)\s*$/);
   const match = colon || markdown;
   if (!match) return null;
-  const label = match[1].trim();
+  const rawLabel = match[1].trim();
+  const numberedLabel = rawLabel.match(/^\d+(?:\\?\.\d+)*\\?\.\s*(.*)$/);
+  const label = (numberedLabel ? numberedLabel[1] : rawLabel).replace(/\\([.*_])/g, "$1").trim();
   const key = TEXT_LABELS.get(normalizeTextLabel(label));
-  return { key, label, value: colon ? match[2] : "" };
+  return { key, label, value: colon ? match[2] : "", markdown: Boolean(markdown), numbered: Boolean(numberedLabel), preserveLabel: ["epicesdramatiques", "elementscomplementairesdecivilisationetdeproduction"].includes(normalizeTextLabel(label)) };
 }
 
 export function parseEpisodeStoryText(text) {
@@ -58,12 +69,33 @@ export function parseEpisodeStoryText(text) {
   const unrecognized = new Set();
   let current = null;
   for (const line of text.split(/\r\n|\n|\r/)) {
+    if (line.trim().startsWith("![")) continue;
+    const metadata = line.trim().replace(/^#{1,6}\s*/, "").replace(/\\([.*_])/g, "$1");
+    const seriesHeading = metadata.match(/^CARTHAGO\s*[—–-]\s*S[ÉE]RIE\s+([1-3])\s*$/i);
+    const episodeHeading = metadata.match(/^ÉPISODE\s+(\d+)\s*[—–-]\s*(.+?)\s*$/i);
+    if (seriesHeading || episodeHeading) {
+      const key = seriesHeading ? "series" : "episodeNumber";
+      current = key;
+      recognized.add(key);
+      if (!sections.has(key)) sections.set(key, []);
+      if (seriesHeading) sections.get(key).push(seriesHeading[1]);
+      else {
+        sections.get(key).push(episodeHeading[1]);
+        sections.set("title", [episodeHeading[2].trim()]);
+        recognized.add("title");
+      }
+      continue;
+    }
     const heading = textHeading(line);
     if (heading?.key) {
       current = heading.key;
       recognized.add(current);
       if (!sections.has(current)) sections.set(current, []);
+      if (heading.preserveLabel) sections.get(current).push(`— ${heading.label} —`);
       if (heading.value.trim()) sections.get(current).push(heading.value.trim());
+    } else if (heading?.markdown && heading.numbered) {
+      current = null;
+      if (unrecognized.size < 25) unrecognized.add(heading.label.slice(0, 80));
     } else if (current) {
       sections.get(current).push(line);
     }
@@ -71,9 +103,22 @@ export function parseEpisodeStoryText(text) {
   }
   const readSection = (key) => (sections.get(key) || []).join("\n").trim();
   const fields = { originalStory: text };
-  for (const key of ["title", "cycle", "synopsis", "objective", "cliffhanger", "dates", "events", "roles", "locations", "historicalNotes", "fictionNotes", "effects"]) {
+  for (const key of ["title", "cycle", "synopsis", "objective", "cliffhanger", "dates", "events", "roles", "locations", "historicalNotes", "fictionNotes", "effects", "imageAlt", "trailerTitle", "shootingDay"]) {
     const value = readSection(key);
     if (value) fields[key] = value;
+  }
+
+  const durationText = readSection("durationMinutes");
+  if (durationText) {
+    const duration = durationText.match(/(\d+(?:[.,]\d+)?)\s*(secondes?|seconds?|sec\.?|minutes?|mins?\.?|heures?|hours?|h\.?)/i);
+    if (duration) {
+      const amount = Number(duration[1].replace(",", "."));
+      const unit = duration[2].toLowerCase();
+      fields.durationMinutes = /^(?:s|sec\.?|secondes?|seconds?)$/.test(unit) ? amount / 60 : /^(?:h\.?|heures?|hours?)$/.test(unit) ? amount * 60 : amount;
+    } else {
+      const amount = Number(durationText.trim().match(/^\d+(?:[.,]\d+)?/)?.[0]?.replace(",", "."));
+      if (Number.isFinite(amount)) fields.durationMinutes = amount;
+    }
   }
 
   const seriesText = readSection("series");
