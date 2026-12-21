@@ -29,21 +29,23 @@ const TEXT_LABELS = new Map([
   ["recitoriginal", "sourceStory"], ["histoirecomplete", "sourceStory"], ["texteintegral", "sourceStory"], ["originalstory", "sourceStory"],
   ["recitoriginalintegralconservetelquel", "sourceStory"], ["recitoriginalintegral", "sourceStory"],
   ["synopsis", "synopsis"], ["resume", "synopsis"], ["summary", "synopsis"], ["recit", "synopsis"], ["histoire", "synopsis"],
-  ["resumedetaille", "synopsis"],
+  ["resumedetaille", "synopsis"], ["resumedetaillecomplet", "synopsis"],
+  ["lefilconducteurseraclair", "objective"], ["filconducteur", "objective"],
   ["objectifdramatique", "objective"], ["objectif", "objective"], ["dramaticobjective", "objective"],
   ["dates", "dates"], ["datesetperiodes", "dates"], ["datesperiodes", "dates"], ["repereschronologiques", "dates"], ["chronology", "dates"],
   ["evenements", "events"], ["evenement", "events"], ["events", "events"], ["evenements15pointsessentiels", "events"],
-  ["personnages", "roles"], ["personnage", "roles"], ["roles", "roles"], ["characters", "roles"], ["personnagesetroles", "roles"],
+  ["personnages", "roles"], ["personnage", "roles"], ["roles", "roles"], ["characters", "roles"], ["personnagesetroles", "roles"], ["personnagesetrolesamainteniraupremierplan", "roles"],
   ["lieux", "locations"], ["locations", "locations"], ["lieuxetemplacements", "locations"],
   ["repereshistoriques", "historicalNotes"], ["referenceshistoriques", "historicalNotes"], ["historicalreferences", "historicalNotes"], ["historicalnotes", "historicalNotes"],
   ["fiction", "fictionNotes"], ["fictionetdramatisation", "fictionNotes"], ["fictiondramatisation", "fictionNotes"], ["elementsfictionnels", "fictionNotes"], ["fictionnotes", "fictionNotes"],
   ["effets", "effects"], ["consequences", "effects"], ["effetsetconsequences", "effects"], ["effetsconsequences", "effects"], ["effects", "effects"], ["epicesdramatiques", "effects"],
   ["fin", "cliffhanger"], ["finetrelai", "cliffhanger"], ["finrelai", "cliffhanger"], ["finrelaisverslasuite", "cliffhanger"], ["finrelaiverslasuite", "cliffhanger"], ["cliffhanger", "cliffhanger"],
-  ["imagesetbandeannonce", "media"],
+  ["episodesachevesurdeuximagesparalleles", "cliffhanger"], ["lepisodesachevesurdeuximagesparalleles", "cliffhanger"], ["pointsdecontinuiteaverrouiller", "cliffhanger"],
+  ["imagesetbandeannonce", "media"], ["imagesdereferencepourcettepisode", "media"],
   ["imageprincipale", "imageAlt"], ["descriptionimage", "imageAlt"], ["titrebandeannonce", "trailerTitle"], ["titredebandeannonce", "trailerTitle"],
   ["duree", "durationMinutes"], ["dureeprevue", "durationMinutes"], ["dureeprevueepisode", "durationMinutes"],
   ["journeedetournage", "shootingDay"], ["journeesdetournage", "shootingDay"],
-  ["elementscomplementairesdecivilisationetdeproduction", "historicalNotes"],
+  ["elementscomplementairesdecivilisationetdeproduction", "historicalNotes"], ["reperehistoriquedeproduction", "historicalNotes"],
 ]);
 
 function textHeading(line) {
@@ -56,8 +58,23 @@ function textHeading(line) {
   const rawLabel = match[1].trim();
   const numberedLabel = rawLabel.match(/^\d+(?:\\?\.\d+)*\\?\.\s*(.*)$/);
   const label = (numberedLabel ? numberedLabel[1] : rawLabel).replace(/\\([.*_])/g, "$1").trim();
-  const key = TEXT_LABELS.get(normalizeTextLabel(label));
-  return { key, label, value: colon ? match[2] : "", markdown: Boolean(markdown), numbered: Boolean(numberedLabel), preserveLabel: ["epicesdramatiques", "elementscomplementairesdecivilisationetdeproduction"].includes(normalizeTextLabel(label)) };
+  const normalizedLabel = normalizeTextLabel(label);
+  const key = TEXT_LABELS.get(normalizedLabel)
+    || (normalizedLabel.startsWith("personnagesetroles") ? "roles" : null)
+    || (normalizedLabel.startsWith("imagesdereference") ? "media" : null);
+  const value = (colon ? match[2] : "").trim().replace(/^\*{1,2}\s*/, "").replace(/\s*\*{1,2}$/, "");
+  return { key, label, value, markdown: Boolean(markdown), numbered: Boolean(numberedLabel), preserveLabel: ["epicesdramatiques", "elementscomplementairesdecivilisationetdeproduction"].includes(normalizedLabel) };
+}
+
+function normalizeRoleTable(value) {
+  return value.split("\n").map((line) => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("|")) return line;
+    const cells = trimmed.split("|").slice(1, -1).map((cell) => cell.trim());
+    if (!cells.length || cells.every((cell) => /^:?-{2,}:?$/.test(cell))) return "";
+    if (/^personnage$/i.test(cells[0]) && /^camp$/i.test(cells[1] || "")) return "";
+    return cells.filter(Boolean).join(" — ");
+  }).filter(Boolean).join("\n").trim();
 }
 
 export function parseEpisodeStoryText(text) {
@@ -70,19 +87,26 @@ export function parseEpisodeStoryText(text) {
   let current = null;
   for (const line of text.split(/\r\n|\n|\r/)) {
     if (line.trim().startsWith("![")) continue;
-    const metadata = line.trim().replace(/^#{1,6}\s*/, "").replace(/\\([.*_])/g, "$1");
+    const metadata = line.trim().replace(/^#{1,6}\s*/, "").replace(/\\([.*_])/g, "$1").replace(/^\*{1,2}(.*?)\*{1,2}$/, "$1").trim();
     const seriesHeading = metadata.match(/^CARTHAGO\s*[—–-]\s*S[ÉE]RIE\s+([1-3])\s*$/i);
     const episodeHeading = metadata.match(/^ÉPISODE\s+(\d+)\s*[—–-]\s*(.+?)\s*$/i);
-    if (seriesHeading || episodeHeading) {
+    const episodeTitleHeading = metadata.match(/^ÉPISODE\s*[—–-]\s*(.+?)\s*$/i);
+    if (seriesHeading || episodeHeading || episodeTitleHeading) {
       const key = seriesHeading ? "series" : "episodeNumber";
-      current = key;
-      recognized.add(key);
-      if (!sections.has(key)) sections.set(key, []);
-      if (seriesHeading) sections.get(key).push(seriesHeading[1]);
-      else {
+      if (episodeTitleHeading && !episodeHeading && !seriesHeading) {
+        current = "title";
+        sections.set("title", [episodeTitleHeading[1].trim()]);
+        recognized.add("title");
+      } else {
+        current = key;
+        recognized.add(key);
+        if (!sections.has(key)) sections.set(key, []);
+        if (seriesHeading) sections.get(key).push(seriesHeading[1]);
+        else {
         sections.get(key).push(episodeHeading[1]);
         sections.set("title", [episodeHeading[2].trim()]);
         recognized.add("title");
+        }
       }
       continue;
     }
@@ -99,12 +123,13 @@ export function parseEpisodeStoryText(text) {
     } else if (current) {
       sections.get(current).push(line);
     }
-    if (heading && !heading.key && unrecognized.size < 25) unrecognized.add(heading.label.slice(0, 80));
+    if (heading?.markdown && !heading.key && unrecognized.size < 25) unrecognized.add(heading.label.slice(0, 80));
   }
   const readSection = (key) => (sections.get(key) || []).join("\n").trim();
   const fields = { originalStory: text };
   for (const key of ["title", "cycle", "synopsis", "objective", "cliffhanger", "dates", "events", "roles", "locations", "historicalNotes", "fictionNotes", "effects", "imageAlt", "trailerTitle", "shootingDay"]) {
-    const value = readSection(key);
+    const rawValue = readSection(key);
+    const value = key === "roles" ? normalizeRoleTable(rawValue) : rawValue;
     if (value) fields[key] = value;
   }
 

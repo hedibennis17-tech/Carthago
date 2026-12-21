@@ -178,6 +178,49 @@ test("le dossier Markdown joint mappe ses titres numérotés, ses sous-rubriques
   assert.equal("imageGallery" in result.fields, false, "une image externe de Markdown n’est pas prise à tort pour un téléversement média");
 });
 
+test("le format Markdown gras réellement enregistré pour l’épisode 4 mappe le récit, le fil conducteur et le tableau des rôles", () => {
+  const source = [
+    "Bro, cette nouvelle partie devient l’épisode de préparation de la guerre d’Agrigente.",
+    "Le fil conducteur sera clair : **Rome avance sur terre et Carthage mobilise sa flotte.**",
+    "# **ÉPISODE — LES LOUPS DE CARTHAGE**",
+    "## **Résumé détaillé complet**",
+    "Après plusieurs semaines de campagne, Hiéron II conclut une alliance avec Rome.",
+    "### **Rome construit sa puissance terrestre**",
+    "Les consuls consolident les routes et préparent leur progression vers Agrigente.",
+    "### **Carthage prépare sa revanche**",
+    "Hannibal Gisco recrute des mercenaires pour défendre les positions carthaginoises.",
+    "**L’épisode s’achève sur deux images parallèles :**",
+    "- Les légions romaines se mettent en marche vers Agrigente.",
+    "- Les navires carthaginois chargent les troupes et les provisions.",
+    "## **Personnages et rôles à maintenir au premier plan**",
+    "| Personnage | Camp | Fonction dans cet épisode |",
+    "| ---------------- | -------- | ------------------------- |",
+    "| Hamilcar Barca | Carthage | Prépare la défense de la cité |",
+    "| Hannibal Gisco | Carthage | Organise le recrutement |",
+    "## **Points de continuité à verrouiller**",
+    "Hanno le général et Hannon le suffète sont deux personnages distincts.",
+    "## **Images de référence pour cet épisode**",
+    "[Une référence visuelle](https://example.test/image.jpg)",
+    "Repère historique de production : l’alliance de Hiéron II et la campagne d’Agrigente appartiennent à la première guerre punique.",
+  ].join("\n");
+  const result = parseEpisodeStoryText(source);
+
+  assert.equal(result.structured, true);
+  assert.equal(result.fields.title, "LES LOUPS DE CARTHAGE");
+  assert.match(result.fields.objective, /Rome avance sur terre/);
+  assert.match(result.fields.synopsis, /Hiéron II conclut une alliance/);
+  assert.match(result.fields.synopsis, /progression vers Agrigente/);
+  assert.doesNotMatch(result.fields.synopsis, /Hamilcar Barca/);
+  assert.match(result.fields.roles, /Hamilcar Barca — Carthage — Prépare la défense/);
+  assert.match(result.fields.roles, /Hannibal Gisco — Carthage/);
+  assert.doesNotMatch(result.fields.roles, /\|[- ]+\|/);
+  assert.match(result.fields.cliffhanger, /légions romaines se mettent en marche/);
+  assert.match(result.fields.cliffhanger, /deux personnages distincts/);
+  assert.match(result.fields.historicalNotes, /première guerre punique/);
+  assert.equal(result.fields.originalStory, source);
+  assert.equal("imageGallery" in result.fields, false);
+});
+
 test("un TXT libre est accepté et conservé intégralement sans inventer de catégories", () => {
   const source = "  Récit libre sans étiquette.\r\nUne seconde ligne, inchangée.\n";
   const result = parseEpisodeStoryText(source);

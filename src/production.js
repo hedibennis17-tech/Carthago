@@ -689,7 +689,7 @@ function openEditor(moduleId, recordId = null) {
     const value = record?.[item.key] ?? legacyCharacterValue ?? defaultFieldValue(definition, item);
     return renderInput(item, value, `field-${moduleId}-${index}`, moduleId);
   }).join("");
-  const storyImport = moduleId === "episodes" ? `<section class="episode-story-import"><div class="episode-story-import-head"><div><strong>${escapeHtml(TEXT.importEpisodeStory)}</strong><p>${escapeHtml(TEXT.episodeStoryImportHelp)}</p></div><div class="episode-story-controls"><label class="media-file-picker">${escapeHtml(t("Choisir JSON ou TXT", "Choose JSON or TXT"))}<input type="file" accept=".json,.txt,application/json,text/plain" data-episode-story-file/></label><button class="button-secondary" type="button" data-extract-episode-story disabled>${escapeHtml(TEXT.analyzeEpisodeStory)}</button></div></div><a class="episode-story-template" href="/templates/carthago-episode-v1.json" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle JSON", "JSON template"))} ↗</a><span aria-hidden="true"> · </span><a class="episode-story-template" href="/templates/carthago-episode-v1.txt" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle TXT", "TXT template"))} ↗</a><p class="episode-story-import-status" data-episode-story-status aria-live="polite"></p><div class="story-import-preview" data-episode-story-preview hidden></div></section>` : "";
+  const storyImport = moduleId === "episodes" ? `<section class="episode-story-import"><div class="episode-story-import-head"><div><strong>${escapeHtml(TEXT.importEpisodeStory)}</strong><p>${escapeHtml(TEXT.episodeStoryImportHelp)}</p></div><div class="episode-story-controls"><label class="media-file-picker">${escapeHtml(t("Choisir JSON ou TXT", "Choose JSON or TXT"))}<input type="file" accept=".json,.txt,application/json,text/plain" data-episode-story-file/></label><button class="button-secondary" type="button" data-extract-episode-story disabled>${escapeHtml(TEXT.analyzeEpisodeStory)}</button><button class="button-secondary" type="button" data-extract-stored-episode-story ${record?.originalStory ? "" : "disabled"}>${escapeHtml(t("Réextraire le TXT déjà enregistré", "Re-extract the saved story text"))}</button></div></div><a class="episode-story-template" href="/templates/carthago-episode-v1.json" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle JSON", "JSON template"))} ↗</a><span aria-hidden="true"> · </span><a class="episode-story-template" href="/templates/carthago-episode-v1.txt" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle TXT", "TXT template"))} ↗</a><p class="episode-story-import-status" data-episode-story-status aria-live="polite"></p><div class="story-import-preview" data-episode-story-preview hidden></div></section>` : "";
   dialog.innerHTML = `<form method="dialog" id="record-form" class="dialog-inner"><div class="dialog-head"><div><h2 id="dialog-title">${escapeHtml(record ? TEXT.editTitle : TEXT.addTitle)} · ${escapeHtml(optionLabel(definition.label))}</h2><p>${escapeHtml(TEXT.formNote)}</p></div><button class="dialog-close" type="button" data-close-dialog aria-label="${escapeHtml(TEXT.cancel)}">×</button></div>${storyImport}<div class="form-grid">${fields}</div><div class="dialog-actions"><button class="button-danger small-button" type="button" data-dialog-delete ${record ? "" : "hidden"}>${escapeHtml(TEXT.delete)}</button><div class="dialog-actions-right"><button class="button-secondary" type="button" data-close-dialog>${escapeHtml(TEXT.cancel)}</button><button class="button-primary" type="submit">${escapeHtml(record ? TEXT.save : TEXT.create)}</button></div></div></form>`;
   const form = $("#record-form", dialog);
   let uploadingMedia = false;
@@ -757,7 +757,14 @@ function openEditor(moduleId, recordId = null) {
       if (status) status.textContent = error.message;
     } finally {
       if (filePicker) filePicker.disabled = false;
-      if (button) { button.disabled = !selectedEpisodeStoryFile || selectedEpisodeStoryFile.size > 10 * 1024 * 1024; button.textContent = TEXT.analyzeEpisodeStory; }
+      if (button) {
+        button.disabled = button.hasAttribute("data-extract-stored-episode-story")
+          ? !form.elements.namedItem("originalStory")?.value
+          : !selectedEpisodeStoryFile || selectedEpisodeStoryFile.size > 10 * 1024 * 1024;
+        button.textContent = button.hasAttribute("data-extract-stored-episode-story")
+          ? t("Réextraire le TXT déjà enregistré", "Re-extract the saved story text")
+          : TEXT.analyzeEpisodeStory;
+      }
     }
   }
   form.querySelectorAll("[data-media-url]").forEach((control) => control.addEventListener("input", () => {
@@ -898,6 +905,18 @@ function openEditor(moduleId, recordId = null) {
     if (await persist(next)) dialog.close();
   });
   form.addEventListener("click", async (event) => {
+    const extractStoredStory = event.target.closest("[data-extract-stored-episode-story]");
+    if (extractStoredStory) {
+      const control = form.elements.namedItem("originalStory");
+      const storedText = control && exactOriginalStory !== null && control.value === displayedOriginalStory ? exactOriginalStory : control?.value || "";
+      const status = form.querySelector("[data-episode-story-status]");
+      if (!storedText) {
+        if (status) status.textContent = t("Aucun texte original n’est enregistré dans cette fiche.", "No original story text is saved in this record.");
+        return;
+      }
+      await extractEpisodeStory(new File([storedText], "episode-original.txt", { type: "text/plain" }), extractStoredStory);
+      return;
+    }
     const extractStory = event.target.closest("[data-extract-episode-story]");
     if (extractStory) {
       if (!selectedEpisodeStoryFile) {
