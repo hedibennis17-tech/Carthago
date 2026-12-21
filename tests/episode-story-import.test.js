@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createDemoStore, updateRecord } from "../src/production-data.js";
 import { EPISODE_STORY_FORMAT, EPISODE_STORY_TEXT_FORMAT, parseEpisodeStoryJson, parseEpisodeStoryText } from "../src/episode-story-import.js";
 import { sanitizePublicRecord } from "../src/public-fields.js";
+import { validateRecord } from "../api/_lib/validation.js";
 
 const sample = (episode = {}) => JSON.stringify({
   format: EPISODE_STORY_FORMAT,
@@ -186,6 +187,29 @@ test("l’application des valeurs proposées conserve les médias, l’ordre, le
   assert.deepEqual(next.records.episodes.filter((episode) => episode.id !== target.id), otherEpisodes);
   assert.deepEqual(next.records.scenes, scenesBefore);
   assert.equal(original.title, target.title);
-  assert.equal(sanitizePublicRecord("episodes", updated).originalStory, undefined);
-  assert.equal(sanitizePublicRecord("episodes", updated).events, undefined);
+  assert.equal(sanitizePublicRecord("episodes", updated).originalStory, "Récit source conservé.");
+  assert.equal(sanitizePublicRecord("episodes", updated).events, "Événement de test — Conséquence narrative — incertain");
+});
+
+test("le parcours TXT → fiche sauvegardée → projection publique conserve toutes les catégories et les récits longs", () => {
+  const longText = `Récit original intégral :\n${"Le récit se poursuit sans être tronqué. ".repeat(650)}`;
+  const source = [
+    "Série : Série 1", "Numéro d’épisode : 2", "Titre : Épisode TXT de contrôle", "Cycle narratif : Cycle de contrôle",
+    "Synopsis :", "Résumé conservé.", "Objectif dramatique :", "Objectif conservé.", "Dates et périodes :", "264 av. J.-C.",
+    "Événements :", "La traversée commence.", "Personnages :", "Hamilcar — général", "Lieux :", "Messine",
+    "Repères historiques :", "Intervention romaine.", "Fiction et dramatisation :", "Scène privée inventée.",
+    "Effets et conséquences :", "La tension augmente.", "Cliffhanger :", "Les navires approchent.", longText,
+  ].join("\n");
+  const parsed = parseEpisodeStoryText(source);
+  const store = createDemoStore();
+  const target = store.records.episodes.find((episode) => episode.series === "1" && episode.episodeNumber === 2);
+  const merged = updateRecord(store, "episodes", target.id, parsed.fields).records.episodes.find((episode) => episode.id === target.id);
+  const saved = validateRecord("episodes", merged);
+  const published = sanitizePublicRecord("episodes", saved);
+
+  for (const key of ["title", "cycle", "synopsis", "objective", "originalStory", "roles", "locations", "dates", "events", "historicalNotes", "fictionNotes", "effects", "cliffhanger"]) {
+    assert.equal(published[key], saved[key], `${key} doit être conservé à travers la validation et la projection publique`);
+  }
+  assert.ok(published.originalStory.length > 20_000);
+  assert.equal(published.originalStory, source);
 });

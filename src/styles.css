@@ -83,3 +83,19 @@
 .character-empty-state{margin:0;padding:18px;background:rgba(255,253,248,.65);border:1px dashed var(--line);font-size:10px;color:#657174}
 @media(max-width:900px){.character-camp-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){.character-camp-cards{grid-template-columns:minmax(0,1fr)}.character-card summary{padding:12px}.character-portrait{width:200px;height:200px}}
+
+
+/* Episode records: distinct, readable category panels mirroring the admin import colors. */
+.episode-info-card{margin:0;padding:12px 14px;border:1px solid transparent;border-left-width:3px;min-width:0;background:rgba(255,253,248,.62)}
+.episode-info-card .detail-label{display:block}
+.episode-info-card p{white-space:pre-line;overflow-wrap:anywhere}
+.episode-info--narrative{background:#eaf4f1;border-color:#cbe1d9;border-left-color:#43816e}
+.episode-info--original{background:#e7f0ed;border-color:#c4d9d1;border-left-color:#315f50}
+.episode-info--chronology{background:#fbf2df;border-color:#ead9ad;border-left-color:#b38330}
+.episode-info--characters{background:#f1edf7;border-color:#ddd2eb;border-left-color:#7960a3}
+.episode-info--locations{background:#edf3e8;border-color:#d2dfc3;border-left-color:#678348}
+.episode-info--history{background:#e2e9de;border-color:#cbd8cb;border-left-color:#426050}
+.episode-info--fiction{background:#f8eaf0;border-color:#ebced8;border-left-color:#a65f7b}
+.episode-info--effects{background:#f8ece7;border-color:#e9cec3;border-left-color:#ad634a}
+.episode-info--handoff{margin-top:16px;background:#eee9dd;border-color:#ddd5c5;border-left-color:var(--copper)}
+.episode-production-meta{margin-top:12px!important;font-size:9px!important;color:#747a75!important;letter-spacing:.04em}

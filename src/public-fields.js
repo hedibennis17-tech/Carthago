@@ -1,6 +1,6 @@
 export const PUBLIC_FIELDS = Object.freeze({
   series: ["id", "series", "name", "historicalName", "years", "logline", "arc", "targetEpisodes", "targetMinutes", "imageUrl", "imageAlt", "status"],
-  episodes: ["id", "series", "title", "episodeNumber", "displayOrder", "cycle", "synopsis", "objective", "roles", "locations", "historicalNotes", "fictionNotes", "cliffhanger", "imageUrl", "imageGallery", "imageAlt", "trailerUrl", "trailerTitle", "durationMinutes", "status"],
+  episodes: ["id", "series", "title", "episodeNumber", "displayOrder", "cycle", "synopsis", "objective", "originalStory", "roles", "locations", "dates", "events", "historicalNotes", "fictionNotes", "effects", "cliffhanger", "imageUrl", "imageGallery", "imageAlt", "trailerUrl", "trailerTitle", "durationMinutes", "shootingDay", "status"],
   scenes: ["id", "series", "sceneCode", "episodeRef", "sequence", "heading", "timeOfDay", "estimatedMinutes", "characters", "extras", "departments", "sourceSceneNumber", "sourceVariant", "alignmentNote", "continuity", "imageUrl", "imageAlt", "status"],
   characters: ["id", "series", "name", "camp", "characterType", "roleLevel", "function", "rank", "biography", "chronology", "appearance", "costumeRefs", "propWeaponRefs", "presence", "relations", "historicalStatus", "imageUrl", "imageAlt", "status"],
   casting: ["id", "series", "character", "kind", "roleDescription", "episodeRefs"],
@@ -24,7 +24,6 @@ const PHONE = /(?<![A-Z0-9])(?:\+?\d[\d ().-]{7,}\d)(?![A-Z0-9])/gi;
 
 export function redactPublicText(value) {
   return String(value)
-    .slice(0, 20_000)
     .replace(EMAIL, "[coordonnée masquée]")
     .replace(PHONE, "[numéro masqué]");
 }

@@ -59,17 +59,28 @@ function fromAdminEpisode(record) {
     cycle: value("cycle", fallback.cycle),
     synopsis: value("synopsis", fallback.synopsis),
     objective: value("objective", fallback.objective),
+    originalStory: value("originalStory"),
     roles: episodeRoles(value("roles", fallback.roles || [])),
     locations: value("locations"),
+    dates: value("dates"),
+    events: value("events"),
     history: value("historicalNotes", fallback.history),
     fiction: value("fictionNotes", fallback.fiction),
+    effects: value("effects"),
     cliff: value("cliffhanger", fallback.cliff),
+    durationMinutes: value("durationMinutes"),
+    shootingDay: value("shootingDay"),
     imageUrl: value("imageUrl"),
     imageGallery: episodeGallery(value("imageGallery", fallback.imageGallery || [])),
     imageAlt: value("imageAlt", value("title", fallback.title)),
     trailerUrl: value("trailerUrl"),
     trailerTitle: value("trailerTitle"),
   };
+}
+
+function episodeInfo(label, value, category) {
+  if (value === undefined || value === null || value === "") return "";
+  return `<section class="episode-info-card episode-info--${category}"><span class="detail-label">${label}</span><p>${escapeHtml(value)}</p></section>`;
 }
 
 function safePublicMediaUrl(value) {
@@ -86,7 +97,7 @@ function renderEpisodes() {
     return orderA - orderB || a.number - b.number;
   });
   const normalized = searchTerm.trim().toLocaleLowerCase("fr");
-  const visible = allInSeries.filter((episode) => !normalized || [episode.title,episode.cycle,episode.synopsis,episode.objective,episode.cliff,episode.history,episode.fiction,episode.locations,...episode.roles].join(" ").toLocaleLowerCase("fr").includes(normalized));
+  const visible = allInSeries.filter((episode) => !normalized || [episode.title,episode.cycle,episode.synopsis,episode.objective,episode.originalStory,episode.cliff,episode.history,episode.fiction,episode.effects,episode.events,episode.dates,episode.locations,...episode.roles].join(" ").toLocaleLowerCase("fr").includes(normalized));
   resultsNote.textContent = normalized ? `${visible.length} résultat${visible.length === 1 ? "" : "s"} sur ${allInSeries.length} épisodes de la série ${selectedSeries}.` : `Série ${selectedSeries} · ${visible.length} épisodes · sélectionnez une fiche pour voir son objectif, ses rôles et ses repères.`;
   if (!visible.length) {
     episodeList.innerHTML = `<div class="empty-state"><strong>Aucun épisode ne correspond.</strong><p>Essayez un nom, un lieu ou une autre formulation.</p></div>`;
@@ -102,20 +113,26 @@ function renderEpisodes() {
     const gallery = galleryImages.length ? `<div class="episode-public-gallery">${galleryImages.map((url, index) => `<img src="${escapeHtml(url)}" alt="${escapeHtml(`${episode.title} — image ${index + 1}`)}" loading="lazy" decoding="async"/>`).join("")}</div>` : "";
     const trailerPath = trailerUrl ? new URL(trailerUrl).pathname : "";
     const trailer = trailerUrl ? `<div class="episode-public-trailer"><span class="detail-label">${escapeHtml(episode.trailerTitle || "Bande-annonce")}</span>${/\.(?:mp4|webm|mov)$/i.test(trailerPath) ? `<video controls playsinline preload="metadata"><source src="${escapeHtml(trailerUrl)}"/></video>` : `<p><a href="${escapeHtml(trailerUrl)}" target="_blank" rel="noopener noreferrer">Voir la bande-annonce ↗</a></p>`}</div>` : "";
-    const locations = episode.locations ? `<div><span class="detail-label">Lieux / emplacements</span><p>${escapeHtml(episode.locations)}</p></div>` : "";
+    const duration = episode.durationMinutes ? `${escapeHtml(episode.durationMinutes)} min` : "";
+    const productionMeta = [duration, episode.shootingDay ? `Tournage : ${escapeHtml(episode.shootingDay)}` : ""].filter(Boolean).join(" · ");
     return `
     <details class="episode-card">
       <summary><span class="episode-index"><b class="episode-number">${String(episode.number).padStart(2,"0")}</b><small class="episode-rank">RANG ${rank} / ${allInSeries.length}</small></span><span class="episode-title-group"><span class="episode-cycle">${escapeHtml(episode.cycle)}</span><strong>${escapeHtml(episode.title)}</strong><span class="episode-summary">${escapeHtml(synopsisExcerpt)}</span></span><span class="episode-chevron" aria-hidden="true">+</span></summary>
       <div class="episode-detail">
-        <div class="episode-long-summary"><span class="detail-label">Résumé complet</span><p>${escapeHtml(episode.synopsis)}</p></div>
+        ${episodeInfo("Résumé détaillé", episode.synopsis, "narrative")}
+        ${episodeInfo("Récit original intégral", episode.originalStory, "original")}
         <div class="episode-detail-grid">
-          <div><span class="detail-label">Objectif dramatique</span><p>${escapeHtml(episode.objective)}</p></div>
-          <div><span class="detail-label">Rôles actifs</span><p>${episode.roles.map(escapeHtml).join(" · ")}</p></div>
-          ${locations}
-          <div><span class="detail-label"><span class="tag tag-history">Ancrage historique</span></span><p>${escapeHtml(episode.history)}</p></div>
-          <div><span class="detail-label"><span class="tag tag-fiction">Fiction / dramatisation</span></span><p>${escapeHtml(episode.fiction)}</p></div>
+          ${episodeInfo("Objectif dramatique", episode.objective, "narrative")}
+          ${episodeInfo("Personnages / rôles", episode.roles.join("\n"), "characters")}
+          ${episodeInfo("Lieux / emplacements", episode.locations, "locations")}
+          ${episodeInfo("Dates / périodes", episode.dates, "chronology")}
+          ${episodeInfo("Événements", episode.events, "chronology")}
+          ${episodeInfo("Repères historiques", episode.history, "history")}
+          ${episodeInfo("Fiction / dramatisation", episode.fiction, "fiction")}
+          ${episodeInfo("Effets / conséquences", episode.effects, "effects")}
         </div>
-        <div class="episode-cliff"><span>Fin d’épisode / relais</span><p>${escapeHtml(episode.cliff)}</p></div>
+        ${episodeInfo("Fin d’épisode / relais", episode.cliff, "handoff")}
+        ${productionMeta ? `<p class="episode-production-meta">${productionMeta}</p>` : ""}
         ${image}${gallery}${trailer}
       </div>
     </details>`;

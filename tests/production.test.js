@@ -114,6 +114,18 @@ test("les personnages publics lisent les fiches admin et le module conserve Modi
   assert.match(adminApp, /closest\("\[data-delete\]"\)/);
 });
 
+test("l’accueil mappe les champs épisode enrichis et leur applique des panneaux colorés", () => {
+  const publicApp = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  for (const field of ["originalStory", "dates", "events", "effects", "durationMinutes", "shootingDay"]) {
+    assert.match(publicApp, new RegExp(`${field}: value\\("${field}"\\)`));
+    assert.match(publicApp, new RegExp(`episode\\.${field}`));
+  }
+  for (const category of ["narrative", "original", "chronology", "characters", "locations", "history", "fiction", "effects", "handoff"]) {
+    assert.ok(styles.includes(`.episode-info--${category}`), `style public coloré pour ${category}`);
+  }
+});
+
 test("l’ordre des épisodes peut être déplacé sans changer leur numéro et reste limité à la série", () => {
   let store = createDemoStore();
   const firstId = store.records.episodes.find((episode) => episode.series === "1" && episode.episodeNumber === 1).id;

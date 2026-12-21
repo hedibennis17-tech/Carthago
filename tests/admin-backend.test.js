@@ -357,7 +357,7 @@ test("la projection publique couvre les 18 rubriques et exclut le Script Studio 
   assert.equal(Object.keys(PUBLIC_FIELDS).length, 18);
   assert.deepEqual(new Set(Object.keys(PUBLIC_FIELDS)), new Set(MODULES.filter(({ id }) => id !== "script_studio").map(({ id }) => id)));
   const privateFields = {
-    series: ["producerNotes"], episodes: ["shootingDay"], scenes: ["location", "sourceRef", "approvals", "safetyStatus"],
+    series: ["producerNotes"], scenes: ["location", "sourceRef", "approvals", "safetyStatus"],
     characters: ["performer", "availability", "sourceNotes"], casting: ["performer", "availability", "attendance", "contractStatus", "notes"],
     units: ["leader", "estimatedSize", "notes"], costumes: ["costumeCode", "size", "duplicateCount", "custodian", "condition"],
     props: ["quantity", "responsible", "storage", "transportPlan", "inspectionDate", "safetyStatus"],
