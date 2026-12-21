@@ -724,10 +724,12 @@ function openEditor(moduleId, recordId = null) {
       if (!diagnostic) throw new Error(TEXT.episodeStoryDiagnosticUnavailable);
       if (!response.ok || !diagnostic.ok) throw new Error(diagnostic.error || TEXT.episodeStoryDiagnosticUnavailable);
       const currentValues = Object.fromEntries(definition.fields.map((item) => [item.key, form.elements.namedItem(item.key)?.value ?? ""]));
+      const appliedFieldKeys = [];
       for (const [key, value] of Object.entries(diagnostic.parsed.fields || {})) {
         const control = form.elements.namedItem(key);
         if (!control) continue;
         control.value = String(value);
+        appliedFieldKeys.push(key);
         if (key === "originalStory") {
           exactOriginalStory = value;
           displayedOriginalStory = control.value;
@@ -738,10 +740,17 @@ function openEditor(moduleId, recordId = null) {
         const { mappedFieldCount, unrecognizedHeadings = [] } = diagnostic.analysis;
         const formatLabel = `${t("Format reconnu", "Recognized format")}: ${diagnostic.analysis.sourceFormat || diagnostic.parsed.format}.`;
         const countLabel = `${mappedFieldCount} ${t("champ(s) de fiche détecté(s)", "record field(s) detected")}.`;
+        const mappings = diagnostic.analysis.fieldMappings || [];
+        const appliedLabel = mappings.filter(({ field: key }) => appliedFieldKeys.includes(key)).map(({ field: key, characterCount }) => {
+          const label = definition.fields.find((item) => item.key === key)?.label?.[lang] || key;
+          return `${label}${Number.isInteger(characterCount) ? ` (${characterCount} ${t("caractères", "characters")})` : ""}`;
+        });
+        const missingLabel = mappings.filter(({ field: key }) => !appliedFieldKeys.includes(key)).map(({ field: key }) => key);
+        const mappingLabel = ` ${t("Champs réellement remplis", "Fields actually filled")}: ${appliedLabel.join(", ") || t("aucun", "none")}.${missingLabel.length ? ` ${t("Contrôles introuvables", "Controls not found")}: ${missingLabel.join(", ")}.` : ""}`;
         const unknownLabel = unrecognizedHeadings.length ? ` ${t("En-têtes non reconnus", "Unrecognized headings")}: ${unrecognizedHeadings.join(", ")}.` : "";
         status.textContent = isTextFile
-          ? `${diagnostic.analysis.structured ? TEXT.episodeStoryTextImported : TEXT.episodeStoryTextPlain} ${formatLabel} ${countLabel}${unknownLabel}`
-          : `${TEXT.episodeStoryImported} ${formatLabel} ${countLabel}`;
+          ? `${diagnostic.analysis.structured ? TEXT.episodeStoryTextImported : TEXT.episodeStoryTextPlain} ${formatLabel} ${countLabel}${mappingLabel}${unknownLabel}`
+          : `${TEXT.episodeStoryImported} ${formatLabel} ${countLabel}${mappingLabel}`;
       }
     } catch (error) {
       if (preview) { preview.hidden = true; preview.replaceChildren(); }

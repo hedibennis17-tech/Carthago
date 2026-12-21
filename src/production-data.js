@@ -79,10 +79,6 @@ export const MODULES = [
     field("title", "Titre", "Title", "text", null, true),
     field("episodeNumber", "Numéro dans la série", "Episode number", "number", null, true),
     { ...field("displayOrder", "Ordre d’affichage", "Display order", "number"), hidden: true },
-    field("cycle", "Cycle narratif", "Story cycle"),
-    field("synopsis", "Résumé détaillé", "Expanded synopsis", "textarea"),
-    field("objective", "Objectif dramatique", "Dramatic objective", "textarea"),
-    field("originalStory", "Récit original intégral — conservé tel quel", "Original story — kept verbatim", "textarea"),
     field("roles", "Personnages / rôles (un par ligne)", "Characters / roles (one per line)", "textarea"),
     field("locations", "Lieux / emplacements (un par ligne)", "Locations (one per line)", "textarea"),
     field("dates", "Dates / périodes", "Dates / periods", "textarea"),
@@ -98,6 +94,11 @@ export const MODULES = [
     field("trailerTitle", "Titre de la bande-annonce", "Trailer title", "text"),
     field("durationMinutes", "Durée prévue (min)", "Planned runtime (min)", "number"),
     field("shootingDay", "Journée(s) de tournage", "Shoot day(s)"),
+    statusField,
+    field("cycle", "Cycle narratif", "Story cycle"),
+    field("synopsis", "Résumé détaillé", "Expanded synopsis", "textarea"),
+    field("objective", "Objectif dramatique", "Dramatic objective", "textarea"),
+    field("originalStory", "Récit original intégral — conservé tel quel", "Original story — kept verbatim", "textarea"),
   ], ["episodeNumber", "cycle", "objective"]),
 
   moduleDef("scenes", { fr: "Scènes", en: "Scenes" }, { fr: "Fiches de scène reliées aux départements, lieux, rôles, accessoires, costumes et validations.", en: "Scene breakdowns linked to departments, locations, roles, props, costumes, and approvals." }, "sceneCode", [

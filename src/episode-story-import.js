@@ -5,13 +5,13 @@ export const EPISODE_STORY_JSON_FORMATS = Object.freeze([EPISODE_STORY_FORMAT, E
 
 export const EPISODE_STORY_CATEGORIES = Object.freeze([
   { id: "identity", label: { fr: "Identité de l’épisode", en: "Episode identity" }, fields: ["series", "episodeNumber", "title", "cycle", "status"] },
-  { id: "narrative", label: { fr: "Récit et objectif dramatique", en: "Story and dramatic objective" }, fields: ["synopsis", "objective", "originalStory"] },
   { id: "chronology", label: { fr: "Dates, événements et repères historiques", en: "Dates, events, and historical references" }, fields: ["dates", "events", "historicalNotes"] },
   { id: "characters", label: { fr: "Personnages", en: "Characters" }, fields: ["roles"] },
   { id: "locations", label: { fr: "Lieux", en: "Locations" }, fields: ["locations"] },
   { id: "fiction", label: { fr: "Fiction et dramatisation", en: "Fiction and dramatization" }, fields: ["fictionNotes"] },
   { id: "effects", label: { fr: "Effets, conséquences et fin", en: "Effects, consequences, and ending" }, fields: ["effects", "cliffhanger"] },
   { id: "production", label: { fr: "Images et informations de production", en: "Images and production information" }, fields: ["imageAlt", "trailerTitle", "durationMinutes", "shootingDay"] },
+  { id: "narrative", label: { fr: "Récit et objectif dramatique", en: "Story and dramatic objective" }, fields: ["synopsis", "objective", "originalStory"] },
 ]);
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);

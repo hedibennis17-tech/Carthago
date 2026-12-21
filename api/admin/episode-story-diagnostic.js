@@ -43,6 +43,17 @@ function summarize(type, bytes, text, parsed) {
     label: category.label.fr,
     fields: category.fields.filter((key) => Object.hasOwn(parsed.fields, key)),
   })).filter((category) => category.fields.length > 0);
+  const fieldMappings = fields.map((key) => {
+    const value = parsed.fields[key];
+    const category = EPISODE_STORY_CATEGORIES.find((item) => item.fields.includes(key));
+    return {
+      field: key,
+      category: category?.id || "uncategorized",
+      populated: value !== undefined && value !== null && value !== "",
+      valueType: Array.isArray(value) ? "array" : typeof value,
+      characterCount: typeof value === "string" ? value.length : null,
+    };
+  });
   return {
     sourceType: type,
     sourceFormat: parsed.sourceFormat || parsed.format,
@@ -55,6 +66,7 @@ function summarize(type, bytes, text, parsed) {
     mappedFieldCount: mappedFields.length,
     fieldKeys: fields,
     categories,
+    fieldMappings,
     persisted: false,
   };
 }

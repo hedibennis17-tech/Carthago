@@ -40,6 +40,13 @@ test("le prototype démarre avec trois séries, 90 épisodes, des personnages et
   assert.equal(getScopedRecords(store, "research", "2").length, store.records.research.length);
 });
 
+test("le bloc récit et objectif dramatique est ordonné en bas du formulaire épisode", () => {
+  const keys = MODULES.find((module) => module.id === "episodes").fields.map(({ key }) => key);
+  assert.deepEqual(keys.slice(-4), ["cycle", "synopsis", "objective", "originalStory"]);
+  assert.ok(keys.indexOf("roles") < keys.indexOf("cycle"));
+  assert.ok(keys.indexOf("shootingDay") < keys.indexOf("cycle"));
+});
+
 test("le casting de la série 1 est organisé par camp, type et niveau de rôle", () => {
   assert.ok(SERIES_ONE_CAST.length >= 70);
   assert.equal(new Set(SERIES_ONE_CAST.map(({ id }) => id)).size, SERIES_ONE_CAST.length);

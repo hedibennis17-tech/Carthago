@@ -171,6 +171,36 @@ test("le diagnostic d’import d’épisode exige une session et annonce ses for
   }
 });
 
+test("le diagnostic du TXT Markdown joint mappe le résumé, l’objectif et les catégories sans sauvegarder", async () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  process.env.SESSION_SECRET = "episode-story-real-txt-secret-at-least-32-characters";
+  const sessionResponse = mockResponse();
+  setSession(sessionResponse, "admin@example.test");
+  const cookie = sessionResponse.headers["Set-Cookie"].split(";")[0];
+  const source = readFileSync("/home/ubuntu/upload/pasted_content.txt", "utf8");
+  try {
+    const response = mockResponse();
+    await episodeStoryDiagnosticHandler({
+      method: "POST",
+      headers: { host: "carthago.test", origin: "https://carthago.test", cookie, "content-type": "text/plain; charset=utf-8" },
+      query: { type: "txt" },
+      body: source,
+    }, response);
+    assert.equal(response.statusCode, 200);
+    const report = JSON.parse(response.body);
+    assert.equal(report.analysis.persisted, false);
+    assert.equal(report.analysis.mappedFieldCount, 17);
+    assert.match(report.parsed.fields.synopsis, /^Après la traversée nocturne/);
+    assert.match(report.parsed.fields.objective, /^Faire basculer la crise/);
+    assert.equal(report.parsed.fields.originalStory, source);
+    assert.ok(report.analysis.fieldMappings.find(({ field }) => field === "synopsis").characterCount > 1000);
+    assert.ok(report.analysis.fieldMappings.find(({ field }) => field === "objective").characterCount > 100);
+    assert.deepEqual(report.analysis.categories.at(-1).fields, ["synopsis", "objective", "originalStory"]);
+  } finally {
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET; else process.env.SESSION_SECRET = previousSecret;
+  }
+});
+
 test("le diagnostic d’upload analyse le vrai TXT et renvoie le nombre de champs sans persister", async () => {
   const previousSecret = process.env.SESSION_SECRET;
   process.env.SESSION_SECRET = "episode-story-post-secret-at-least-32-characters-long";
@@ -194,7 +224,11 @@ test("le diagnostic d’upload analyse le vrai TXT et renvoie le nombre de champ
     assert.equal(report.analysis.structured, true);
     assert.equal(report.analysis.mappedFieldCount, 2);
     assert.deepEqual(report.analysis.fieldKeys, ["originalStory", "title", "roles"]);
-    assert.deepEqual(report.analysis.categories.map(({ id }) => id), ["identity", "narrative", "characters"]);
+    assert.deepEqual(report.analysis.categories.map(({ id }) => id), ["identity", "characters", "narrative"]);
+    assert.deepEqual(report.analysis.fieldMappings.map(({ field, category }) => [field, category]), [
+      ["originalStory", "narrative"], ["title", "identity"], ["roles", "characters"],
+    ]);
+    assert.equal(report.analysis.fieldMappings.find(({ field }) => field === "originalStory").characterCount, source.length);
     assert.equal(report.analysis.persisted, false);
     assert.equal(report.parsed.fields.originalStory, source);
   } finally {
@@ -527,6 +561,9 @@ test("l’import d’histoire appelle le diagnostic et rend visibles champs et e
   assert.match(source, /fetch\(`\/api\/admin\/episode-story-diagnostic\?type=\$\{type\}`/);
   assert.match(source, /"Content-Type": "text\/plain; charset=utf-8"/);
   assert.match(source, /mappedFieldCount/);
+  assert.match(source, /fieldMappings/);
+  assert.match(source, /appliedFieldKeys/);
+  assert.match(source, /Contrôles introuvables/);
   assert.match(source, /unrecognizedHeadings/);
   assert.match(source, /rubriques reconnues/);
   assert.match(source, /Aucune fiche n’est modifiée|preview.*hidden/);
