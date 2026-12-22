@@ -99,3 +99,12 @@
 .episode-info--effects{background:#f8ece7;border-color:#e9cec3;border-left-color:#ad634a}
 .episode-info--handoff{margin-top:16px;background:#eee9dd;border-color:#ddd5c5;border-left-color:var(--copper)}
 .episode-production-meta{margin-top:12px!important;font-size:9px!important;color:#747a75!important;letter-spacing:.04em}
+
+
+/* Readability pass: raise dense public-page copy and labels on desktop and mobile. */
+body{font-size:17px}
+body :is(p,li,dt,dd,small,label,button,input,select,textarea,figcaption,summary){font-size:max(14px,1em)!important}
+body :is(.eyebrow,.section-kicker,.series-years,.series-historical-name,.series-arc>span,.series-card-bottom>span,.episode-cycle,.detail-label,.tag,.episode-cliff>span,.character-camp,.network-label,.network-flow span,.relationship-strip article span,.relationship-heading p,.shot-index,.shot-notes p span,.episode-long-summary>span,.episode-production-meta,.character-camp-heading small,.episode-rank,.episode-public-trailer a,.series-synopsis summary,.series-synopsis .synopsis-status,.synopsis-notes p,.pitch-facts span,.story-link small){font-size:max(13px,1em)!important}
+.main-nav a{font-size:14px}
+@media(max-width:900px){.main-nav a{font-size:13px}}
+@media(max-width:640px){body{font-size:16px}body :is(p,li,dt,dd,small,label,button,input,select,textarea,figcaption,summary){font-size:max(14px,1em)!important}body :is(.eyebrow,.section-kicker,.series-years,.series-historical-name,.series-arc>span,.series-card-bottom>span,.episode-cycle,.detail-label,.tag,.episode-cliff>span,.character-camp,.network-label,.network-flow span,.relationship-strip article span,.relationship-heading p,.shot-index,.shot-notes p span,.episode-long-summary>span,.episode-production-meta,.character-camp-heading small,.episode-rank,.episode-public-trailer a,.series-synopsis summary,.series-synopsis .synopsis-status,.synopsis-notes p,.pitch-facts span,.story-link small){font-size:max(13px,1em)!important}.main-nav a{font-size:15px}}
