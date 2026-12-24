@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   appendColabHistory,
   COLAB_HISTORY_MAX_ITEMS,
   COLAB_HISTORY_STORAGE_KEY,
   COLAB_NOTEBOOKS,
+  COLAB_OUTPUT_KINDS,
   createColabNotebook,
   createColabTaskPackage,
   loadColabHistory,
@@ -46,12 +48,18 @@ const memoryStorage = () => {
   };
 };
 
-test("Colab catalogue includes 12 declared workflows and marks only CPU-safe templates downloadable", () => {
-  assert.ok(COLAB_NOTEBOOKS.length >= 12);
+const CPU_WORKFLOW_IDS = ["audio-analysis", "animatic-preparation", "batch-image-processing", "image-enhancement", "video-frames", "model-evaluation"];
+const GENERATIVE_IDS = ["comfyui-experiments", "storyboard-images", "character-reference", "historical-environments", "background-generation", "image-segmentation"];
+
+test("Colab catalogue includes 14 workflows and marks only CPU-safe templates downloadable", () => {
+  assert.equal(COLAB_NOTEBOOKS.length, 14);
+  assert.equal(new Set(COLAB_NOTEBOOKS.map((item) => item.id)).size, 14);
   const downloadable = COLAB_NOTEBOOKS.filter((item) => item.downloadable);
-  assert.equal(downloadable.length, 2);
-  assert.ok(downloadable.every((item) => item.accelerator === "CPU only" && item.model === "Aucun modèle"));
-  assert.ok(COLAB_NOTEBOOKS.filter((item) => !item.downloadable).every((item) => /À préparer/.test(item.status.fr)));
+  assert.deepEqual(downloadable.map((item) => item.id).sort(), ["cpu-runtime-preflight", "storyboard-package-inspector", ...CPU_WORKFLOW_IDS].sort());
+  assert.ok(downloadable.every((item) => item.accelerator === "CPU only" && item.model === "Aucun modèle" && item.version === "1.0.0"));
+  const pending = COLAB_NOTEBOOKS.filter((item) => !item.downloadable);
+  assert.deepEqual(pending.map((item) => item.id).sort(), [...GENERATIVE_IDS].sort());
+  assert.ok(pending.every((item) => /À préparer/.test(item.status.fr) && /GPU/.test(item.status.fr) && item.model === "Non sélectionné"));
 });
 
 test("task package associates project, episode and scene without screenplay, media, credentials or paid compute", () => {
@@ -81,7 +89,58 @@ test("downloadable notebooks are valid nbformat documents and do not request GPU
   assert.match(inspectorCode, /carthago-one-colab-result/);
   assert.match(inspectorCode, /'accelerator': 'cpu'/);
   assert.match(inspectorCode, /files\.download/);
-  assert.throws(() => createColabNotebook("model-evaluation"), /indisponible/);
+  assert.throws(() => createColabNotebook("comfyui-experiments"), /indisponible/);
+});
+
+test("CPU workflow notebooks validate the task package, stay CPU-only and return importable results", () => {
+  for (const id of CPU_WORKFLOW_IDS) {
+    const notebook = createColabNotebook(id);
+    assert.equal(notebook.nbformat, 4);
+    assert.equal(notebook.cells.length, 3);
+    assert.equal(notebook.metadata.colab.name, `${id}.ipynb`);
+    const code = notebook.cells.filter((cell) => cell.cell_type === "code").map((cell) => cell.source.join("")).join("\n");
+    assert.doesNotMatch(code, /pip install|apt-get|nvidia-smi|cuda|torch|tensorflow|runtime\.accelerator|drive\.mount|google\.auth|requests\.|urllib\.request|os\.system|shell=True/i);
+    assert.match(code, new RegExp(`NOTEBOOK_ID = '${id}'`));
+    assert.match(code, /'accelerator': 'cpu'/);
+    assert.match(code, /'model': 'none'/);
+    assert.match(code, /paidServices'\) is not False/);
+    assert.match(code, /autre notebook/);
+    assert.match(code, /files\.upload\(\)/);
+    assert.match(code, /files\.download\(result_name\)/);
+    const kinds = [...code.matchAll(/'kind': '([a-z-]+)'/g)].map((match) => match[1]);
+    assert.ok(kinds.length >= 1 && kinds.every((kind) => COLAB_OUTPUT_KINDS.includes(kind)), `${id}: ${kinds}`);
+  }
+  const animatic = createColabNotebook("animatic-preparation").cells[2].source.join("");
+  assert.match(animatic, /carthago-one-storyboard-exchange/);
+  assert.match(animatic, /ne correspond pas à l’épisode/);
+  assert.match(createColabNotebook("video-frames").cells[2].source.join(""), /subprocess\.run\(\['ffmpeg'/);
+});
+
+test("CPU workflow tasks can be exported and their result shape is accepted by the importer", () => {
+  for (const id of CPU_WORKFLOW_IDS) {
+    const workflowTask = createColabTaskPackage({ episode, notebookId: id, createdAt: "2026-12-24T12:00:00.000Z" });
+    assert.equal(workflowTask.notebook.id, id);
+    const result = sampleResult({
+      resultId: `colab-result-${workflowTask.taskId}`,
+      source: { ...workflowTask.project, ...workflowTask.episode, taskId: workflowTask.taskId, notebookId: id, notebookVersion: "1.0.0", scene: null },
+      runtime: { status: "completed", accelerator: "cpu", elapsedSeconds: 1.2, computeUnitsUsed: null, model: "none", dependencies: ["Python standard library"], error: "" },
+      outputs: [{ kind: id === "animatic-preparation" ? "timeline" : id === "audio-analysis" || id === "model-evaluation" ? "report" : "archive", name: "out.zip", summary: "ok" }],
+    });
+    const parsed = parseColabResultPackage(result, { expectedEpisodeId: episode.id });
+    assert.equal(parsed.source.notebookId, id);
+    assert.equal(parsed.runtime.status, "completed");
+  }
+  assert.throws(() => parseColabResultPackage(sampleResult({ outputs: [{ kind: "binary-image", name: "x.png" }] }), { expectedEpisodeId: episode.id }), /type non pris en charge/);
+});
+
+test("downloadable notebooks contain valid Python syntax", (t) => {
+  const probe = spawnSync("python3", ["-I", "-c", "import sys"], { encoding: "utf8" });
+  if (probe.error || probe.status !== 0) return t.skip("python3 indisponible");
+  for (const item of COLAB_NOTEBOOKS.filter((entry) => entry.downloadable)) {
+    const code = createColabNotebook(item.id).cells.filter((cell) => cell.cell_type === "code").map((cell) => cell.source.join("")).join("\n");
+    const check = spawnSync("python3", ["-I", "-c", "import ast, sys; ast.parse(sys.stdin.read())"], { input: code, encoding: "utf8" });
+    assert.equal(check.status, 0, `${item.id}: ${check.stderr}`);
+  }
 });
 
 test("Colab result import validates exact project/episode association and strips unrecognized fields", () => {
@@ -137,6 +196,9 @@ test("Colab interface states manual transfer, local history and actual non-conne
   assert.match(html, /data-colab-import-episode/);
   assert.match(html, /non synchronisé avec Neon/);
   assert.match(html, /aucun GPU\/TPU/i);
+  assert.match(html, /huit notebooks disponibles sont CPU-only/);
+  for (const id of CPU_WORKFLOW_IDS) assert.match(html, new RegExp(`data-colab-download-notebook="${id}"`));
+  assert.doesNotMatch(html, /data-colab-download-notebook="comfyui-experiments"/);
   assert.match(html, /aucun scénario, image ou secret/i);
   assert.match(html, /target="_blank" rel="noopener noreferrer"/);
 });

@@ -1,4 +1,5 @@
 import { parseStoryboardExchange } from "./script-studio.js";
+import { COLAB_CPU_WORKFLOWS, cpuWorkflowCells } from "./colab-notebooks.js";
 
 export const COLAB_TASK_FORMAT = "carthago-one-colab-task";
 export const COLAB_RESULT_FORMAT = "carthago-one-colab-result";
@@ -6,6 +7,7 @@ export const COLAB_FORMAT_VERSION = 1;
 export const COLAB_HISTORY_STORAGE_KEY = "carthago-one.colab-history.v1";
 export const COLAB_RESULT_MAX_CHARS = 1_000_000;
 export const COLAB_HISTORY_MAX_ITEMS = 100;
+export const COLAB_OUTPUT_KINDS = ["task-review", "manifest", "storyboard-exchange", "report", "archive", "timeline"];
 
 const localized = (fr, en) => ({ fr, en });
 
@@ -33,24 +35,36 @@ export const COLAB_NOTEBOOKS = [
     downloadable: true,
   },
   ...[
+    ["audio-analysis", "Analyse audio", "Audio analysis", "Mesure durée, crête, RMS, saturation et silence de fichiers WAV choisis manuellement.", "Measures duration, peak, RMS, clipping, and silence of manually selected WAV files.", "Python standard library + numpy (préinstallé)"],
+    ["animatic-preparation", "Préparation d’animatique", "Animatic preparation", "Transforme un paquet storyboard Phase 4 en minutage plan par plan (JSON + CSV, timecodes 24 i/s), sans générer d’image.", "Turns a Phase 4 storyboard package into a shot-by-shot timing (JSON + CSV, 24 fps timecodes) without generating images.", "Python standard library"],
+    ["batch-image-processing", "Traitement d’images par lots", "Batch image processing", "Redimensionne et convertit en JPEG des images choisies, retire les métadonnées et produit une archive avec manifest.", "Resizes and converts selected images to JPEG, strips metadata, and produces an archive with a manifest.", "Python standard library + Pillow (préinstallé)"],
+    ["image-enhancement", "Amélioration d’images", "Image enhancement", "Retouche classique (contraste automatique, netteté) sans IA; les originaux ne sont pas modifiés.", "Classic adjustment (auto-contrast, sharpness) without AI; originals are not modified.", "Python standard library + Pillow (préinstallé)"],
+    ["video-frames", "Traitement d’images vidéo", "Video frame processing", "Extrait une image toutes les N secondes de vidéos choisies avec ffmpeg, en archive avec manifest.", "Extracts one frame every N seconds from selected videos with ffmpeg, as an archive with a manifest.", "Python standard library + ffmpeg (préinstallé)"],
+    ["model-evaluation", "Évaluation et comparaison de modèles", "Model evaluation and comparison", "Compare des résultats Colab CARTHAGO déjà produits (état, durée, modèle déclaré) sans exécuter de modèle.", "Compares already produced CARTHAGO Colab results (status, duration, declared model) without running a model.", "Python standard library"],
+  ].map(([id, fr, en, descriptionFr, descriptionEn, dependencies]) => ({
+    id,
+    title: localized(fr, en),
+    version: "1.0.0",
+    status: localized("Notebook disponible", "Notebook available"),
+    description: localized(descriptionFr, descriptionEn),
+    model: "Aucun modèle",
+    dependencies,
+    accelerator: "CPU only",
+    downloadable: true,
+  })),
+  ...[
     ["comfyui-experiments", "ComfyUI — expérimentation", "ComfyUI experimentation"],
     ["storyboard-images", "Images de storyboard", "Storyboard image generation"],
     ["character-reference", "Traitement de références personnages", "Character reference processing"],
     ["historical-environments", "Environnements historiques", "Historical environments"],
     ["background-generation", "Génération de décors", "Background generation"],
     ["image-segmentation", "Segmentation d’images", "Image segmentation"],
-    ["image-enhancement", "Amélioration d’images", "Image enhancement"],
-    ["video-frames", "Traitement d’images vidéo", "Video frame processing"],
-    ["audio-analysis", "Analyse audio", "Audio analysis"],
-    ["animatic-preparation", "Préparation d’animatique", "Animatic preparation"],
-    ["batch-image-processing", "Traitement d’images par lots", "Batch image processing"],
-    ["model-evaluation", "Évaluation et comparaison de modèles", "Model evaluation and comparison"],
   ].map(([id, fr, en]) => ({
     id,
     title: localized(fr, en),
     version: "à préparer",
-    status: localized("À préparer — aucun modèle ni coût autorisé", "To prepare — no model or cost authorized"),
-    description: localized("Entrée de catalogue seulement; aucun workflow de modèle n’est téléchargé ou exécuté.", "Catalog entry only; no model workflow is downloaded or executed."),
+    status: localized("À préparer — modèle, licence et GPU à décider", "To prepare — model, licence and GPU to decide"),
+    description: localized("Demande un modèle d’IA (licence à vérifier) et très probablement un GPU; rien n’est téléchargé ni exécuté avant une décision explicite.", "Requires an AI model (licence to check) and most likely a GPU; nothing is downloaded or run before an explicit decision."),
     model: "Non sélectionné",
     dependencies: "À documenter avant toute expérience",
     accelerator: "Non demandé",
@@ -102,7 +116,8 @@ export function createColabTaskPackage({ episode, scene = null, notebookId, crea
 
 export function createColabNotebook(notebookId) {
   if (!supportedNotebookIds.has(notebookId)) throw new Error("Notebook indisponible au téléchargement.");
-  const cells = notebookId === "cpu-runtime-preflight"
+  const notebook = COLAB_NOTEBOOKS.find((item) => item.id === notebookId);
+  const cells = COLAB_CPU_WORKFLOWS[notebookId] ? cpuWorkflowCells(notebookId, notebook.version) : notebookId === "cpu-runtime-preflight"
     ? [
       { cell_type: "markdown", metadata: {}, source: ["# CARTHAGO ONE — préflight Colab CPU\n", "\n", "Notebook de diagnostic uniquement. Il n’installe rien, ne demande pas d’accélérateur et n’envoie aucune donnée."] },
       { cell_type: "code", execution_count: null, metadata: {}, outputs: [], source: ["import json, platform, sys\n", "report = {\n", "    'python_version': sys.version.split()[0],\n", "    'platform': platform.platform(),\n", "    'accelerator_policy': 'CPU only — aucune demande GPU/TPU',\n", "    'external_packages_installed': False,\n", "    'paid_services_enabled': False,\n", "}\n", "print(json.dumps(report, ensure_ascii=False, indent=2))"] },
@@ -154,7 +169,7 @@ export function parseColabResultPackage(input, { expectedProjectId = "carthago-o
   const normalizedOutputs = outputs.map((item, index) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error(`outputs[${index}]: objet attendu.`);
     const kind = cleanString(item.kind, `outputs[${index}].kind`, 60);
-    if (!["task-review", "manifest", "storyboard-exchange"].includes(kind)) throw new Error(`outputs[${index}].kind: type non pris en charge.`);
+    if (!COLAB_OUTPUT_KINDS.includes(kind)) throw new Error(`outputs[${index}].kind: type non pris en charge.`);
     return {
       kind,
       name: cleanString(item.name, `outputs[${index}].name`, 180),
