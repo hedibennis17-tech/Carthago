@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { EPISODES } from "../src/content.js";
+import { SERIES_ONE_CAST } from "../src/series-one-cast.js";
 import {
   MODULES,
   PRODUCTION_SEED_VERSION,
@@ -14,6 +15,7 @@ import {
   isValidStore,
   loadStore,
   migrateStore,
+  moveEpisode,
   parseBackup,
   saveStore,
   updateRecord,
@@ -36,6 +38,52 @@ test("le prototype démarre avec trois séries, 90 épisodes, des personnages et
   assert.equal(getScopedRecords(store, "episodes", "1").length, 30);
   assert.equal(getScopedRecords(store, "episodes", "3").length, 30);
   assert.equal(getScopedRecords(store, "research", "2").length, store.records.research.length);
+});
+
+test("le bloc récit et objectif dramatique est ordonné en bas du formulaire épisode", () => {
+  const keys = MODULES.find((module) => module.id === "episodes").fields.map(({ key }) => key);
+  assert.deepEqual(keys.slice(-4), ["cycle", "synopsis", "objective", "originalStory"]);
+  assert.ok(keys.indexOf("roles") < keys.indexOf("cycle"));
+  assert.ok(keys.indexOf("shootingDay") < keys.indexOf("cycle"));
+});
+
+test("le formulaire TXT propose un effacement éditorial confirmé qui préserve numéro, série et médias", () => {
+  const adminApp = readFileSync(new URL("../src/production.js", import.meta.url), "utf8");
+  assert.match(adminApp, /data-clear-episode-content/);
+  assert.match(adminApp, /Effacer le contenu éditorial/);
+  assert.match(adminApp, /window\.confirm\(t\(/);
+  assert.match(adminApp, /Le numéro, la série, l’ordre, le statut et les médias seront conservés/);
+  assert.match(adminApp, /Enregistre la fiche pour confirmer l’effacement/);
+});
+
+test("le casting de la série 1 est organisé par camp, type et niveau de rôle", () => {
+  assert.ok(SERIES_ONE_CAST.length >= 70);
+  assert.equal(new Set(SERIES_ONE_CAST.map(({ id }) => id)).size, SERIES_ONE_CAST.length);
+  assert.ok(SERIES_ONE_CAST.some((item) => item.camp === "Rome" && item.characterType === "historical" && item.roleLevel === "role_1"));
+  assert.ok(SERIES_ONE_CAST.some((item) => item.camp === "Carthage" && item.characterType === "fictional" && item.roleLevel === "role_3"));
+  assert.ok(SERIES_ONE_CAST.some((item) => item.camp === "Sicile · Syracuse · Messine"));
+  const store = createDemoStore();
+  assert.ok(SERIES_ONE_CAST.every(({ id }) => store.records.characters.some((item) => item.id === id)));
+});
+
+test("un scénario se rattache à un épisode sans modifier sa fiche existante", () => {
+  let store = createDemoStore();
+  const episode = store.records.episodes[0];
+  const originalEpisode = structuredClone(episode);
+  store = createRecord(store, "script_studio", {
+    series: episode.series,
+    episodeId: episode.id,
+    scriptTitle: episode.title,
+    scriptText: "Texte de test non persisté.",
+    versionsJson: "[]",
+    analysisJson: "{}",
+    storyboardJson: "[]",
+    breakdownJson: "[]",
+    status: "draft",
+  });
+  assert.equal(store.records.script_studio.length, 1);
+  assert.equal(store.records.script_studio[0].episodeId, episode.id);
+  assert.deepEqual(store.records.episodes[0], originalEpisode);
 });
 
 test("250 fiches de scène sourcées couvrent les 30 épisodes de la série 1 en brouillon", () => {
@@ -63,7 +111,52 @@ test("les fiches de production sont filtrées par série et partagées sans mél
   assert.equal(first.length, 30);
   assert.ok(first.every((item) => item.series === "1"));
   assert.equal(all.length, 90);
-  assert.equal(getScopedRecords(store, "characters", "shared").length, store.records.characters.length);
+  const sharedCharacters = getScopedRecords(store, "characters", "shared");
+  assert.equal(sharedCharacters.length, 18);
+  assert.ok(sharedCharacters.every((item) => item.series === "shared"));
+  assert.equal(store.records.characters.length, sharedCharacters.length + SERIES_ONE_CAST.length);
+  assert.ok(store.records.characters.filter((item) => item.series === "1").every((item) => item.characterType && item.roleLevel));
+});
+
+test("les personnages publics lisent les fiches admin et le module conserve Modifier/Supprimer", () => {
+  const publicApp = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  const adminApp = readFileSync(new URL("../src/production.js", import.meta.url), "utf8");
+  assert.match(publicApp, /fetch\("\/api\/public\/records"/);
+  assert.match(publicApp, /renderCharacterGroups\(store\.records\?\.characters \|\| \[\], "fr"/);
+  assert.doesNotMatch(publicApp, /CHARACTERS/);
+  assert.match(adminApp, /data-edit="\$\{escapeHtml\(record\.id\)\}"/);
+  assert.match(adminApp, /data-delete="\$\{escapeHtml\(record\.id\)\}"/);
+  assert.match(adminApp, /closest\("\[data-edit\]"\)/);
+  assert.match(adminApp, /closest\("\[data-delete\]"\)/);
+});
+
+test("l’accueil mappe les champs épisode enrichis et leur applique des panneaux colorés", () => {
+  const publicApp = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  for (const field of ["originalStory", "dates", "events", "effects", "durationMinutes", "shootingDay"]) {
+    assert.match(publicApp, new RegExp(`${field}: value\\("${field}"\\)`));
+    assert.match(publicApp, new RegExp(`episode\\.${field}`));
+  }
+  for (const category of ["narrative", "original", "chronology", "characters", "locations", "history", "fiction", "effects", "handoff"]) {
+    assert.ok(styles.includes(`.episode-info--${category}`), `style public coloré pour ${category}`);
+  }
+});
+
+test("l’ordre des épisodes peut être déplacé sans changer leur numéro et reste limité à la série", () => {
+  let store = createDemoStore();
+  const firstId = store.records.episodes.find((episode) => episode.series === "1" && episode.episodeNumber === 1).id;
+  const secondId = store.records.episodes.find((episode) => episode.series === "1" && episode.episodeNumber === 2).id;
+  const thirdId = store.records.episodes.find((episode) => episode.series === "1" && episode.episodeNumber === 3).id;
+  const seriesTwoId = store.records.episodes.find((episode) => episode.series === "2" && episode.episodeNumber === 1).id;
+
+  store = moveEpisode(store, secondId, -1);
+  const ordered = store.records.episodes.filter((episode) => episode.series === "1").sort((a, b) => a.displayOrder - b.displayOrder);
+  assert.deepEqual(ordered.slice(0, 3).map((episode) => episode.id), [secondId, firstId, thirdId]);
+  assert.equal(store.records.episodes.find((episode) => episode.id === firstId).episodeNumber, 1);
+  assert.equal(moveEpisode(store, secondId, -1).records.episodes.find((episode) => episode.id === secondId).displayOrder, 1);
+  assert.equal(moveEpisode(store, firstId, 1).records.episodes.find((episode) => episode.id === firstId).displayOrder, 3);
+  assert.equal(moveEpisode(store, seriesTwoId, -1), store);
+  assert.throws(() => moveEpisode(store, "missing", 1), /Episode not found/);
 });
 
 test("CRUD conserve la structure et refuse les modules inconnus", () => {
@@ -165,7 +258,7 @@ test("la migration de scènes ajoute les fiches manquantes tout en préservant l
     { id: "scene-seed-s1e01-sc001", series: "1", sceneCode: "S1E01-SC001", heading: "Version locale modifiée" },
   ];
   const migrated = migrateStore(oldStore);
-  assert.equal(migrated.productionSeedVersion, 4);
+  assert.equal(migrated.productionSeedVersion, 5);
   assert.equal(migrated.records.scenes.length, 251);
   assert.ok(migrated.records.scenes.some((scene) => scene.id === "scene-user-local"));
   assert.equal(migrated.records.scenes.find((scene) => scene.id === "scene-seed-s1e01-sc001").heading, "Version locale modifiée");

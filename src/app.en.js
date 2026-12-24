@@ -1,4 +1,5 @@
-import { SERIES, EPISODES, CHARACTERS, STORY_RULES, TEASER, SOURCES } from "./content.en.js";
+import { SERIES, EPISODES, STORY_RULES, TEASER, SOURCES } from "./content.en.js";
+import { renderCharacterGroups } from "./character-view.js";
 
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 let selectedSeries = 1;
@@ -37,6 +38,14 @@ function episodeRoles(value) {
   return String(value || "").split(/\n|\s*[·;]\s*/).map((role) => role.trim()).filter(Boolean);
 }
 
+function episodeGallery(value) {
+  if (Array.isArray(value)) return value.filter((url) => typeof url === "string").slice(0, 10);
+  try {
+    const parsed = JSON.parse(value || "[]");
+    return Array.isArray(parsed) ? parsed.filter((url) => typeof url === "string").slice(0, 10) : [];
+  } catch { return []; }
+}
+
 function fromAdminEpisode(record) {
   const number = Number(record.episodeNumber);
   const series = Number(record.series);
@@ -45,6 +54,7 @@ function fromAdminEpisode(record) {
   return {
     series,
     number: Number.isFinite(number) ? number : 0,
+    displayOrder: Number(value("displayOrder", fallback.displayOrder)) || 0,
     title: value("title", fallback.title),
     cycle: value("cycle", fallback.cycle),
     synopsis: value("synopsis", fallback.synopsis),
@@ -55,6 +65,7 @@ function fromAdminEpisode(record) {
     fiction: value("fictionNotes", fallback.fiction),
     cliff: value("cliffhanger", fallback.cliff),
     imageUrl: value("imageUrl"),
+    imageGallery: episodeGallery(value("imageGallery", fallback.imageGallery || [])),
     imageAlt: value("imageAlt", value("title", fallback.title)),
     trailerUrl: value("trailerUrl"),
     trailerTitle: value("trailerTitle"),
@@ -69,7 +80,11 @@ function safePublicMediaUrl(value) {
 }
 
 function renderEpisodes() {
-  const allInSeries = activeEpisodes.filter((episode) => Number(episode.series) === selectedSeries).sort((a, b) => a.number - b.number);
+  const allInSeries = activeEpisodes.filter((episode) => Number(episode.series) === selectedSeries).sort((a, b) => {
+    const orderA = Number(a.displayOrder) > 0 ? Number(a.displayOrder) : a.number;
+    const orderB = Number(b.displayOrder) > 0 ? Number(b.displayOrder) : b.number;
+    return orderA - orderB || a.number - b.number;
+  });
   const normalized = searchTerm.trim().toLocaleLowerCase("en");
   const visible = allInSeries.filter((episode) => !normalized || [episode.title,episode.cycle,episode.synopsis,episode.objective,episode.cliff,episode.history,episode.fiction,episode.locations,...episode.roles].join(" ").toLocaleLowerCase("en").includes(normalized));
   resultsNote.textContent = normalized ? `${visible.length} result${visible.length === 1 ? "" : "s"} out of ${allInSeries.length} episodes in Series ${selectedSeries}.` : `Series ${selectedSeries} · ${visible.length} episodes · select an episode to see its objective, roles and historical context.`;
@@ -78,16 +93,19 @@ function renderEpisodes() {
     return;
   }
   episodeList.innerHTML = visible.map((episode) => {
+    const rank = allInSeries.findIndex((item) => item.number === episode.number) + 1;
     const synopsisExcerpt = episode.synopsis.length > 280 ? `${episode.synopsis.slice(0, 277).trimEnd()}…` : episode.synopsis;
     const imageUrl = safePublicMediaUrl(episode.imageUrl);
     const trailerUrl = safePublicMediaUrl(episode.trailerUrl);
     const image = imageUrl ? `<figure class="episode-public-image"><img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(episode.imageAlt || episode.title)}" loading="lazy" decoding="async"/></figure>` : "";
+    const galleryImages = (episode.imageGallery || []).map(safePublicMediaUrl).filter(Boolean).slice(0, 10);
+    const gallery = galleryImages.length ? `<div class="episode-public-gallery">${galleryImages.map((url, index) => `<img src="${escapeHtml(url)}" alt="${escapeHtml(`${episode.title} — image ${index + 1}`)}" loading="lazy" decoding="async"/>`).join("")}</div>` : "";
     const trailerPath = trailerUrl ? new URL(trailerUrl).pathname : "";
     const trailer = trailerUrl ? `<div class="episode-public-trailer"><span class="detail-label">${escapeHtml(episode.trailerTitle || "Trailer")}</span>${/\.(?:mp4|webm|mov)$/i.test(trailerPath) ? `<video controls playsinline preload="metadata"><source src="${escapeHtml(trailerUrl)}"/></video>` : `<p><a href="${escapeHtml(trailerUrl)}" target="_blank" rel="noopener noreferrer">Watch trailer ↗</a></p>`}</div>` : "";
     const locations = episode.locations ? `<div><span class="detail-label">Locations</span><p>${escapeHtml(episode.locations)}</p></div>` : "";
     return `
     <details class="episode-card">
-      <summary><span class="episode-number">${String(episode.number).padStart(2,"0")}</span><span class="episode-title-group"><span class="episode-cycle">${escapeHtml(episode.cycle)}</span><strong>${escapeHtml(episode.title)}</strong><span class="episode-summary">${escapeHtml(synopsisExcerpt)}</span></span><span class="episode-chevron" aria-hidden="true">+</span></summary>
+      <summary><span class="episode-index"><b class="episode-number">${String(episode.number).padStart(2,"0")}</b><small class="episode-rank">RANK ${rank} / ${allInSeries.length}</small></span><span class="episode-title-group"><span class="episode-cycle">${escapeHtml(episode.cycle)}</span><strong>${escapeHtml(episode.title)}</strong><span class="episode-summary">${escapeHtml(synopsisExcerpt)}</span></span><span class="episode-chevron" aria-hidden="true">+</span></summary>
       <div class="episode-detail">
         <div class="episode-long-summary"><span class="detail-label">Full synopsis</span><p>${escapeHtml(episode.synopsis)}</p></div>
         <div class="episode-detail-grid">
@@ -98,7 +116,7 @@ function renderEpisodes() {
           <div><span class="detail-label"><span class="tag tag-fiction">Fiction / dramatization</span></span><p>${escapeHtml(episode.fiction)}</p></div>
         </div>
         <div class="episode-cliff"><span>Episode ending / handoff</span><p>${escapeHtml(episode.cliff)}</p></div>
-        ${image}${trailer}
+        ${image}${gallery}${trailer}
       </div>
     </details>`;
   }).join("");
@@ -121,11 +139,15 @@ async function loadAdminEpisodes() {
   } catch { /* Keep the complete static outline visible if the API is unavailable. */ }
 }
 
-function renderCharacters() {
-  document.querySelector("#character-grid").innerHTML = CHARACTERS.map((character) => {
-    const className = character.label.toLocaleLowerCase("en").includes("fiction") ? "tag-fiction" : character.label.toLocaleLowerCase("en").includes("tradition") ? "tag-tradition" : "tag-history";
-    return `<details class="character-card"><summary><span class="character-camp">${escapeHtml(character.camp)}</span><h3>${escapeHtml(character.name)}</h3><span class="tag ${className}">${escapeHtml(character.label)}</span><p>${escapeHtml(character.role)}</p></summary><div class="character-extra"><div><span class="detail-label">Arc</span><p>${escapeHtml(character.arc)}</p></div><div><span class="detail-label">Historical guardrail</span><p>${escapeHtml(character.guardrail)}</p></div></div></details>`;
-  }).join("");
+async function loadAdminCharacters() {
+  try {
+    const response = await fetch("/api/public/records", { headers: { Accept: "application/json" }, cache: "no-store" });
+    if (!response.ok) throw new Error("Public character records unavailable");
+    const store = await response.json();
+    document.querySelector("#character-grid").innerHTML = renderCharacterGroups(store.records?.characters || [], "en", safePublicMediaUrl);
+  } catch {
+    document.querySelector("#character-grid").innerHTML = `<p class="character-empty-state">Character records could not be loaded. Please try again shortly.</p>`;
+  }
 }
 
 function renderRules() {
@@ -143,8 +165,8 @@ function renderSources() {
 searchInput.addEventListener("input", (event) => { searchTerm = event.target.value; renderEpisodes(); });
 renderSeries();
 renderEpisodes();
-renderCharacters();
 renderRules();
 renderTeaser();
 renderSources();
 loadAdminEpisodes();
+loadAdminCharacters();

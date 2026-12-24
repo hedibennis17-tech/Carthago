@@ -2,10 +2,11 @@ import { SERIES, EPISODES, CHARACTERS, SOURCES } from "./content.js";
 import { INITIAL_COSTUMES, INITIAL_RESEARCH, INITIAL_SHIPS, INITIAL_UNITS } from "./production-inventory.js";
 import { INITIAL_WEAPON_REFERENCES } from "./weapon-visuals.js";
 import { SCENE_BREAKDOWN_SOURCE } from "./scene-breakdowns.js";
+import { SERIES_ONE_CAST } from "./series-one-cast.js";
 
 export const STORAGE_KEY = "carthago-one.production.v1";
 export const SCHEMA_VERSION = 1;
-export const PRODUCTION_SEED_VERSION = 4;
+export const PRODUCTION_SEED_VERSION = 5;
 
 const workflowOptions = [
   { value: "draft", fr: "Brouillon", en: "Draft" },
@@ -77,20 +78,27 @@ export const MODULES = [
   moduleDef("episodes", { fr: "Épisodes", en: "Episodes" }, { fr: "Fiches des 90 épisodes reliées à l’accueil public; seules les sessions administrateur peuvent les modifier.", en: "The 90 episode records power the public homepage; only an administrator session can edit them." }, "title", [
     field("title", "Titre", "Title", "text", null, true),
     field("episodeNumber", "Numéro dans la série", "Episode number", "number", null, true),
-    field("cycle", "Cycle narratif", "Story cycle"),
-    field("synopsis", "Résumé détaillé", "Expanded synopsis", "textarea"),
-    field("objective", "Objectif dramatique", "Dramatic objective", "textarea"),
+    { ...field("displayOrder", "Ordre d’affichage", "Display order", "number"), hidden: true },
     field("roles", "Personnages / rôles (un par ligne)", "Characters / roles (one per line)", "textarea"),
     field("locations", "Lieux / emplacements (un par ligne)", "Locations (one per line)", "textarea"),
+    field("dates", "Dates / périodes", "Dates / periods", "textarea"),
+    field("events", "Événements", "Events", "textarea"),
     field("historicalNotes", "Repères historiques", "Historical grounding", "textarea"),
     field("fictionNotes", "Fiction / dramatisation", "Fiction / dramatization", "textarea"),
+    field("effects", "Effets / conséquences", "Effects / consequences", "textarea"),
     field("cliffhanger", "Fin / relais vers la suite", "Ending / handoff to next episode", "textarea"),
     field("imageUrl", "Image principale — URL ou téléversement", "Main image — URL or upload", "media-image"),
+    field("imageGallery", "Galerie de l’épisode — jusqu’à 10 images", "Episode image gallery — up to 10 images", "media-gallery"),
     field("imageAlt", "Description de l’image", "Image description", "text"),
     field("trailerUrl", "Bande-annonce — URL ou téléversement", "Trailer — URL or upload", "media-video"),
     field("trailerTitle", "Titre de la bande-annonce", "Trailer title", "text"),
     field("durationMinutes", "Durée prévue (min)", "Planned runtime (min)", "number"),
     field("shootingDay", "Journée(s) de tournage", "Shoot day(s)"),
+    statusField,
+    field("cycle", "Cycle narratif", "Story cycle"),
+    field("synopsis", "Résumé détaillé", "Expanded synopsis", "textarea"),
+    field("objective", "Objectif dramatique", "Dramatic objective", "textarea"),
+    field("originalStory", "Récit original intégral — conservé tel quel", "Original story — kept verbatim", "textarea"),
   ], ["episodeNumber", "cycle", "objective"]),
 
   moduleDef("scenes", { fr: "Scènes", en: "Scenes" }, { fr: "Fiches de scène reliées aux départements, lieux, rôles, accessoires, costumes et validations.", en: "Scene breakdowns linked to departments, locations, roles, props, costumes, and approvals." }, "sceneCode", [
@@ -119,6 +127,16 @@ export const MODULES = [
   moduleDef("characters", { fr: "Personnages", en: "Characters" }, { fr: "Identité, camp, fonction, chronologie, apparence, costumes, accessoires, interprète et présence.", en: "Identity, side, function, chronology, appearance, costumes, props, performer, and availability." }, "name", [
     field("name", "Nom", "Name", "text", null, true),
     field("camp", "Camp / cité / faction", "Side / city / faction"),
+    field("characterType", "Type de personnage", "Character type", "select", [
+      { value: "historical", fr: "Historique", en: "Historical" },
+      { value: "fictional", fr: "Fictionnel", en: "Fictional" },
+      { value: "collective", fr: "Rôle collectif", en: "Collective role" },
+    ]),
+    field("roleLevel", "Niveau de rôle", "Role level", "select", [
+      { value: "role_1", fr: "Rôle 1 · principal", en: "Role 1 · lead" },
+      { value: "role_2", fr: "Rôle 2 · récurrent", en: "Role 2 · recurring" },
+      { value: "role_3", fr: "Rôle 3 · soutien", en: "Role 3 · supporting" },
+    ]),
     field("function", "Fonction narrative", "Narrative function"),
     field("rank", "Rang / statut", "Rank / status"),
     field("biography", "Biographie", "Biography", "textarea"),
@@ -132,7 +150,7 @@ export const MODULES = [
     field("relations", "Liens structurants", "Key relationships", "textarea"),
     historyField,
     field("sourceNotes", "Sources / garde-fous", "Sources / continuity guardrails", "textarea"),
-  ], ["camp", "function", "historicalStatus"]),
+  ], ["camp", "function", "roleLevel", "characterType"]),
 
   moduleDef("casting", { fr: "Casting & figurants", en: "Cast & extras" }, { fr: "Affectations de casting, disponibilités et présences; éviter les données personnelles sensibles dans ce prototype.", en: "Casting assignments, availability, and attendance; avoid sensitive personal data in this prototype." }, "performer", [
     field("performer", "Nom d’usage / code casting", "Display name / casting code", "text", null, true),
@@ -460,7 +478,7 @@ export function createDemoStore() {
     sourceNotes: item.guardrail,
     presence: "À affecter aux épisodes et scènes de production.",
     status: "draft",
-  }));
+  })).concat(SERIES_ONE_CAST);
   records.research = SOURCES.map((item, index) => ({
     id: `source-${index + 1}`,
     series: "shared",
@@ -503,6 +521,7 @@ export function migrateStore(parsed) {
   if (seedVersion < 2) mergeMissing("props");
   if (seedVersion < 3) mergeMissing("research");
   if (seedVersion < 4) mergeMissing("scenes");
+  if (seedVersion < 5) mergeMissing("characters");
   return { ...parsed, productionSeedVersion: PRODUCTION_SEED_VERSION, records };
 }
 
@@ -584,4 +603,22 @@ export function deleteRecord(store, moduleId, recordId) {
   const current = store.records[moduleId];
   if (!current.some((item) => item.id === recordId)) throw new Error(`Record not found: ${recordId}`);
   return { ...store, records: { ...store.records, [moduleId]: current.filter((item) => item.id !== recordId) } };
+}
+
+export function moveEpisode(store, recordId, direction) {
+  if (![-1, 1].includes(direction)) throw new Error("Episode direction must be -1 or 1.");
+  const episodes = store.records.episodes;
+  const episode = episodes.find((item) => item.id === recordId);
+  if (!episode) throw new Error(`Episode not found: ${recordId}`);
+  const orderOf = (item) => Number.isFinite(Number(item.displayOrder)) ? Number(item.displayOrder) : Number(item.episodeNumber) || 0;
+  const seriesEpisodes = episodes
+    .filter((item) => item.series === episode.series)
+    .sort((a, b) => orderOf(a) - orderOf(b) || Number(a.episodeNumber) - Number(b.episodeNumber));
+  const index = seriesEpisodes.findIndex((item) => item.id === recordId);
+  const targetIndex = index + direction;
+  if (targetIndex < 0 || targetIndex >= seriesEpisodes.length) return store;
+  [seriesEpisodes[index], seriesEpisodes[targetIndex]] = [seriesEpisodes[targetIndex], seriesEpisodes[index]];
+  const positions = new Map(seriesEpisodes.map((item, position) => [item.id, position + 1]));
+  const reordered = episodes.map((item) => positions.has(item.id) ? { ...item, displayOrder: positions.get(item.id) } : item);
+  return { ...store, records: { ...store.records, episodes: reordered } };
 }

@@ -19,3 +19,10 @@
 @media(max-width:980px){.global-site-bar{gap:10px}.global-nav{gap:8px}.global-nav a{font-size:9px}.global-draft{display:none}}
 @media(max-width:760px){.global-site-bar{min-height:64px;padding-inline:14px;gap:10px}.menu-toggle{display:inline-flex;flex:none}.global-nav{position:absolute;top:100%;left:0;right:0;display:none;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;padding:8px 18px 16px;background:#14242d;border-top:1px solid rgba(255,255,255,.12);box-shadow:0 14px 20px rgba(0,0,0,.24);max-height:calc(100svh - 64px);overflow-y:auto}.global-nav.is-open{display:flex}.global-nav a{display:block;padding:11px 5px;border-bottom:1px solid rgba(255,255,255,.11);font-size:12px}.global-nav a:last-child{border-bottom:0}.global-bar-actions{margin-left:auto}.global-language{font-size:8px;padding:6px 8px}}
 @media(max-width:380px){.global-brand-name{font-size:8px}.global-site-bar{padding-inline:10px;gap:7px}.global-language{font-size:7px;padding:6px}.menu-toggle{padding:7px 8px}}
+
+
+/* Shared navigation readability on desktop and compact mobile layouts. */
+.global-brand-name{font-size:12px}.global-nav a{font-size:14px}.global-draft,.global-language{font-size:12px}.menu-toggle{font-size:13px}
+@media(max-width:980px){.global-nav a{font-size:13px}}
+@media(max-width:760px){.global-nav a{font-size:15px}.global-language{font-size:12px}.menu-toggle{font-size:13px}}
+@media(max-width:380px){.global-brand-name{font-size:10px}.global-language{font-size:11px}}

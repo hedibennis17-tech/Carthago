@@ -3,9 +3,9 @@ export function compareEpisodeRecords(a, b) {
   const seriesB = Number(b.series);
   if (Number.isFinite(seriesA) && Number.isFinite(seriesB) && seriesA !== seriesB) return seriesA - seriesB;
 
-  const numberA = Number(a.episodeNumber);
-  const numberB = Number(b.episodeNumber);
-  if (Number.isFinite(numberA) && Number.isFinite(numberB) && numberA !== numberB) return numberA - numberB;
+  const orderA = Number.isFinite(Number(a.displayOrder)) ? Number(a.displayOrder) : Number(a.episodeNumber);
+  const orderB = Number.isFinite(Number(b.displayOrder)) ? Number(b.displayOrder) : Number(b.episodeNumber);
+  if (Number.isFinite(orderA) && Number.isFinite(orderB) && orderA !== orderB) return orderA - orderB;
 
   return String(a.title || "").localeCompare(String(b.title || ""), "fr");
 }

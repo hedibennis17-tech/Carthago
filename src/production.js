@@ -8,6 +8,7 @@ import {
   getScopedRecords,
   getModule,
   loadStore,
+  moveEpisode,
   parseBackup,
   saveStore,
   updateRecord,
@@ -20,6 +21,7 @@ import { createRemoteRelation, listRemoteRelations } from "./admin-api.js";
 import { filterGoogleServices, renderGoogleServicesCards } from "./google-services-view.js";
 import { appendColabHistory, COLAB_HISTORY_MAX_ITEMS, createColabNotebook, createColabTaskPackage, loadColabHistory, parseColabResultPackage, saveColabHistory } from "./colab-lab.js";
 import { renderColabLab } from "./colab-lab-view.js";
+import { EPISODE_STORY_CATEGORIES } from "./episode-story-import.js";
 
 const lang = document.documentElement.lang === "en" ? "en" : "fr";
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -52,6 +54,19 @@ const TEXT = {
   addFirst: t("Créer une fiche", "Create a record"),
   edit: t("Modifier", "Edit"),
   delete: t("Supprimer", "Delete"),
+  importEpisodeStory: t("Importer une histoire JSON ou TXT", "Import story from JSON or TXT"),
+  episodeStoryImportHelp: t("Choisis un fichier puis clique sur « Analyser et extraire » : les champs reconnus seront remplis sans sauvegarde. Vérifie-les puis enregistre la fiche.", "Choose a file and click “Analyze and extract”: recognized fields will be filled without saving. Review them, then save the record."),
+  analyzeEpisodeStory: t("Analyser et extraire", "Analyze and extract"),
+  analyzingEpisodeStory: t("Analyse en cours…", "Analyzing…"),
+  dismissEpisodeStory: t("Fermer l’aperçu", "Close preview"),
+  episodeStoryImported: t("JSON analysé : les champs reconnus sont remplis dans le formulaire, sans sauvegarde. Vérifie-les avant d’enregistrer.", "JSON analyzed: recognized fields are filled in the form, without saving. Review them before saving."),
+  episodeStoryTextImported: t("TXT analysé et rubriques classées dans le formulaire, sans sauvegarde. Le texte intégral est conservé comme récit original.", "TXT analyzed and headings mapped into the form, without saving. The full text is kept as the original story."),
+  episodeStoryTextPlain: t("TXT conservé dans « Récit original intégral », sans rubriques reconnues à classer. Utilise les en-têtes du modèle TXT pour remplir les autres champs.", "TXT kept in “Original story”, with no recognized headings to map. Use the TXT template headings to fill the other fields."),
+  episodeStoryDiagnosticUnavailable: t("L’endpoint de diagnostic n’a pas répondu. Aucun champ n’a été appliqué; réessaie lorsque la connexion au serveur est rétablie.", "The diagnostic endpoint did not respond. No fields were applied; retry when the server connection is restored."),
+  createScript: t("Créer un scénario", "Create screenplay"),
+  openScript: t("Ouvrir le scénario", "Open screenplay"),
+  moveUp: t("↑ Monter", "↑ Move up"),
+  moveDown: t("↓ Descendre", "↓ Move down"),
   create: t("Créer la fiche", "Create record"),
   save: t("Enregistrer les modifications", "Save changes"),
   cancel: t("Annuler", "Cancel"),
@@ -80,6 +95,8 @@ const TEXT = {
   uploadButton: t("Choisir un fichier à téléverser", "Choose a file to upload"),
   uploadStarting: t("Préparation du téléversement…", "Preparing upload…"),
   uploadComplete: t("Téléversé. Enregistre la fiche pour publier ce média.", "Uploaded. Save the record to publish this media."),
+  characterImageComplete: t("Portrait recadré en 200 × 200 px et téléversé. Enregistre la fiche pour le publier.", "Portrait cropped to 200 × 200 px and uploaded. Save the record to publish it."),
+  characterImageCropping: t("Recadrage du portrait en 200 × 200 px…", "Cropping portrait to 200 × 200 px…"),
   storyboardImageComplete: t("Image téléversée. Enregistre le storyboard pour la rattacher au plan.", "Image uploaded. Save the storyboard to attach it to this shot."),
   uploadFailed: t("Échec du téléversement :", "Upload failed:"),
   uploadFileType: t("Format refusé. Images : JPEG, PNG, WebP, AVIF. Vidéos : MP4, WebM, MOV.", "Unsupported format. Images: JPEG, PNG, WebP, AVIF. Videos: MP4, WebM, MOV."),
@@ -431,6 +448,29 @@ function safeExternalUrl(value = "") {
   }
 }
 
+async function squareCharacterPortrait(file) {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const size = 200;
+    const scale = Math.max(size / bitmap.width, size / bitmap.height);
+    const width = Math.round(bitmap.width * scale);
+    const height = Math.round(bitmap.height * scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Impossible de préparer le portrait.");
+    context.fillStyle = "#f3f0e8";
+    context.fillRect(0, 0, size, size);
+    context.drawImage(bitmap, (size - width) / 2, (size - height) / 2, width, height);
+    const blob = await new Promise((resolve, reject) => canvas.toBlob((result) => result ? resolve(result) : reject(new Error("Le recadrage du portrait a échoué.")), "image/jpeg", 0.9));
+    const baseName = String(file.name || "portrait").replace(/\.[^.]+$/, "");
+    return new File([blob], `${baseName}-200x200.jpg`, { type: "image/jpeg", lastModified: Date.now() });
+  } finally {
+    bitmap.close?.();
+  }
+}
+
 function renderReferenceImage(record) {
   const imageUrl = safeImageUrl(record.imageUrl);
   if (!imageUrl) return "";
@@ -453,13 +493,25 @@ function renderModule(moduleId) {
   });
   const sorted = moduleId === "episodes"
     ? filtered.sort(compareEpisodeRecords)
-    : sortRecordsBySeries(filtered, (record) => moduleTitle(definition, record), lang);
-  const recordMarkup = sorted.length ? sorted.map((record) => {
+    : moduleId === "characters"
+      ? [...filtered].sort((a, b) => String(a.camp || "").localeCompare(String(b.camp || ""), lang) || String(a.roleLevel || "").localeCompare(String(b.roleLevel || ""), lang) || moduleTitle(definition, a).localeCompare(moduleTitle(definition, b), lang))
+      : sortRecordsBySeries(filtered, (record) => moduleTitle(definition, record), lang);
+  const recordMarkup = sorted.length ? sorted.map((record, index) => {
     const title = moduleTitle(definition, record);
     const summary = recordSummary(definition, record);
     const status = record.status || "draft";
-    const image = ["props", "research"].includes(moduleId) ? renderReferenceImage(record) : "";
-    return `<article class="record-row${image ? " record-with-image" : ""}">${image}<div class="record-main"><span class="record-eyebrow">${escapeHtml(TEXT.scopeLabel(record.series || "shared"))}</span><h2 class="record-title">${escapeHtml(title)}</h2><p class="record-summary">${escapeHtml(summary || definition.description[lang])}</p><div class="record-meta"><span class="status-tag" data-status="${escapeHtml(status)}">${escapeHtml(currentStatusLabel(status))}</span>${record.historicalStatus ? `<span class="scope-tag">${escapeHtml(fieldValueLabel(definition, "historicalStatus", record.historicalStatus))}</span>` : ""}</div></div><div class="record-actions"><button class="button-secondary small-button" type="button" data-edit="${escapeHtml(record.id)}">${escapeHtml(TEXT.edit)}</button><button class="button-danger small-button" type="button" data-delete="${escapeHtml(record.id)}">${escapeHtml(TEXT.delete)}</button></div></article>`;
+    const image = ["props", "research"].includes(moduleId) ? renderReferenceImage(record) : moduleId === "characters" && safeImageUrl(record.imageUrl)
+      ? `<figure class="record-character-image"><img src="${escapeHtml(safeImageUrl(record.imageUrl))}" alt="${escapeHtml(record.imageAlt || record.name)}" loading="lazy" decoding="async"/></figure>` : "";
+    const groupHeading = moduleId === "characters" && (index === 0 || String(sorted[index - 1].camp || "").trim() !== String(record.camp || "").trim())
+      ? `<h2 class="admin-character-camp-heading">${escapeHtml(record.camp || t("Camp à préciser", "Side to specify"))}<small>${sorted.filter((item) => String(item.camp || "").trim() === String(record.camp || "").trim()).length} ${escapeHtml(t("personnage(s)", "character(s)"))}</small></h2>` : "";
+    const seriesEpisodes = moduleId === "episodes" ? store.records.episodes.filter((item) => String(item.series) === String(record.series)).sort(compareEpisodeRecords) : [];
+    const episodeIndex = seriesEpisodes.findIndex((item) => item.id === record.id);
+    const movementDisabled = Boolean(currentSearch.trim()) || currentStatus !== "all";
+    const moveControls = moduleId === "episodes" ? `<button class="button-secondary small-button" type="button" data-move-episode="-1" data-id="${escapeHtml(record.id)}" aria-label="${escapeHtml(TEXT.moveUp)}" title="${escapeHtml(TEXT.moveUp)}" ${movementDisabled || episodeIndex <= 0 ? "disabled" : ""}>${escapeHtml(TEXT.moveUp)}</button><button class="button-secondary small-button" type="button" data-move-episode="1" data-id="${escapeHtml(record.id)}" aria-label="${escapeHtml(TEXT.moveDown)}" title="${escapeHtml(TEXT.moveDown)}" ${movementDisabled || episodeIndex === seriesEpisodes.length - 1 ? "disabled" : ""}>${escapeHtml(TEXT.moveDown)}</button>` : "";
+    const scriptStudioControl = moduleId === "episodes" ? `<button class="button-secondary small-button" type="button" data-open-script-studio="${escapeHtml(record.id)}" data-series="${escapeHtml(record.series)}">${escapeHtml(store.records.script_studio?.some((script) => script.episodeId === record.id) ? TEXT.openScript : TEXT.createScript)}</button>` : "";
+    const episodeMarker = moduleId === "episodes" ? `<div class="admin-episode-rank"><strong>${String(record.episodeNumber).padStart(2, "0")}</strong><span>Rang ${episodeIndex + 1} / ${seriesEpisodes.length}</span></div>` : "";
+    const characterImageClass = moduleId === "characters" && image ? " record-character-row" : "";
+    return `${groupHeading}<article class="record-row${image ? " record-with-image" : ""}${characterImageClass}">${image}<div class="record-main">${episodeMarker}<span class="record-eyebrow">${escapeHtml(TEXT.scopeLabel(record.series || "shared"))}</span><h2 class="record-title">${escapeHtml(title)}</h2><p class="record-summary">${escapeHtml(summary || definition.description[lang])}</p><div class="record-meta"><span class="status-tag" data-status="${escapeHtml(status)}">${escapeHtml(currentStatusLabel(status))}</span>${record.characterType ? `<span class="scope-tag">${escapeHtml(fieldValueLabel(definition, "characterType", record.characterType))}</span>` : record.historicalStatus ? `<span class="scope-tag">${escapeHtml(fieldValueLabel(definition, "historicalStatus", record.historicalStatus))}</span>` : ""}${record.roleLevel ? `<span class="scope-tag">${escapeHtml(fieldValueLabel(definition, "roleLevel", record.roleLevel))}</span>` : ""}</div></div><div class="record-actions">${moveControls}${scriptStudioControl}<button class="button-secondary small-button" type="button" data-edit="${escapeHtml(record.id)}">${escapeHtml(TEXT.edit)}</button><button class="button-danger small-button" type="button" data-delete="${escapeHtml(record.id)}">${escapeHtml(TEXT.delete)}</button></div></article>`;
   }).join("") : `<div class="empty-state"><strong>${escapeHtml(TEXT.noResultsTitle)}</strong><p>${escapeHtml(TEXT.noResultsText)}</p><button class="button-primary" type="button" data-add-record>${escapeHtml(TEXT.addFirst)}</button></div>`;
   const libraryNotice = moduleId === "props" ? `<aside class="weapon-library-notice"><strong>${escapeHtml(t("Repères d’usage", "Reference guide"))}</strong><p>${escapeHtml(TEXT.weaponLibraryNotice)}</p><a href="/assets/weapons/ATTRIBUTIONS.md" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Voir le registre complet des crédits et licences", "View the complete credits and licenses register"))} ↗</a></aside>` : "";
 
@@ -860,6 +912,12 @@ function render() {
 }
 
 function defaultFieldValue(definition, item) {
+  if (item.key === "displayOrder") {
+    const series = ["1", "2", "3"].includes(currentScope) ? currentScope : "1";
+    const orders = store.records.episodes.filter((episode) => String(episode.series) === series)
+      .map((episode) => Number.isFinite(Number(episode.displayOrder)) ? Number(episode.displayOrder) : Number(episode.episodeNumber) || 0);
+    return Math.max(0, ...orders) + 1;
+  }
   if (item.key === "series") {
     if (definition.id === "research") return "shared";
     if (["1", "2", "3"].includes(currentScope)) return currentScope;
@@ -883,27 +941,63 @@ function episodeMediaPreview(type, value) {
     : `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Ouvrir la bande-annonce", "Open trailer"))} ↗</a>`;
 }
 
+function parseEpisodeGallery(value) {
+  try {
+    const rows = Array.isArray(value) ? value : JSON.parse(value || "[]");
+    return Array.isArray(rows) ? [...new Set(rows.filter((url) => typeof url === "string").map(safeImageUrl).filter(Boolean))].slice(0, 10) : [];
+  } catch { return []; }
+}
+
+function renderEpisodeGallery(value) {
+  const images = parseEpisodeGallery(value);
+  if (!images.length) return `<span class="media-preview-empty">${escapeHtml(t("Aucune image dans la galerie.", "No gallery images yet."))}</span>`;
+  return images.map((url, index) => `<figure class="episode-gallery-item"><img src="${escapeHtml(url)}" alt="${escapeHtml(t(`Image ${index + 1}`, `Image ${index + 1}`))}" loading="lazy"/><figcaption>${escapeHtml(t(`Image ${index + 1}`, `Image ${index + 1}`))}<button type="button" class="button-danger small-button" data-gallery-remove="${index}">${escapeHtml(t("Retirer", "Remove"))}</button></figcaption></figure>`).join("");
+}
+
 function renderInput(item, value, id, moduleId) {
   const label = item.label[lang];
   const required = item.required ? "required" : "";
   const wide = item.type === "textarea" ? "wide" : "";
+  const storyCategory = moduleId === "episodes" ? ({ series: "identity", episodeNumber: "identity", title: "identity", cycle: "identity", synopsis: "narrative", objective: "narrative", originalStory: "narrative", roles: "characters", locations: "locations", dates: "chronology", events: "chronology", historicalNotes: "chronology", fictionNotes: "fiction", effects: "effects", cliffhanger: "effects" })[item.key] : "";
+  const storyClass = storyCategory ? ` story-category story-category--${storyCategory}` : "";
+  if (item.hidden) return `<input id="${id}" name="${escapeHtml(item.key)}" type="hidden" value="${escapeHtml(value)}"/>`;
+  if (item.type === "media-gallery") {
+    const gallery = parseEpisodeGallery(value);
+    return `<div class="prod-field wide episode-gallery-field"><label for="${id}-picker"><span>${escapeHtml(label)}</span></label><input id="${id}" name="${escapeHtml(item.key)}" type="hidden" value="${escapeHtml(JSON.stringify(gallery))}"/><div class="media-upload-row"><label class="media-file-picker">${escapeHtml(t("Choisir plusieurs images", "Choose multiple images"))}<input id="${id}-picker" type="file" accept="image/jpeg,image/png,image/webp,image/avif" data-gallery-upload multiple ${gallery.length >= 10 ? "disabled" : ""}/></label><span class="media-upload-status" data-gallery-status aria-live="polite">${gallery.length}/10</span></div><small>${escapeHtml(t("Jusqu’à 10 images JPEG, PNG, WebP ou AVIF; 20 Mo maximum par image. Téléverse, puis appuie sur « Enregistrer les modifications » pour enregistrer toute la fiche.", "Up to 10 JPEG, PNG, WebP, or AVIF images; 20 MB maximum per image. Upload, then press “Save changes” to save the complete record."))}</small><div class="episode-gallery-preview" data-gallery-preview>${renderEpisodeGallery(gallery)}</div></div>`;
+  }
   if (item.type === "media-image" || item.type === "media-video") {
     const isImage = item.type === "media-image";
     const accept = isImage ? "image/jpeg,image/png,image/webp,image/avif" : "video/mp4,video/webm,video/quicktime";
     return `<div class="prod-field wide episode-media-field"><label for="${id}"><span>${escapeHtml(label)}</span></label><input id="${id}" name="${escapeHtml(item.key)}" type="url" value="${escapeHtml(value)}" placeholder="https://…" data-media-url="${escapeHtml(item.key)}"/><div class="media-upload-row"><label class="media-file-picker">${escapeHtml(TEXT.uploadButton)}<input type="file" accept="${accept}" data-media-upload="${escapeHtml(item.key)}"/></label><span class="media-upload-status" data-media-status="${escapeHtml(item.key)}" aria-live="polite"></span></div>${isImage ? `<small class="media-public-warning">${escapeHtml(TEXT.uploadPublicWarning)}</small>` : ""}<div class="media-preview" data-media-preview="${escapeHtml(item.key)}">${episodeMediaPreview(item.type, value)}</div></div>`;
   }
   if (item.type === "textarea") {
-    const rows = moduleId === "episodes" ? (item.key === "synopsis" ? 10 : ["roles", "locations", "objective"].includes(item.key) ? 5 : 4) : 3;
+    const rows = moduleId === "episodes" ? (item.key === "originalStory" || item.key === "synopsis" ? 10 : ["roles", "locations", "objective", "events", "dates"].includes(item.key) ? 5 : 4) : 3;
     const placeholder = moduleId === "episodes" && ["roles", "locations"].includes(item.key) ? t("Un élément par ligne", "One item per line") : "";
-    return `<label class="prod-field ${wide}" for="${id}"><span>${escapeHtml(label)}${item.required ? " *" : ""}</span><textarea id="${id}" name="${escapeHtml(item.key)}" rows="${rows}" ${placeholder ? `placeholder="${escapeHtml(placeholder)}"` : ""} ${required}>${escapeHtml(value)}</textarea></label>`;
+    return `<label class="prod-field ${wide}${storyClass}" for="${id}"><span>${escapeHtml(label)}${item.required ? " *" : ""}</span><textarea id="${id}" name="${escapeHtml(item.key)}" rows="${rows}" ${placeholder ? `placeholder="${escapeHtml(placeholder)}"` : ""} ${required}>${escapeHtml(value)}</textarea></label>`;
   }
   if (item.type === "select") {
     const options = (item.options || []).map((option) => `<option value="${escapeHtml(option.value)}" ${String(value) === option.value ? "selected" : ""}>${escapeHtml(optionLabel(option))}</option>`).join("");
-    return `<label class="prod-field" for="${id}"><span>${escapeHtml(label)}${item.required ? " *" : ""}</span><select id="${id}" name="${escapeHtml(item.key)}" ${required}>${options}</select></label>`;
+    return `<label class="prod-field${storyClass}" for="${id}"><span>${escapeHtml(label)}${item.required ? " *" : ""}</span><select id="${id}" name="${escapeHtml(item.key)}" ${required}>${options}</select></label>`;
   }
   const type = ["number", "date"].includes(item.type) ? item.type : "text";
   const step = type === "number" ? (moduleId === "episodes" && item.key === "episodeNumber" ? "min=\"1\" step=\"1\"" : "step=\"any\"") : "";
-  return `<label class="prod-field" for="${id}"><span>${escapeHtml(label)}${item.required ? " *" : ""}</span><input id="${id}" name="${escapeHtml(item.key)}" type="${type}" value="${escapeHtml(value)}" ${step} ${required}/></label>`;
+  return `<label class="prod-field${storyClass}" for="${id}"><span>${escapeHtml(label)}${item.required ? " *" : ""}</span><input id="${id}" name="${escapeHtml(item.key)}" type="${type}" value="${escapeHtml(value)}" ${step} ${required}/></label>`;
+}
+
+function renderEpisodeStoryImportPreview(fields, currentValues = {}) {
+  const definition = getModule("episodes");
+  const sections = EPISODE_STORY_CATEGORIES.map((category) => {
+    const rows = category.fields.filter((key) => Object.hasOwn(fields, key)).map((key) => {
+      const field = definition.fields.find((item) => item.key === key);
+      const label = field?.label?.[lang] || key;
+      const value = key === "series" ? fieldValueLabel(definition, key, fields[key]) : String(fields[key]);
+      const current = currentValues[key] ?? "";
+      const currentDisplay = current ? (key === "series" ? fieldValueLabel(definition, key, current) : String(current)) : t("(vide)", "(empty)");
+      return `<div class="story-import-value"><strong>${escapeHtml(label)}</strong><div class="story-import-comparison"><div><small>${escapeHtml(t("Actuel", "Current"))}</small><pre class="story-import-current">${escapeHtml(currentDisplay)}</pre></div><div><small>${escapeHtml(t("Proposé", "Proposed"))}</small><pre${key === "originalStory" ? ' class="story-import-original"' : ""}>${escapeHtml(value)}</pre></div></div></div>`;
+    }).join("");
+    return rows ? `<section class="story-import-card story-category--${category.id}"><h4>${escapeHtml(category.label[lang] || category.label.fr || category.id)}</h4>${rows}</section>` : "";
+  }).join("");
+  return `${sections}<div class="story-import-preview-actions"><button class="button-secondary" type="button" data-dismiss-episode-story>${escapeHtml(TEXT.dismissEpisodeStory)}</button></div>`;
 }
 
 function openEditor(moduleId, recordId = null) {
@@ -915,19 +1009,165 @@ function openEditor(moduleId, recordId = null) {
     return;
   }
   const fields = definition.fields.map((item, index) => {
-    const value = record?.[item.key] ?? defaultFieldValue(definition, item);
+    const legacyCharacterValue = moduleId === "characters" && record && item.key === "characterType"
+      ? (record.historicalStatus === "fiction" ? "fictional" : "historical")
+      : moduleId === "characters" && record && item.key === "roleLevel" ? "role_2" : undefined;
+    const value = record?.[item.key] ?? legacyCharacterValue ?? defaultFieldValue(definition, item);
     return renderInput(item, value, `field-${moduleId}-${index}`, moduleId);
   }).join("");
-  dialog.innerHTML = `<form method="dialog" id="record-form" class="dialog-inner"><div class="dialog-head"><div><h2 id="dialog-title">${escapeHtml(record ? TEXT.editTitle : TEXT.addTitle)} · ${escapeHtml(optionLabel(definition.label))}</h2><p>${escapeHtml(TEXT.formNote)}</p></div><button class="dialog-close" type="button" data-close-dialog aria-label="${escapeHtml(TEXT.cancel)}">×</button></div><div class="form-grid">${fields}</div><div class="dialog-actions"><button class="button-danger small-button" type="button" data-dialog-delete ${record ? "" : "hidden"}>${escapeHtml(TEXT.delete)}</button><div class="dialog-actions-right"><button class="button-secondary" type="button" data-close-dialog>${escapeHtml(TEXT.cancel)}</button><button class="button-primary" type="submit">${escapeHtml(record ? TEXT.save : TEXT.create)}</button></div></div></form>`;
+  const storyImport = moduleId === "episodes" ? `<section class="episode-story-import"><div class="episode-story-import-head"><div><strong>${escapeHtml(TEXT.importEpisodeStory)}</strong><p>${escapeHtml(TEXT.episodeStoryImportHelp)}</p></div><div class="episode-story-controls"><label class="media-file-picker">${escapeHtml(t("Choisir JSON ou TXT", "Choose JSON or TXT"))}<input type="file" accept=".json,.txt,application/json,text/plain" data-episode-story-file/></label><button class="button-secondary" type="button" data-extract-episode-story disabled>${escapeHtml(TEXT.analyzeEpisodeStory)}</button><button class="button-secondary" type="button" data-extract-stored-episode-story ${record?.originalStory ? "" : "disabled"}>${escapeHtml(t("Réextraire le TXT déjà enregistré", "Re-extract the saved story text"))}</button><button class="button-secondary" type="button" data-clear-episode-content>${escapeHtml(t("Effacer le contenu éditorial", "Clear story content"))}</button></div></div><a class="episode-story-template" href="/templates/carthago-episode-v1.json" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle JSON", "JSON template"))} ↗</a><span aria-hidden="true"> · </span><a class="episode-story-template" href="/templates/carthago-episode-v1.txt" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle TXT", "TXT template"))} ↗</a><p class="episode-story-import-status" data-episode-story-status aria-live="polite"></p><div class="story-import-preview" data-episode-story-preview hidden></div></section>` : "";
+  dialog.innerHTML = `<form method="dialog" id="record-form" class="dialog-inner"><div class="dialog-head"><div><h2 id="dialog-title">${escapeHtml(record ? TEXT.editTitle : TEXT.addTitle)} · ${escapeHtml(optionLabel(definition.label))}</h2><p>${escapeHtml(TEXT.formNote)}</p></div><button class="dialog-close" type="button" data-close-dialog aria-label="${escapeHtml(TEXT.cancel)}">×</button></div>${storyImport}<div class="form-grid">${fields}</div><div class="dialog-actions"><button class="button-danger small-button" type="button" data-dialog-delete ${record ? "" : "hidden"}>${escapeHtml(TEXT.delete)}</button><div class="dialog-actions-right"><button class="button-secondary" type="button" data-close-dialog>${escapeHtml(TEXT.cancel)}</button><button class="button-primary" type="submit">${escapeHtml(record ? TEXT.save : TEXT.create)}</button></div></div></form>`;
   const form = $("#record-form", dialog);
   let uploadingMedia = false;
+  let selectedEpisodeStoryFile = null;
+  let exactOriginalStory = typeof record?.originalStory === "string" ? record.originalStory : null;
+  let displayedOriginalStory = form.elements.namedItem("originalStory")?.value ?? "";
   const uploadFolder = String(record?.id || `draft-${globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2)}`).replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 160);
+  async function extractEpisodeStory(file, button) {
+    const status = form.querySelector("[data-episode-story-status]");
+    const preview = form.querySelector("[data-episode-story-preview]");
+    const filePicker = form.querySelector("[data-episode-story-file]");
+    if (!file) return;
+    if (button) { button.disabled = true; button.textContent = TEXT.analyzingEpisodeStory; }
+    if (filePicker) filePicker.disabled = true;
+    try {
+      if (file.size > 10 * 1024 * 1024) throw new Error(TEXT.importSize);
+      const isTextFile = /\.txt$/i.test(file.name) || file.type === "text/plain";
+      const sourceText = await file.text();
+      const type = isTextFile ? "txt" : "json";
+      let response;
+      try {
+        response = await fetch(`/api/admin/episode-story-diagnostic?type=${type}`, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+          credentials: "same-origin",
+          body: sourceText,
+        });
+      } catch {
+        throw new Error(TEXT.episodeStoryDiagnosticUnavailable);
+      }
+      const diagnostic = await response.json().catch(() => null);
+      if (!diagnostic) throw new Error(TEXT.episodeStoryDiagnosticUnavailable);
+      if (!response.ok || !diagnostic.ok) throw new Error(diagnostic.error || TEXT.episodeStoryDiagnosticUnavailable);
+      const currentValues = Object.fromEntries(definition.fields.map((item) => [item.key, form.elements.namedItem(item.key)?.value ?? ""]));
+      const appliedFieldKeys = [];
+      for (const [key, value] of Object.entries(diagnostic.parsed.fields || {})) {
+        const control = form.elements.namedItem(key);
+        if (!control) continue;
+        control.value = String(value);
+        appliedFieldKeys.push(key);
+        if (key === "originalStory") {
+          exactOriginalStory = value;
+          displayedOriginalStory = control.value;
+        }
+      }
+      if (preview) { preview.innerHTML = renderEpisodeStoryImportPreview(diagnostic.parsed.fields || {}, currentValues); preview.hidden = false; }
+      if (status) {
+        const { mappedFieldCount, unrecognizedHeadings = [] } = diagnostic.analysis;
+        const formatLabel = `${t("Format reconnu", "Recognized format")}: ${diagnostic.analysis.sourceFormat || diagnostic.parsed.format}.`;
+        const countLabel = `${mappedFieldCount} ${t("champ(s) de fiche détecté(s)", "record field(s) detected")}.`;
+        const mappings = diagnostic.analysis.fieldMappings || [];
+        const appliedLabel = mappings.filter(({ field: key }) => appliedFieldKeys.includes(key)).map(({ field: key, characterCount }) => {
+          const label = definition.fields.find((item) => item.key === key)?.label?.[lang] || key;
+          return `${label}${Number.isInteger(characterCount) ? ` (${characterCount} ${t("caractères", "characters")})` : ""}`;
+        });
+        const missingLabel = mappings.filter(({ field: key }) => !appliedFieldKeys.includes(key)).map(({ field: key }) => key);
+        const mappingLabel = ` ${t("Champs réellement remplis", "Fields actually filled")}: ${appliedLabel.join(", ") || t("aucun", "none")}.${missingLabel.length ? ` ${t("Contrôles introuvables", "Controls not found")}: ${missingLabel.join(", ")}.` : ""}`;
+        const unknownLabel = unrecognizedHeadings.length ? ` ${t("En-têtes non reconnus", "Unrecognized headings")}: ${unrecognizedHeadings.join(", ")}.` : "";
+        status.textContent = isTextFile
+          ? `${diagnostic.analysis.structured ? TEXT.episodeStoryTextImported : TEXT.episodeStoryTextPlain} ${formatLabel} ${countLabel}${mappingLabel}${unknownLabel}`
+          : `${TEXT.episodeStoryImported} ${formatLabel} ${countLabel}${mappingLabel}`;
+      }
+    } catch (error) {
+      if (preview) { preview.hidden = true; preview.replaceChildren(); }
+      if (status) status.textContent = error.message;
+    } finally {
+      if (filePicker) filePicker.disabled = false;
+      if (button) {
+        button.disabled = button.hasAttribute("data-extract-stored-episode-story")
+          ? !form.elements.namedItem("originalStory")?.value
+          : !selectedEpisodeStoryFile || selectedEpisodeStoryFile.size > 10 * 1024 * 1024;
+        button.textContent = button.hasAttribute("data-extract-stored-episode-story")
+          ? t("Réextraire le TXT déjà enregistré", "Re-extract the saved story text")
+          : TEXT.analyzeEpisodeStory;
+      }
+    }
+  }
   form.querySelectorAll("[data-media-url]").forEach((control) => control.addEventListener("input", () => {
     const key = control.dataset.mediaUrl;
     const preview = form.querySelector(`[data-media-preview="${key}"]`);
     if (preview) preview.innerHTML = episodeMediaPreview(key === "imageUrl" ? "media-image" : "media-video", control.value);
   }));
   form.addEventListener("change", async (event) => {
+    const storyFile = event.target.closest("[data-episode-story-file]");
+    if (storyFile) {
+      const file = storyFile.files?.[0];
+      const status = form.querySelector("[data-episode-story-status]");
+      const preview = form.querySelector("[data-episode-story-preview]");
+      const extractButton = form.querySelector("[data-extract-episode-story]");
+      selectedEpisodeStoryFile = file || null;
+      if (preview) { preview.hidden = true; preview.replaceChildren(); }
+      if (extractButton) extractButton.disabled = !file || file.size > 10 * 1024 * 1024;
+      if (status) status.textContent = !file ? "" : file.size > 10 * 1024 * 1024
+        ? TEXT.importSize
+        : `${file.name} ${t("sélectionné. Clique sur « Analyser et extraire ».", "selected. Click “Analyze and extract”.")}`;
+      storyFile.value = "";
+      return;
+    }
+    const galleryInput = event.target.closest("[data-gallery-upload]");
+    if (galleryInput) {
+      const files = [...(galleryInput.files || [])];
+      const galleryControl = form.elements.namedItem("imageGallery");
+      const status = form.querySelector("[data-gallery-status]");
+      const preview = form.querySelector("[data-gallery-preview]");
+      let images = parseEpisodeGallery(galleryControl.value);
+      const uploadErrors = [];
+      const remaining = 10 - images.length;
+      if (files.length > remaining) {
+        if (status) status.textContent = t(`Il reste ${remaining} emplacement(s); sélectionne au maximum ${remaining} image(s).`, `Only ${remaining} slot(s) remain; select at most ${remaining} image(s).`);
+        galleryInput.value = "";
+        return;
+      }
+      uploadingMedia = true;
+      for (const [index, file] of files.entries()) {
+        if (!file.type.startsWith("image/" ) || !["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type)) {
+          if (status) status.textContent = TEXT.uploadFileType;
+          continue;
+        }
+        if (file.size > 20 * 1024 * 1024) {
+          if (status) status.textContent = TEXT.uploadTooLarge;
+          continue;
+        }
+        const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" })[file.type];
+        const pathname = `production-media/${moduleId}/${uploadFolder}/image-${Date.now() + index}.${extension}`;
+        if (status) status.textContent = `${TEXT.uploadStarting} ${index + 1}/${files.length}`;
+        try {
+          const blob = await upload(pathname, file, {
+            access: "public",
+            handleUploadUrl: "/api/admin/episode-media",
+            contentType: file.type,
+            clientPayload: JSON.stringify({ purpose: "image", moduleId }),
+            multipart: file.size > 8 * 1024 * 1024,
+            onUploadProgress: ({ percentage }) => { if (status) status.textContent = `${TEXT.uploadStarting} ${index + 1}/${files.length} · ${Math.round(percentage)}%`; },
+          });
+          images = [...images, blob.url].slice(0, 10);
+          galleryControl.value = JSON.stringify(images);
+          if (preview) preview.innerHTML = renderEpisodeGallery(images);
+        } catch (error) {
+          uploadErrors.push(String(error?.message || error || t("Erreur inconnue", "Unknown error")).slice(0, 240));
+        }
+      }
+      uploadingMedia = false;
+      if (status) {
+        const summary = `${images.length}/10 · ${images.length ? t("téléversée(s); enregistre la fiche pour sauvegarder.", "uploaded; save the record to persist them.") : t("aucune image ajoutée.", "no image added.")}`;
+        status.textContent = uploadErrors.length
+          ? `${summary} ${TEXT.uploadFailed} ${uploadErrors.length}: ${uploadErrors.slice(0, 3).join(" | ")}`
+          : summary;
+      }
+      galleryInput.disabled = images.length >= 10;
+      galleryInput.value = "";
+      return;
+    }
     const fileControl = event.target.closest("[data-media-upload]");
     const file = fileControl?.files?.[0];
     if (!fileControl || !file) return;
@@ -940,22 +1180,27 @@ function openEditor(moduleId, recordId = null) {
     if (!acceptedTypes.includes(file.type)) { if (status) status.textContent = TEXT.uploadFileType; fileControl.value = ""; return; }
     if (file.size > maximum) { if (status) status.textContent = TEXT.uploadTooLarge; fileControl.value = ""; return; }
     const purpose = isImage ? "image" : "trailer";
-    const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" })[file.type];
-    const pathname = `production-media/${moduleId}/${uploadFolder}/${purpose}-${Date.now()}.${extension}`;
+    let uploadFile = file;
     uploadingMedia = true;
-    if (status) status.textContent = TEXT.uploadStarting;
     try {
-      const blob = await upload(pathname, file, {
+      if (moduleId === "characters" && isImage) {
+        if (status) status.textContent = TEXT.characterImageCropping;
+        uploadFile = await squareCharacterPortrait(file);
+      }
+      const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" })[uploadFile.type];
+      const pathname = `production-media/${moduleId}/${uploadFolder}/${purpose}-${Date.now()}.${extension}`;
+      if (status) status.textContent = TEXT.uploadStarting;
+      const blob = await upload(pathname, uploadFile, {
         access: "public",
         handleUploadUrl: "/api/admin/episode-media",
-        contentType: file.type,
+        contentType: uploadFile.type,
         clientPayload: JSON.stringify({ purpose, moduleId }),
-        multipart: file.size > 8 * 1024 * 1024,
+        multipart: uploadFile.size > 8 * 1024 * 1024,
         onUploadProgress: ({ percentage }) => { if (status) status.textContent = `${TEXT.uploadStarting} ${Math.round(percentage)}%`; },
       });
       urlControl.value = blob.url;
       urlControl.dispatchEvent(new Event("input", { bubbles: true }));
-      if (status) status.textContent = TEXT.uploadComplete;
+      if (status) status.textContent = moduleId === "characters" && isImage ? TEXT.characterImageComplete : TEXT.uploadComplete;
     } catch (error) {
       if (status) status.textContent = `${TEXT.uploadFailed} ${error.message}`;
     } finally {
@@ -976,12 +1221,82 @@ function openEditor(moduleId, recordId = null) {
       const value = control?.value ?? "";
       values[item.key] = item.type === "number" && value !== "" ? Number(value) : value;
     }
+    const originalStoryControl = form.elements.namedItem("originalStory");
+    if (originalStoryControl && exactOriginalStory !== null && originalStoryControl.value === displayedOriginalStory) values.originalStory = exactOriginalStory;
     if (moduleId === "episodes" && store.records.episodes.some((episode) => episode.id !== record?.id && String(episode.series) === String(values.series) && Number(episode.episodeNumber) === Number(values.episodeNumber))) {
       showToast(TEXT.duplicateEpisode, true);
       return;
     }
     const next = record ? updateRecord(store, moduleId, record.id, values) : createRecord(store, moduleId, values);
     if (await persist(next)) dialog.close();
+  });
+  form.addEventListener("click", async (event) => {
+    const clearEpisodeContent = event.target.closest("[data-clear-episode-content]");
+    if (clearEpisodeContent) {
+      const confirmed = window.confirm(t(
+        "Effacer les champs éditoriaux de cette fiche (titre, cycle, récit, personnages, lieux, dates, événements, repères, fiction, effets et fin) ? Le numéro, la série, l’ordre, le statut et les médias seront conservés. Rien ne sera enregistré avant de cliquer sur Enregistrer.",
+        "Clear this record’s editorial fields (title, cycle, story, characters, locations, dates, events, historical notes, fiction, effects, and ending)? Series, episode number, order, status, and media will be preserved. Nothing is saved until you click Save.",
+      ));
+      if (!confirmed) return;
+      for (const key of ["title", "cycle", "synopsis", "objective", "originalStory", "roles", "locations", "dates", "events", "historicalNotes", "fictionNotes", "effects", "cliffhanger", "imageAlt", "trailerTitle", "shootingDay"]) {
+        const control = form.elements.namedItem(key);
+        if (control) control.value = "";
+      }
+      exactOriginalStory = null;
+      displayedOriginalStory = "";
+      selectedEpisodeStoryFile = null;
+      const filePicker = form.querySelector("[data-episode-story-file]");
+      if (filePicker) filePicker.value = "";
+      const extractButton = form.querySelector("[data-extract-episode-story]");
+      if (extractButton) extractButton.disabled = true;
+      const storedButton = form.querySelector("[data-extract-stored-episode-story]");
+      if (storedButton) storedButton.disabled = true;
+      const preview = form.querySelector("[data-episode-story-preview]");
+      if (preview) { preview.hidden = true; preview.replaceChildren(); }
+      const status = form.querySelector("[data-episode-story-status]");
+      if (status) status.textContent = t("Contenu éditorial effacé dans le formulaire. Enregistre la fiche pour confirmer l’effacement.", "Editorial content cleared in the form. Save the record to confirm the change.");
+      return;
+    }
+    const extractStoredStory = event.target.closest("[data-extract-stored-episode-story]");
+    if (extractStoredStory) {
+      const control = form.elements.namedItem("originalStory");
+      const storedText = control && exactOriginalStory !== null && control.value === displayedOriginalStory ? exactOriginalStory : control?.value || "";
+      const status = form.querySelector("[data-episode-story-status]");
+      if (!storedText) {
+        if (status) status.textContent = t("Aucun texte original n’est enregistré dans cette fiche.", "No original story text is saved in this record.");
+        return;
+      }
+      await extractEpisodeStory(new File([storedText], "episode-original.txt", { type: "text/plain" }), extractStoredStory);
+      return;
+    }
+    const extractStory = event.target.closest("[data-extract-episode-story]");
+    if (extractStory) {
+      if (!selectedEpisodeStoryFile) {
+        const status = form.querySelector("[data-episode-story-status]");
+        if (status) status.textContent = t("Choisis d’abord un fichier JSON ou TXT.", "Choose a JSON or TXT file first.");
+        return;
+      }
+      await extractEpisodeStory(selectedEpisodeStoryFile, extractStory);
+      return;
+    }
+    const dismissStory = event.target.closest("[data-dismiss-episode-story]");
+    if (dismissStory) {
+      const preview = form.querySelector("[data-episode-story-preview]");
+      if (preview) { preview.hidden = true; preview.replaceChildren(); }
+      const status = form.querySelector("[data-episode-story-status]");
+      if (status) status.textContent = "";
+      return;
+    }
+    const remove = event.target.closest("[data-gallery-remove]");
+    if (!remove) return;
+    const control = form.elements.namedItem("imageGallery");
+    const images = parseEpisodeGallery(control.value);
+    images.splice(Number(remove.dataset.galleryRemove), 1);
+    control.value = JSON.stringify(images);
+    form.querySelector("[data-gallery-preview]").innerHTML = renderEpisodeGallery(images);
+    const picker = form.querySelector("[data-gallery-upload]");
+    picker.disabled = images.length >= 10;
+    form.querySelector("[data-gallery-status]").textContent = `${images.length}/10`;
   });
   dialog.querySelectorAll("[data-close-dialog]").forEach((button) => button.addEventListener("click", () => dialog.close()));
   const deleteButton = $("[data-dialog-delete]", dialog);
@@ -1093,6 +1408,12 @@ function bindEvents() {
       const shots = readStoryboardForm(studioDraftFor(scriptStudioEpisodeId).storyboard);
       return persistStudioDraft({ saveStoryboard: true, storyboardOverride: addStoryboardShot(shots) });
     }
+    const openScriptStudio = event.target.closest("[data-open-script-studio]");
+    if (openScriptStudio) {
+      scriptStudioEpisodeId = openScriptStudio.dataset.openScriptStudio;
+      scriptStudioTab = "scenario";
+      return navigate("script_studio", openScriptStudio.dataset.series || currentScope);
+    }
     const addScene = event.target.closest("[data-studio-add-scene]");
     if (addScene) {
       const shots = readStoryboardForm(studioDraftFor(scriptStudioEpisodeId).storyboard);
@@ -1152,6 +1473,8 @@ function bindEvents() {
     if (edit) return openEditor(currentModule, edit.dataset.edit);
     const remove = event.target.closest("[data-delete]");
     if (remove) return removeRecord(currentModule, remove.dataset.delete);
+    const move = event.target.closest("[data-move-episode]");
+    if (move) return persist(moveEpisode(store, move.dataset.id, Number(move.dataset.moveEpisode)));
     const jump = event.target.closest("[data-open-module]");
     if (jump) navigate(jump.dataset.openModule, jump.dataset.openScope || currentScope);
   });
@@ -1250,7 +1573,18 @@ function bindEvents() {
     event.target.value = "";
   });
   $("#admin-logout")?.addEventListener("click", async () => {
-    try { await logout(); } finally { workspacePanel.hidden = true; loginPanel.hidden = false; }
+    const button = $("#admin-logout");
+    button.disabled = true;
+    try {
+      await logout();
+      workspacePanel.hidden = true;
+      loginPanel.hidden = false;
+      loginForm?.reset();
+      const errorBox = $("#admin-login-error");
+      if (errorBox) errorBox.hidden = true;
+    } catch (error) {
+      showToast(`${t("La déconnexion n’a pas abouti :", "Sign-out failed:")} ${error.message}`, true);
+    } finally { button.disabled = false; }
   });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
@@ -1263,7 +1597,6 @@ async function start() {
   const savedScope = params.get("scope");
   if (savedModule && (savedModule === "dashboard" || savedModule === "google_services" || getModule(savedModule))) currentModule = savedModule;
   if (["all", "shared", "1", "2", "3"].includes(savedScope)) currentScope = savedScope;
-  bindEvents();
   loginForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const errorBox = $("#admin-login-error");
@@ -1278,6 +1611,7 @@ async function start() {
       errorBox.hidden = false;
     } finally { button.disabled = false; }
   });
+  bindEvents();
   $("#download-local-recovery")?.addEventListener("click", async () => {
     const raw = await readLocalRecoverySnapshot();
     if (!raw) { showToast(t("Aucune archive locale récupérable n’est disponible.", "No recoverable local archive is available."), true); return; }
@@ -1304,7 +1638,20 @@ async function loadAuthenticatedWorkspace() {
         localRecoveryReady = true;
       }
       store = remote;
-      if (localRecoveryReady) store = saveStore(localStorage, remote);
+      const existingCharacterNames = new Set((remote.records.characters || []).map((item) => normalize(item.name).trim()).filter(Boolean));
+      const seedCast = createDemoStore().records.characters.filter((item) => item.id.startsWith("s1-cast-") && !existingCharacterNames.has(normalize(item.name).trim()));
+      if (seedCast.length) {
+        try {
+          const seedOnly = createDemoStore();
+          for (const moduleId of Object.keys(seedOnly.records)) seedOnly.records[moduleId] = [];
+          seedOnly.records.characters = seedCast;
+          await importRemoteBackup(exportBackup(seedOnly));
+          store = await loadRemoteStore();
+        } catch (error) {
+          showToast(`${t("La liste de casting n’a pas pu être ajoutée automatiquement :", "The cast list could not be added automatically:")} ${error.message}`, true);
+        }
+      }
+      if (localRecoveryReady) store = saveStore(localStorage, store);
       const recoveryButton = $("#download-local-recovery");
       if (recoveryButton) recoveryButton.hidden = !(await readLocalRecoverySnapshot());
     } else {

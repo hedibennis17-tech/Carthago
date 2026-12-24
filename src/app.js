@@ -1,4 +1,5 @@
-import { SERIES, EPISODES, CHARACTERS, STORY_RULES, TEASER, SOURCES } from "./content.js";
+import { SERIES, EPISODES, STORY_RULES, TEASER, SOURCES } from "./content.js";
+import { renderCharacterGroups } from "./character-view.js";
 
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 let selectedSeries = 1;
@@ -37,6 +38,14 @@ function episodeRoles(value) {
   return String(value || "").split(/\n|\s*[·;]\s*/).map((role) => role.trim()).filter(Boolean);
 }
 
+function episodeGallery(value) {
+  if (Array.isArray(value)) return value.filter((url) => typeof url === "string").slice(0, 10);
+  try {
+    const parsed = JSON.parse(value || "[]");
+    return Array.isArray(parsed) ? parsed.filter((url) => typeof url === "string").slice(0, 10) : [];
+  } catch { return []; }
+}
+
 function fromAdminEpisode(record) {
   const number = Number(record.episodeNumber);
   const series = Number(record.series);
@@ -45,20 +54,33 @@ function fromAdminEpisode(record) {
   return {
     series,
     number: Number.isFinite(number) ? number : 0,
+    displayOrder: Number(value("displayOrder", fallback.displayOrder)) || 0,
     title: value("title", fallback.title),
     cycle: value("cycle", fallback.cycle),
     synopsis: value("synopsis", fallback.synopsis),
     objective: value("objective", fallback.objective),
+    originalStory: value("originalStory"),
     roles: episodeRoles(value("roles", fallback.roles || [])),
     locations: value("locations"),
+    dates: value("dates"),
+    events: value("events"),
     history: value("historicalNotes", fallback.history),
     fiction: value("fictionNotes", fallback.fiction),
+    effects: value("effects"),
     cliff: value("cliffhanger", fallback.cliff),
+    durationMinutes: value("durationMinutes"),
+    shootingDay: value("shootingDay"),
     imageUrl: value("imageUrl"),
+    imageGallery: episodeGallery(value("imageGallery", fallback.imageGallery || [])),
     imageAlt: value("imageAlt", value("title", fallback.title)),
     trailerUrl: value("trailerUrl"),
     trailerTitle: value("trailerTitle"),
   };
+}
+
+function episodeInfo(label, value, category) {
+  if (value === undefined || value === null || value === "") return "";
+  return `<section class="episode-info-card episode-info--${category}"><span class="detail-label">${label}</span><p>${escapeHtml(value)}</p></section>`;
 }
 
 function safePublicMediaUrl(value) {
@@ -69,36 +91,49 @@ function safePublicMediaUrl(value) {
 }
 
 function renderEpisodes() {
-  const allInSeries = activeEpisodes.filter((episode) => Number(episode.series) === selectedSeries).sort((a, b) => a.number - b.number);
+  const allInSeries = activeEpisodes.filter((episode) => Number(episode.series) === selectedSeries).sort((a, b) => {
+    const orderA = Number(a.displayOrder) > 0 ? Number(a.displayOrder) : a.number;
+    const orderB = Number(b.displayOrder) > 0 ? Number(b.displayOrder) : b.number;
+    return orderA - orderB || a.number - b.number;
+  });
   const normalized = searchTerm.trim().toLocaleLowerCase("fr");
-  const visible = allInSeries.filter((episode) => !normalized || [episode.title,episode.cycle,episode.synopsis,episode.objective,episode.cliff,episode.history,episode.fiction,episode.locations,...episode.roles].join(" ").toLocaleLowerCase("fr").includes(normalized));
+  const visible = allInSeries.filter((episode) => !normalized || [episode.title,episode.cycle,episode.synopsis,episode.objective,episode.originalStory,episode.cliff,episode.history,episode.fiction,episode.effects,episode.events,episode.dates,episode.locations,...episode.roles].join(" ").toLocaleLowerCase("fr").includes(normalized));
   resultsNote.textContent = normalized ? `${visible.length} résultat${visible.length === 1 ? "" : "s"} sur ${allInSeries.length} épisodes de la série ${selectedSeries}.` : `Série ${selectedSeries} · ${visible.length} épisodes · sélectionnez une fiche pour voir son objectif, ses rôles et ses repères.`;
   if (!visible.length) {
     episodeList.innerHTML = `<div class="empty-state"><strong>Aucun épisode ne correspond.</strong><p>Essayez un nom, un lieu ou une autre formulation.</p></div>`;
     return;
   }
   episodeList.innerHTML = visible.map((episode) => {
+    const rank = allInSeries.findIndex((item) => item.number === episode.number) + 1;
     const synopsisExcerpt = episode.synopsis.length > 280 ? `${episode.synopsis.slice(0, 277).trimEnd()}…` : episode.synopsis;
     const imageUrl = safePublicMediaUrl(episode.imageUrl);
     const trailerUrl = safePublicMediaUrl(episode.trailerUrl);
     const image = imageUrl ? `<figure class="episode-public-image"><img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(episode.imageAlt || episode.title)}" loading="lazy" decoding="async"/></figure>` : "";
+    const galleryImages = (episode.imageGallery || []).map(safePublicMediaUrl).filter(Boolean).slice(0, 10);
+    const gallery = galleryImages.length ? `<div class="episode-public-gallery">${galleryImages.map((url, index) => `<img src="${escapeHtml(url)}" alt="${escapeHtml(`${episode.title} — image ${index + 1}`)}" loading="lazy" decoding="async"/>`).join("")}</div>` : "";
     const trailerPath = trailerUrl ? new URL(trailerUrl).pathname : "";
     const trailer = trailerUrl ? `<div class="episode-public-trailer"><span class="detail-label">${escapeHtml(episode.trailerTitle || "Bande-annonce")}</span>${/\.(?:mp4|webm|mov)$/i.test(trailerPath) ? `<video controls playsinline preload="metadata"><source src="${escapeHtml(trailerUrl)}"/></video>` : `<p><a href="${escapeHtml(trailerUrl)}" target="_blank" rel="noopener noreferrer">Voir la bande-annonce ↗</a></p>`}</div>` : "";
-    const locations = episode.locations ? `<div><span class="detail-label">Lieux / emplacements</span><p>${escapeHtml(episode.locations)}</p></div>` : "";
+    const duration = episode.durationMinutes ? `${escapeHtml(episode.durationMinutes)} min` : "";
+    const productionMeta = [duration, episode.shootingDay ? `Tournage : ${escapeHtml(episode.shootingDay)}` : ""].filter(Boolean).join(" · ");
     return `
     <details class="episode-card">
-      <summary><span class="episode-number">${String(episode.number).padStart(2,"0")}</span><span class="episode-title-group"><span class="episode-cycle">${escapeHtml(episode.cycle)}</span><strong>${escapeHtml(episode.title)}</strong><span class="episode-summary">${escapeHtml(synopsisExcerpt)}</span></span><span class="episode-chevron" aria-hidden="true">+</span></summary>
+      <summary><span class="episode-index"><b class="episode-number">${String(episode.number).padStart(2,"0")}</b><small class="episode-rank">RANG ${rank} / ${allInSeries.length}</small></span><span class="episode-title-group"><span class="episode-cycle">${escapeHtml(episode.cycle)}</span><strong>${escapeHtml(episode.title)}</strong><span class="episode-summary">${escapeHtml(synopsisExcerpt)}</span></span><span class="episode-chevron" aria-hidden="true">+</span></summary>
       <div class="episode-detail">
-        <div class="episode-long-summary"><span class="detail-label">Résumé complet</span><p>${escapeHtml(episode.synopsis)}</p></div>
+        ${episodeInfo("Résumé détaillé", episode.synopsis, "narrative")}
+        ${episodeInfo("Récit original intégral", episode.originalStory, "original")}
         <div class="episode-detail-grid">
-          <div><span class="detail-label">Objectif dramatique</span><p>${escapeHtml(episode.objective)}</p></div>
-          <div><span class="detail-label">Rôles actifs</span><p>${episode.roles.map(escapeHtml).join(" · ")}</p></div>
-          ${locations}
-          <div><span class="detail-label"><span class="tag tag-history">Ancrage historique</span></span><p>${escapeHtml(episode.history)}</p></div>
-          <div><span class="detail-label"><span class="tag tag-fiction">Fiction / dramatisation</span></span><p>${escapeHtml(episode.fiction)}</p></div>
+          ${episodeInfo("Objectif dramatique", episode.objective, "narrative")}
+          ${episodeInfo("Personnages / rôles", episode.roles.join("\n"), "characters")}
+          ${episodeInfo("Lieux / emplacements", episode.locations, "locations")}
+          ${episodeInfo("Dates / périodes", episode.dates, "chronology")}
+          ${episodeInfo("Événements", episode.events, "chronology")}
+          ${episodeInfo("Repères historiques", episode.history, "history")}
+          ${episodeInfo("Fiction / dramatisation", episode.fiction, "fiction")}
+          ${episodeInfo("Effets / conséquences", episode.effects, "effects")}
         </div>
-        <div class="episode-cliff"><span>Fin d’épisode / relais</span><p>${escapeHtml(episode.cliff)}</p></div>
-        ${image}${trailer}
+        ${episodeInfo("Fin d’épisode / relais", episode.cliff, "handoff")}
+        ${productionMeta ? `<p class="episode-production-meta">${productionMeta}</p>` : ""}
+        ${image}${gallery}${trailer}
       </div>
     </details>`;
   }).join("");
@@ -121,11 +156,15 @@ async function loadAdminEpisodes() {
   } catch { /* Keep the complete static outline visible if the API is unavailable. */ }
 }
 
-function renderCharacters() {
-  document.querySelector("#character-grid").innerHTML = CHARACTERS.map((character) => {
-    const className = character.label.toLocaleLowerCase("fr").includes("fiction") ? "tag-fiction" : character.label.toLocaleLowerCase("fr").includes("tradition") ? "tag-tradition" : "tag-history";
-    return `<details class="character-card"><summary><span class="character-camp">${escapeHtml(character.camp)}</span><h3>${escapeHtml(character.name)}</h3><span class="tag ${className}">${escapeHtml(character.label)}</span><p>${escapeHtml(character.role)}</p></summary><div class="character-extra"><div><span class="detail-label">Trajectoire</span><p>${escapeHtml(character.arc)}</p></div><div><span class="detail-label">Garde-fou historique</span><p>${escapeHtml(character.guardrail)}</p></div></div></details>`;
-  }).join("");
+async function loadAdminCharacters() {
+  try {
+    const response = await fetch("/api/public/records", { headers: { Accept: "application/json" }, cache: "no-store" });
+    if (!response.ok) throw new Error("Public character records unavailable");
+    const store = await response.json();
+    document.querySelector("#character-grid").innerHTML = renderCharacterGroups(store.records?.characters || [], "fr", safePublicMediaUrl);
+  } catch {
+    document.querySelector("#character-grid").innerHTML = `<p class="character-empty-state">Impossible de charger les personnages. Réessaie dans un instant.</p>`;
+  }
 }
 
 function renderRules() {
@@ -143,7 +182,7 @@ function renderSources() {
 searchInput.addEventListener("input", (event) => { searchTerm = event.target.value; renderEpisodes(); });
 renderSeries();
 renderEpisodes();
-renderCharacters();
+loadAdminCharacters();
 renderRules();
 renderTeaser();
 renderSources();
