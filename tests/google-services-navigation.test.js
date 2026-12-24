@@ -12,7 +12,7 @@ test("Google directory is a navigation utility, not a production-record module",
 
 test("Google directory supports direct URL entry and local search rendering", () => {
   assert.match(productionSource, /savedModule === "google_services"/);
-  assert.match(productionSource, /currentModule = getModule\(moduleId\) \|\| \["dashboard", "google_services"\]\.includes\(moduleId\)/);
+  assert.match(productionSource, /currentModule = getModule\(moduleId\) \|\| \["dashboard", "google_services", "projects"\]\.includes\(moduleId\)/);
   assert.match(productionSource, /renderGoogleServicesCards\(currentSearch, lang, TEXT\.googleServicesNoResults\)/);
   assert.match(productionSource, /updateGoogleServicesResults\(\)/);
 });

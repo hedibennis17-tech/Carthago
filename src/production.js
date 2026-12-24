@@ -1442,7 +1442,7 @@ async function importData(file) {
 }
 
 function navigate(moduleId, scope = currentScope) {
-  currentModule = getModule(moduleId) || ["dashboard", "google_services"].includes(moduleId) ? moduleId : "dashboard";
+  currentModule = getModule(moduleId) || ["dashboard", "google_services", "projects"].includes(moduleId) ? moduleId : "dashboard";
   currentScope = scope;
   currentSearch = "";
   currentStatus = "all";
