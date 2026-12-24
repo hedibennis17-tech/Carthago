@@ -16,9 +16,11 @@ import {
 import { checkSession, createRemoteRecord, deleteRemoteRecord, importRemoteBackup, loadRemoteStore, login, logout, updateRemoteRecord } from "./admin-api.js";
 import { upload } from "@vercel/blob/client";
 import { compareEpisodeRecords, sortRecordsBySeries } from "./record-order.js";
-import { addStoryboardScene, deleteStoryboardShot, duplicateStoryboardShot, parseScript, parseJsonArray, syncStoryboardAnalysis } from "./script-studio.js";
+import { addStoryboardScene, addStoryboardShot, buildStoryboardImagePrompt, createStoryboardExchange, createGeminiManualPrompt, deleteStoryboardShot, duplicateStoryboardShot, moveStoryboardShot, parseStoryboardExchange, parseGeminiManualResponse, parseScript, parseJsonArray, syncStoryboardAnalysis } from "./script-studio.js";
 import { createRemoteRelation, listRemoteRelations } from "./admin-api.js";
 import { filterGoogleServices, renderGoogleServicesCards } from "./google-services-view.js";
+import { appendColabHistory, COLAB_HISTORY_MAX_ITEMS, createColabNotebook, createColabTaskPackage, loadColabHistory, parseColabResultPackage, saveColabHistory } from "./colab-lab.js";
+import { renderColabLab } from "./colab-lab-view.js";
 import { EPISODE_STORY_CATEGORIES } from "./episode-story-import.js";
 
 const lang = document.documentElement.lang === "en" ? "en" : "fr";
@@ -130,6 +132,7 @@ let localRecoverySource = null;
 let scriptStudioTab = "scenario";
 let scriptStudioEpisodeId = "";
 let studioUploadsInProgress = 0;
+let pendingColabResult = null;
 
 const moduleNav = $("#module-nav");
 const scopeSelect = $("#series-scope");
@@ -319,9 +322,97 @@ function renderGoogleServices() {
     <div class="page-head"><div><div class="page-kicker">CARTHAGO ONE · ${escapeHtml(t("CENTRE DE PRODUCTION", "PRODUCTION DESK"))}</div><h1 class="page-title">${escapeHtml(TEXT.googleServices)}</h1><p class="page-description">${escapeHtml(TEXT.googleServicesDescription)}</p></div><span class="draft-pill">${escapeHtml(t("LECTURE SEULE", "READ ONLY"))}</span></div>
     <section class="google-services-notice" role="note"><strong>${escapeHtml(t("État de connexion", "Connection status"))}</strong><p>${escapeHtml(TEXT.googleServicesNotice)}</p><p class="google-colab-note">${escapeHtml(TEXT.googleColabNotice)}</p></section>
     <div class="google-services-toolbar"><label for="google-services-search">${escapeHtml(TEXT.googleServicesSearch)}</label><input id="google-services-search" data-google-services-search type="search" class="search-input" autocomplete="off"/><span id="google-services-count" class="record-count"></span></div>
-    <div id="google-services-list" class="google-services-grid" aria-live="polite"></div>`;
+    <div id="google-services-list" class="google-services-grid" aria-live="polite"></div>
+    ${renderColabLab({ episodes: store.records.episodes, scenes: store.records.scenes, history: loadColabHistory(localStorage), lang })}`;
   $("#google-services-search", mainContent).value = currentSearch;
   updateGoogleServicesResults();
+  updateColabSceneOptions();
+  pendingColabResult = null;
+}
+
+function updateColabSceneOptions() {
+  const episodeId = $("[data-colab-episode]", mainContent)?.value;
+  const sceneSelect = $("[data-colab-scene]", mainContent);
+  if (!sceneSelect) return;
+  for (const option of sceneSelect.options) {
+    if (!option.value) continue;
+    const belongs = option.dataset.episodeId === episodeId;
+    option.hidden = !belongs;
+    option.disabled = !belongs;
+  }
+  if (sceneSelect.selectedOptions[0]?.disabled) sceneSelect.value = "";
+}
+
+function exportColabTask() {
+  try {
+    const episodeId = $("[data-colab-episode]", mainContent)?.value;
+    const episode = store.records.episodes.find((item) => item.id === episodeId);
+    const sceneId = $("[data-colab-scene]", mainContent)?.value;
+    const sourceScene = sceneId ? store.records.scenes.find((item) => item.id === sceneId) : null;
+    const expectedSceneRef = episode ? `S${episode.series || "?"} · E${String(episode.episodeNumber || "?").padStart(2, "0")} — ${episode.title || "Épisode sans titre"}` : "";
+    const scene = sourceScene && sourceScene.episodeRef === expectedSceneRef ? { ...sourceScene, episodeId: episode.id } : null;
+    if (sceneId && !scene) throw new Error(t("La scène sélectionnée n’est pas reliée à cet épisode.", "The selected scene is not linked to this episode."));
+    const task = createColabTaskPackage({ episode, scene, notebookId: $("[data-colab-notebook-select]", mainContent)?.value });
+    saveDownload(`carthago-colab-task-${task.taskId}.json`, JSON.stringify(task, null, 2), "application/json;charset=utf-8");
+    showToast(t("Paquet CPU-only téléchargé. Aucun scénario, média ou secret n’a été inclus.", "CPU-only package downloaded. No screenplay, media, or secret was included."));
+  } catch (error) { showToast(error.message, true); }
+}
+
+async function prepareColabResultImport(file) {
+  const preview = $("[data-colab-import-preview]", mainContent);
+  const saveButton = $("[data-colab-save-result]", mainContent);
+  const storyboardButton = $("[data-colab-download-storyboard]", mainContent);
+  pendingColabResult = null;
+  if (saveButton) saveButton.disabled = true;
+  if (storyboardButton) storyboardButton.hidden = true;
+  if (!file) return;
+  if (file.size > 1_000_000) {
+    if (preview) preview.textContent = t("Le fichier dépasse la limite de 1 Mo; aucun résultat n’a été importé.", "File exceeds the 1 MB limit; no result was imported.");
+    return;
+  }
+  try {
+    const episodeId = $("[data-colab-import-episode]", mainContent)?.value;
+    const existing = studioRecord(episodeId);
+    const result = parseColabResultPackage(await file.text(), { expectedProjectId: "carthago-one", expectedEpisodeId: episodeId, expectedRecordId: existing?.id || null });
+    pendingColabResult = result;
+    if (preview) {
+      const episode = store.records.episodes.find((item) => item.id === episodeId);
+      const status = result.runtime.status;
+      preview.textContent = `${t("Résultat validé", "Validated result")}: ${result.resultId} · ${episode?.title || episodeId} · ${result.source.notebookId} · ${status} · ${result.runtime.accelerator}${result.storyboardExchange ? t(" · paquet storyboard inclus et validé", " · storyboard exchange included and validated") : ""}. ${t("Aucune donnée de production n’a encore été modifiée.", "No production data has been changed.")}`;
+    }
+    if (saveButton) saveButton.disabled = false;
+    if (storyboardButton) storyboardButton.hidden = !result.storyboardExchange;
+  } catch (error) {
+    if (preview) preview.textContent = `${t("Import refusé", "Import rejected")}: ${error.message}`;
+    showToast(error.message, true);
+  }
+}
+
+function savePendingColabResult() {
+  if (!pendingColabResult) return;
+  try {
+    const history = appendColabHistory(loadColabHistory(localStorage), pendingColabResult);
+    saveColabHistory(localStorage, history);
+    pendingColabResult = null;
+    renderGoogleServices();
+    showToast(t(`Résultat ajouté au journal local (${COLAB_HISTORY_MAX_ITEMS} entrées maximum). Neon et les fiches de production sont inchangés.`, `Result added to the local log (maximum ${COLAB_HISTORY_MAX_ITEMS} entries). Neon and production records are unchanged.`));
+  } catch (error) { showToast(t(`Écriture locale impossible : ${error.message}`, `Local write failed: ${error.message}`), true); }
+}
+
+function downloadColabStoryboardExchange() {
+  const exchange = pendingColabResult?.storyboardExchange;
+  if (!exchange) return;
+  try {
+    const packageData = createStoryboardExchange({
+      episodeId: exchange.source.episodeId,
+      episodeLabel: exchange.source.episodeLabel || "",
+      recordId: exchange.source.recordId || null,
+      scriptTitle: exchange.source.scriptTitle || "",
+      shots: exchange.shots,
+    });
+    saveDownload(`carthago-colab-storyboard-${exchange.source.episodeId}.json`, JSON.stringify(packageData, null, 2), "application/json;charset=utf-8");
+    showToast(t("Échange storyboard revalidé et téléchargé. Utilise ensuite l’import Phase 4 dans Script Studio; rien n’a été remplacé.", "Storyboard exchange revalidated and downloaded. Use the Phase 4 import in Script Studio next; nothing was replaced."));
+  } catch (error) { showToast(error.message, true); }
 }
 
 function fieldValueLabel(definition, key, value) {
@@ -471,6 +562,144 @@ function targetRecordOptions(moduleId, selectedId = "") {
   return (store.records[moduleId] || []).map((record) => `<option value="${escapeHtml(record.id)}" ${record.id === selectedId ? "selected" : ""}>${escapeHtml(moduleTitle(definition, record))}</option>`).join("");
 }
 
+function renderManualGeminiPanel(draft, episode) {
+  const manual = draft.analysis?.manualGemini;
+  const savedResults = Array.isArray(manual?.scenes) && manual.scenes.length
+    ? `<section class="script-history manual-ai-results"><h2>${escapeHtml(t("Dernière analyse manuelle · propositions à vérifier", "Latest manual analysis · proposals to review"))}</h2>${manual.scenes.map((scene) => `<article class="manual-ai-result"><h3>${escapeHtml(`S${scene.sceneNumber} · ${scene.heading}`)}</h3>${scene.summary ? `<p>${escapeHtml(scene.summary)}</p>` : ""}<p class="script-source-excerpt">${escapeHtml(scene.sourceExcerpt)}</p>${scene.characters?.length ? `<p><strong>${escapeHtml(t("Personnages proposés :", "Suggested characters:"))}</strong> ${scene.characters.map(escapeHtml).join(", ")}</p>` : ""}${scene.locations?.length ? `<p><strong>${escapeHtml(t("Lieux proposés :", "Suggested locations:"))}</strong> ${scene.locations.map(escapeHtml).join(", ")}</p>` : ""}${scene.historicalQuestions?.length ? `<ul>${scene.historicalQuestions.map((item) => `<li>${escapeHtml(item.question)}<p class="script-source-excerpt">${escapeHtml(item.sourceExcerpt)}</p></li>`).join("")}</ul>` : ""}</article>`).join("")}</section>`
+    : "";
+  return `<details class="manual-ai-panel"><summary>${escapeHtml(t("Assistance Gemini — préparation et import manuels", "Gemini assistance — manual preparation and import"))}</summary><p class="script-privacy-note">${escapeHtml(t("Aucun appel Gemini, aucune clé API et aucun envoi automatique. Le prompt contient le texte affiché dans le scénario. Coche la confirmation, puis copie volontairement le prompt et colle-le toi-même dans Google AI Studio : Google pourra alors traiter ce texte. L’import du JSON reste local jusqu’à l’enregistrement normal de la fiche privée.", "No Gemini call, API key, or automatic upload. The prompt contains the screenplay text shown here. Check the confirmation, then deliberately copy the prompt and paste it yourself into Google AI Studio: Google may then process that text. JSON import remains local until the private record is saved."))}</p><label class="manual-ai-consent"><input type="checkbox" data-gemini-consent/><span>${escapeHtml(t("J’ai vérifié le scénario et je choisis de le copier vers Google AI Studio.", "I reviewed the screenplay and choose to copy it to Google AI Studio."))}</span></label><div class="manual-ai-actions"><button type="button" class="button-secondary" data-gemini-copy-prompt>${escapeHtml(t("Préparer et copier le prompt", "Prepare and copy prompt"))}</button><a class="button-secondary" href="https://aistudio.google.com/" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Ouvrir Google AI Studio", "Open Google AI Studio"))} ↗</a></div><textarea class="manual-ai-prompt" data-gemini-prompt rows="8" readonly hidden aria-label="${escapeHtml(t("Prompt prêt à copier", "Prompt ready to copy"))}"></textarea><label class="prod-field wide manual-ai-response"><span>${escapeHtml(t("Réponse JSON de Google AI Studio — collée par l’administrateur", "Google AI Studio JSON response — pasted by the admin"))}</span><textarea data-gemini-response rows="12" maxlength="200000" spellcheck="false" placeholder="${escapeHtml(t("Colle ici l’objet JSON renvoyé. Aucun contenu n’est envoyé par ce champ.", "Paste the returned JSON object here. This field sends nothing."))}"></textarea></label><button type="button" class="button-primary" data-gemini-import>${escapeHtml(t("Valider et enregistrer les propositions", "Validate and save proposals"))}</button><p class="manual-ai-status" data-gemini-status role="status" aria-live="polite"></p>${savedResults}</details>`;
+}
+
+async function prepareManualGeminiPrompt() {
+  const status = $("[data-gemini-status]", mainContent);
+  try {
+    if (!$('[data-gemini-consent]', mainContent)?.checked) throw new Error(t("Coche d’abord la confirmation de transfert manuel.", "Check the manual-transfer confirmation first."));
+    const text = $("[data-studio-script]", mainContent)?.value || "";
+    const episode = store.records.episodes.find((item) => item.id === scriptStudioEpisodeId);
+    const allowedModuleIds = MODULES.map(({ id }) => id).filter((id) => id !== "script_studio");
+    const prompt = createGeminiManualPrompt({ scriptTitle: $("[data-studio-title]", mainContent)?.value || episode?.title || "", episodeLabel: episode ? `S${episode.series} · E${String(episode.episodeNumber).padStart(2, "0")} — ${episode.title}` : "", scriptText: text, allowedModuleIds });
+    const preview = $("[data-gemini-prompt]", mainContent);
+    if (!preview) throw new Error(t("Zone de prompt indisponible.", "Prompt field unavailable."));
+    preview.value = prompt;
+    preview.hidden = false;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(prompt);
+      if (status) status.textContent = t("Prompt copié. Rien n’a été envoyé; ouvre AI Studio et colle-le toi-même si tu confirmes ce transfert.", "Prompt copied. Nothing was sent; open AI Studio and paste it yourself if you confirm this transfer.");
+    } catch {
+      preview.focus();
+      preview.select();
+      if (status) status.textContent = t("Copie automatique indisponible : le prompt est affiché et sélectionné pour une copie manuelle. Rien n’a été envoyé.", "Automatic copy unavailable: the prompt is displayed and selected for manual copying. Nothing was sent.");
+    }
+  } catch (error) {
+    if (status) status.textContent = error.message;
+    else showToast(error.message, true);
+  }
+}
+
+async function importManualGeminiResponse() {
+  const status = $("[data-gemini-status]", mainContent);
+  try {
+    const previous = studioRecord(scriptStudioEpisodeId);
+    const episode = store.records.episodes.find((item) => item.id === scriptStudioEpisodeId);
+    if (!episode) throw new Error(t("Aucun épisode associé.", "No linked episode."));
+    const scriptText = $("[data-studio-script]", mainContent)?.value || "";
+    const allowedModuleIds = MODULES.map(({ id }) => id).filter((id) => id !== "script_studio");
+    const validated = parseGeminiManualResponse($("[data-gemini-response]", mainContent)?.value || "", scriptText, allowedModuleIds);
+    let analysis = {};
+    try {
+      const parsedAnalysis = JSON.parse(previous?.analysisJson || "{}");
+      if (parsedAnalysis && typeof parsedAnalysis === "object" && !Array.isArray(parsedAnalysis)) analysis = parsedAnalysis;
+    } catch { /* invalid legacy analysis is not trusted */ }
+    const breakdown = parseJsonArray(previous?.breakdownJson);
+    const keyOf = (item) => JSON.stringify([item.moduleId, Number(item.sceneNumber), normalize(item.label), normalize(item.sourceExcerpt)]);
+    const known = new Set(breakdown.map(keyOf));
+    const additions = validated.breakdown.filter((item) => !known.has(keyOf(item)));
+    const mergedBreakdown = [...breakdown, ...additions];
+    analysis.manualGemini = { provider: "manual-google-ai-studio", importedAt: new Date().toISOString(), schemaVersion: validated.schemaVersion, scenes: validated.scenes };
+    const values = {
+      series: String(episode.series), episodeId: episode.id,
+      scriptTitle: $("[data-studio-title]", mainContent)?.value || previous?.scriptTitle || episode.title,
+      scriptText,
+      versionsJson: JSON.stringify(parseJsonArray(previous?.versionsJson)),
+      analysisJson: JSON.stringify(analysis),
+      storyboardJson: JSON.stringify(parseJsonArray(previous?.storyboardJson)),
+      breakdownJson: JSON.stringify(mergedBreakdown),
+      lastAnalyzedAt: previous?.lastAnalyzedAt || "",
+      parserVersion: previous?.parserVersion || "",
+      status: previous?.status || "draft",
+    };
+    if (values.analysisJson.length > 95_000 || values.breakdownJson.length > 95_000) throw new Error(t("L’analyse combinée dépasse la taille des champs existants; aucun changement n’a été enregistré.", "The combined analysis exceeds the existing field limits; nothing was saved."));
+    const next = previous ? updateRecord(store, "script_studio", previous.id, values) : createRecord(store, "script_studio", values);
+    const saved = await persist(next, t("Analyse Gemini manuelle enregistrée comme propositions à vérifier.", "Manual Gemini analysis saved as proposals for review."));
+    if (!saved && status) status.textContent = t("Échec de l’enregistrement; consulte le message de synchronisation.", "Save failed; see the sync message.");
+  } catch (error) {
+    if (status) status.textContent = error.message;
+    else showToast(error.message, true);
+  }
+}
+
+function renderStoryboardEditor(episode, episodeOptions, shots) {
+  const textField = (label, field, value = "", rows = 2) => `<label class="prod-field"><span>${escapeHtml(label)}</span><textarea data-shot-field="${field}" rows="${rows}">${escapeHtml(value || "")}</textarea></label>`;
+  const shotCards = shots.map((shot, index) => {
+    const canMoveUp = index > 0 && Number(shots[index - 1].sceneNumber) === Number(shot.sceneNumber);
+    const canMoveDown = index < shots.length - 1 && Number(shots[index + 1].sceneNumber) === Number(shot.sceneNumber);
+    const statusOptions = [["draft", t("Brouillon", "Draft")], ["proposed", t("À vérifier", "Needs review")], ["approved", t("Approuvé par l’admin", "Admin approved")], ["rejected", t("Rejeté", "Rejected")]];
+    const imageKindOptions = [["", t("Choisir…", "Choose…")], ["ai_previsualization", t("Prévisualisation IA", "AI previsualization")], ["historical_reference", t("Référence visuelle", "Visual reference")]];
+    const statusSelect = statusOptions.map(([value, label]) => `<option value="${value}" ${(shot.status || "proposed") === value ? "selected" : ""}>${escapeHtml(label)}</option>`).join("");
+    const imageKindSelect = imageKindOptions.map(([value, label]) => `<option value="${value}" ${(shot.imageKind || "") === value ? "selected" : ""}>${escapeHtml(label)}</option>`).join("");
+    const imageNotice = shot.imageKind === "ai_previsualization"
+      ? `<p class="storyboard-ai-warning">${escapeHtml(t("Prévisualisation IA — image de travail uniquement, jamais une preuve historique.", "AI previsualization — working image only, never historical evidence."))}</p>`
+      : shot.imageKind === "historical_reference"
+        ? `<p class="storyboard-reference-note">${escapeHtml(t("Référence visuelle — vérifier la source et les droits d’usage.", "Visual reference — verify its source and usage rights."))}</p>`
+        : `<p class="storyboard-reference-note">${escapeHtml(t("Catégorise l’image avant son téléversement; aucune provenance n’est déduite automatiquement.", "Categorize the image before upload; provenance is never inferred automatically."))}</p>`;
+    return `<article class="storyboard-card" data-storyboard-card="${index}">
+      <div class="storyboard-shot-heading"><div class="storyboard-shot-fields">
+        <label class="prod-field"><span>${escapeHtml(t("Scène", "Scene"))}</span><input type="number" min="1" step="1" data-shot-field="sceneNumber" value="${escapeHtml(shot.sceneNumber || 1)}"/></label>
+        <label class="prod-field"><span>${escapeHtml(t("Plan", "Shot"))}</span><input type="number" min="1" step="1" data-shot-field="shotNumber" value="${escapeHtml(shot.shotNumber || 1)}"/></label>
+        <label class="prod-field storyboard-camera-field"><span>${escapeHtml(t("Cadrage / caméra", "Camera direction"))}</span><input type="text" data-shot-field="cameraDirection" value="${escapeHtml(shot.cameraDirection || "")}" placeholder="${escapeHtml(t("Ex. plan large, gros plan…", "e.g. wide shot, close-up…"))}"/></label>
+        <label class="prod-field"><span>${escapeHtml(t("Revue humaine", "Human review"))}</span><select data-shot-field="status">${statusSelect}</select></label>
+      </div><div class="storyboard-card-actions">
+        <button type="button" class="button-secondary small-button" data-studio-move-shot="-1" data-shot-index="${index}" aria-label="${escapeHtml(t("Monter le plan", "Move shot up"))}" ${canMoveUp ? "" : "disabled"}>↑</button>
+        <button type="button" class="button-secondary small-button" data-studio-move-shot="1" data-shot-index="${index}" aria-label="${escapeHtml(t("Descendre le plan", "Move shot down"))}" ${canMoveDown ? "" : "disabled"}>↓</button>
+        <button type="button" class="button-secondary small-button" data-studio-duplicate-shot="${index}">${escapeHtml(t("Dupliquer", "Duplicate"))}</button>
+        <button type="button" class="button-danger small-button" data-studio-delete-shot="${index}">${escapeHtml(t("Supprimer", "Delete"))}</button>
+      </div></div>
+      ${textField(t("Extrait du scénario", "Script excerpt"), "sourceExcerpt", shot.sourceExcerpt)}
+      ${textField(t("Description visuelle / action", "Visual description / action"), "visualDescription", shot.visualDescription, 4)}
+      <details class="storyboard-detail"><summary>${escapeHtml(t("Détails de prise de vue et continuité", "Shot and continuity details"))}</summary><div class="storyboard-fields-grid">
+        ${textField(t("Angle caméra", "Camera angle"), "cameraAngle", shot.cameraAngle)}
+        ${textField(t("Mouvement caméra", "Camera movement"), "cameraMovement", shot.cameraMovement)}
+        ${textField(t("Focale / optique", "Lens"), "lens", shot.lens)}
+        ${textField(t("Personnages visibles", "Visible characters"), "visibleCharacters", shot.visibleCharacters)}
+        ${textField(t("Costumes", "Costumes"), "costumes", shot.costumes)}
+        ${textField(t("Accessoires", "Props"), "props", shot.props)}
+        ${textField(t("Décor", "Set"), "set", shot.set)}
+        ${textField(t("Lumière", "Lighting"), "lighting", shot.lighting)}
+        ${textField(t("Ambiance", "Mood"), "mood", shot.mood)}
+        ${textField(t("Son", "Sound"), "sound", shot.sound)}
+        ${textField(t("Notes de continuité", "Continuity notes"), "continuityNotes", shot.continuityNotes)}
+        <label class="prod-field"><span>${escapeHtml(t("Durée estimée (secondes)", "Estimated duration (seconds)"))}</span><input type="number" min="1" max="3600" step="1" data-shot-field="estimatedDurationSeconds" value="${escapeHtml(shot.estimatedDurationSeconds ?? "")}"/></label>
+      </div></details>
+      <div class="storyboard-prompt-field">${textField(t("Prompt image — copier manuellement dans Flow", "Image prompt — copy manually to Flow"), "imagePrompt", shot.imagePrompt, 4)}<button type="button" class="button-secondary small-button" data-studio-prepare-prompt="${index}">${escapeHtml(t("Préparer et copier le prompt", "Prepare and copy prompt"))}</button><span data-storyboard-prompt-status="${index}" aria-live="polite"></span></div>
+      <div class="storyboard-image-field"><strong>${escapeHtml(t("Image de référence de ce plan", "Visual reference for this shot"))}</strong>
+        <label class="prod-field"><span>${escapeHtml(t("Type / provenance visuelle", "Image type / provenance"))}</span><select data-shot-field="imageKind">${imageKindSelect}</select></label>${imageNotice}
+        <div class="storyboard-image-controls"><label class="media-file-picker">${escapeHtml(t("Téléverser une image", "Upload image"))}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" data-studio-image-upload="${index}"/></label><span class="media-upload-status" data-studio-image-status="${index}" aria-live="polite"></span></div>
+        <input type="hidden" data-shot-image="${index}" value="${escapeHtml(shot.imageReference || "")}"/><div class="storyboard-image-preview" data-studio-image-preview="${index}">${shot.imageReference ? episodeMediaPreview("media-image", shot.imageReference) : `<span class="media-preview-empty">${escapeHtml(t("Aucune image ajoutée.", "No image added."))}</span>`}</div>
+        <div class="storyboard-fields-grid">${textField(t("Texte alternatif", "Alt text"), "imageAlt", shot.imageAlt)}${textField(t("Source / URL de référence", "Reference source / URL"), "imageSource", shot.imageSource)}${textField(t("Modèle IA (si applicable)", "AI model (if applicable)"), "imageModel", shot.imageModel)}${textField(t("Seed (si fournie)", "Seed (if provided)"), "imageSeed", shot.imageSeed)}${textField(t("Date de génération (si applicable)", "Generation date (if applicable)"), "imageGeneratedAt", shot.imageGeneratedAt)}${textField(t("Licence / droits (si connus)", "License / rights (if known)"), "imageLicense", shot.imageLicense)}</div>
+        <small class="media-public-warning">${escapeHtml(TEXT.uploadPublicWarning)}</small>
+      </div></article>`;
+  }).join("");
+  const list = shots.length ? `<div class="storyboard-list storyboard-grid" data-storyboard-list>${shotCards}</div>` : `<div class="empty-state"><strong>${escapeHtml(t("Aucun plan pour le moment", "No shots yet"))}</strong><p>${escapeHtml(t("Ajoute une scène ou un plan, ou analyse d’abord le scénario.", "Add a scene or a shot, or analyze the screenplay first."))}</p></div>`;
+  return `<div class="script-editor-toolbar"><label class="prod-field script-episode-select"><span>${escapeHtml(t("Épisode associé", "Linked episode"))}</span><select data-studio-episode>${episodeOptions}</select></label><div><strong>${escapeHtml(episode?.title || "")}</strong><p class="record-summary">${escapeHtml(t("Storyboard privé par épisode; les champs structurés restent dans la fiche existante et se synchronisent avec l’analyse.", "Private episode storyboard; structured fields stay in the existing record and synchronize with its analysis."))}</p></div></div>
+    <div class="storyboard-toolbar"><div><strong>${escapeHtml(t("Plans & continuité visuelle", "Shots & visual continuity"))}</strong><p>${escapeHtml(t("Réordonne explicitement les plans; aucune image n’est générée ou envoyée à Flow automatiquement.", "Reorder shots explicitly; no image is generated or sent to Flow automatically."))}</p></div><div class="storyboard-toolbar-actions">
+      <button type="button" class="button-secondary" data-storyboard-view="grid" aria-pressed="true">${escapeHtml(t("Grille", "Grid"))}</button><button type="button" class="button-secondary" data-storyboard-view="sequence" aria-pressed="false">${escapeHtml(t("Séquentielle", "Sequence"))}</button>
+      <button type="button" class="button-secondary" data-studio-add-shot>${escapeHtml(t("＋ Ajouter un plan", "＋ Add a shot"))}</button><button type="button" class="button-secondary" data-studio-add-scene>${escapeHtml(t("＋ Ajouter une scène", "＋ Add a scene"))}</button>
+      <button type="button" class="button-secondary" data-studio-export-storyboard>${escapeHtml(t("Exporter le pack Flow JSON", "Export Flow handoff JSON"))}</button><label class="button-secondary script-import">${escapeHtml(t("Importer un pack JSON", "Import JSON package"))}<input type="file" accept=".json,application/json" data-studio-import-storyboard/></label>
+    </div></div>${list}<button type="button" class="button-primary" data-studio-save-storyboard>${escapeHtml(t("Enregistrer le storyboard", "Save storyboard"))}</button>
+    <p class="script-privacy-note">${escapeHtml(t("Transfert Flow manuel, pas d’intégration API. Le JSON transporte les URLs d’images, pas leurs fichiers. À l’import, l’épisode et l’identifiant source doivent correspondre; une sauvegarde JSON est téléchargée avant le remplacement et tous les plans importés repassent « à vérifier ».", "Manual Flow handoff, no API integration. JSON carries image URLs, not binary files. Import requires matching episode and source IDs; a backup JSON downloads before replacement and imported shots return to review."))}</p>`;
+}
+
 function renderScriptStudio() {
   const episodes = studioEpisodes();
   if (!scriptStudioEpisodeId || !episodes.some((episode) => episode.id === scriptStudioEpisodeId)) scriptStudioEpisodeId = episodes[0]?.id || "";
@@ -482,8 +711,7 @@ function renderScriptStudio() {
   if (scriptStudioTab === "scenario") {
     content = `<div class="script-editor-toolbar"><label class="prod-field script-episode-select"><span>${escapeHtml(t("Épisode associé", "Linked episode"))}</span><select data-studio-episode>${episodeOptions}</select></label><label class="prod-field script-title-field"><span>${escapeHtml(t("Titre de travail", "Working title"))}</span><input data-studio-title value="${escapeHtml(draft.title || episode?.title || "")}" maxlength="500"/></label></div><label class="prod-field wide script-text-field"><span>${escapeHtml(t("Texte du scénario — espace privé administrateur", "Screenplay text — private admin workspace"))}</span><textarea data-studio-script spellcheck="true" placeholder="${escapeHtml(t("Écris ou colle ici le texte du scénario. L’analyse ne crée que des propositions à vérifier.", "Write or paste the screenplay here. Analysis creates suggestions only."))}">${escapeHtml(draft.text)}</textarea></label><div class="script-actions"><button type="button" class="button-primary" data-studio-save>${escapeHtml(t("Enregistrer le scénario", "Save screenplay"))}</button><button type="button" class="button-secondary" data-studio-version>${escapeHtml(t("Créer une version", "Snapshot version"))}</button><button type="button" class="button-secondary" data-studio-analyze>${escapeHtml(t("Analyser le texte", "Analyze text"))}</button><label class="button-secondary script-import">${escapeHtml(t("Importer TXT", "Import TXT"))}<input type="file" accept=".txt,text/plain" data-studio-import/></label><button type="button" class="button-secondary" data-studio-export>${escapeHtml(t("Exporter TXT", "Export TXT"))}</button></div><p class="script-privacy-note">${escapeHtml(t("Le scénario reste privé et n’est jamais projeté sur la page publique. Les sauvegardes JSON d’administration peuvent contenir ce texte : conserve-les de manière sécurisée.", "The screenplay stays private and is never projected to the public page. Admin JSON backups may contain this text; store them securely."))}</p><section class="script-history"><h2>${escapeHtml(t("Versions enregistrées", "Saved versions"))}</h2>${draft.versions.length ? `<ol>${draft.versions.map((version, index) => `<li><strong>${escapeHtml(version.createdAt || "")}</strong> · ${escapeHtml(version.title || t(`Version ${index + 1}`, `Version ${index + 1}`))} · ${String(version.text || "").length} ${escapeHtml(t("caractères", "characters"))}</li>`).join("")}</ol>` : `<p>${escapeHtml(t("Aucune version sauvegardée pour cet épisode.", "No saved snapshots for this episode."))}</p>`}</section>`;
   } else if (scriptStudioTab === "storyboard") {
-    const shots = draft.storyboard;
-    content = `<div class="script-editor-toolbar"><label class="prod-field script-episode-select"><span>${escapeHtml(t("Épisode associé", "Linked episode"))}</span><select data-studio-episode>${episodeOptions}</select></label><div><strong>${escapeHtml(episode?.title || "")}</strong><p class="record-summary">${escapeHtml(t("Modifie les champs de chaque plan; les changements sont enregistrés dans le Script Studio de cet épisode.", "Edit each shot's fields; changes are saved to this episode's Script Studio record."))}</p></div></div><div class="storyboard-toolbar"><div><strong>${escapeHtml(t("Blocs du storyboard", "Storyboard blocks"))}</strong><p>${escapeHtml(t("Les numéros de scène et de plan restent modifiables. Les changements synchronisent le storyboard et l’analyse.", "Scene and shot numbers remain editable. Changes synchronize the storyboard and analysis."))}</p></div><button type="button" class="button-primary" data-studio-add-scene>${escapeHtml(t("＋ Ajouter une scène", "＋ Add a scene"))}</button></div>${shots.length ? `<div class="storyboard-list">${shots.map((shot, index) => `<article class="storyboard-card" data-storyboard-card="${index}"><div class="storyboard-shot-heading"><div class="storyboard-shot-fields"><label class="prod-field"><span>${escapeHtml(t("Scène", "Scene"))}</span><input type="number" min="1" step="1" data-shot-field="sceneNumber" value="${escapeHtml(shot.sceneNumber || 1)}"/></label><label class="prod-field"><span>${escapeHtml(t("Plan", "Shot"))}</span><input type="number" min="1" step="1" data-shot-field="shotNumber" value="${escapeHtml(shot.shotNumber || 1)}"/></label><label class="prod-field storyboard-camera-field"><span>${escapeHtml(t("Cadrage / caméra", "Camera direction"))}</span><input type="text" data-shot-field="cameraDirection" value="${escapeHtml(shot.cameraDirection || "")}" placeholder="${escapeHtml(t("Ex. plan large, gros plan…", "e.g. wide shot, close-up…"))}"/></label></div><div class="storyboard-card-actions"><button type="button" class="button-secondary small-button" data-studio-duplicate-shot="${index}">${escapeHtml(t("Dupliquer", "Duplicate"))}</button><button type="button" class="button-danger small-button" data-studio-delete-shot="${index}">${escapeHtml(t("Supprimer", "Delete"))}</button></div></div><label class="prod-field"><span>${escapeHtml(t("Extrait du scénario", "Script excerpt"))}</span><textarea data-shot-field="sourceExcerpt" rows="2">${escapeHtml(shot.sourceExcerpt || "")}</textarea></label><label class="prod-field"><span>${escapeHtml(t("Description visuelle", "Visual description"))}</span><textarea data-shot-field="visualDescription" rows="4" placeholder="${escapeHtml(t("Décris l’action, le décor, les personnages et l’ambiance…", "Describe the action, setting, characters, and mood…"))}">${escapeHtml(shot.visualDescription || "")}</textarea></label><div class="storyboard-image-field"><strong>${escapeHtml(t("Insérer une image dans ce plan", "Insert an image into this shot"))}</strong><div class="storyboard-image-controls"><label class="media-file-picker">${escapeHtml(t("Choisir une image", "Choose an image"))}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" data-studio-image-upload="${index}"/></label><span class="media-upload-status" data-studio-image-status="${index}" aria-live="polite"></span></div><input type="hidden" data-shot-image="${index}" value="${escapeHtml(shot.imageReference || "")}"/><div class="storyboard-image-preview" data-studio-image-preview="${index}">${shot.imageReference ? episodeMediaPreview("media-image", shot.imageReference) : `<span class="media-preview-empty">${escapeHtml(t("Aucune image ajoutée.", "No image added."))}</span>`}</div><small class="media-public-warning">${escapeHtml(TEXT.uploadPublicWarning)}</small></div></article>`).join("")}</div>` : `<div class="empty-state"><strong>${escapeHtml(t("Aucun plan pour le moment", "No shots yet"))}</strong><p>${escapeHtml(t("Ajoute une scène pour créer son premier plan, ou analyse d’abord le scénario.", "Add a scene to create its first shot, or analyze the screenplay first."))}</p><button type="button" class="button-secondary" data-studio-tab="scenario">${escapeHtml(t("Aller au scénario", "Go to script"))}</button></div>`}<button type="button" class="button-primary" data-studio-save-storyboard>${escapeHtml(t("Enregistrer le storyboard", "Save storyboard"))}</button>`;
+    content = renderStoryboardEditor(episode, episodeOptions, draft.storyboard);
   } else if (scriptStudioTab === "breakdown") {
     content = `<div class="script-editor-toolbar"><label class="prod-field script-episode-select"><span>${escapeHtml(t("Épisode associé", "Linked episode"))}</span><select data-studio-episode>${episodeOptions}</select></label><div><strong>${escapeHtml(episode?.title || "")}</strong><p class="record-summary">${escapeHtml(t("Les liens exacts sont des suggestions seulement. Aucune quantité, affectation ou fiche maître n’est créée automatiquement.", "Exact-name links are suggestions only. No quantities, assignments, or master records are created automatically."))}</p></div></div>${draft.breakdown.length ? `<div class="breakdown-list">${draft.breakdown.map((proposal, index) => `<article class="breakdown-card"><div><strong>${escapeHtml(proposal.label)}</strong><span class="scope-tag">${escapeHtml(optionLabel(getModule(proposal.moduleId)?.label))} · ${escapeHtml(t("Scène", "Scene"))} ${escapeHtml(proposal.sceneNumber)}</span></div><p class="script-source-excerpt">${escapeHtml(proposal.sourceExcerpt)}</p><label class="prod-field"><span>${escapeHtml(t("Fiche existante correspondante", "Matching existing record"))}</span><select data-breakdown-target="${index}"><option value="">${escapeHtml(t("Choisir une fiche…", "Select a record…"))}</option>${targetRecordOptions(proposal.moduleId, proposal.recordId)}</select></label><label class="prod-field"><span>${escapeHtml(t("Décision de revue", "Review decision"))}</span><select data-breakdown-review="${index}"><option value="proposed" ${proposal.reviewStatus === "proposed" ? "selected" : ""}>${escapeHtml(t("À revoir", "Needs review"))}</option><option value="approved" ${proposal.reviewStatus === "approved" ? "selected" : ""}>${escapeHtml(t("Approuvé par l’admin", "Admin approved"))}</option><option value="rejected" ${proposal.reviewStatus === "rejected" ? "selected" : ""}>${escapeHtml(t("Rejeté", "Rejected"))}</option></select></label></article>`).join("")}</div><button type="button" class="button-primary" data-studio-save-breakdown>${escapeHtml(t("Enregistrer les décisions de revue", "Save review decisions"))}</button>` : `<div class="empty-state"><strong>${escapeHtml(t("Aucune proposition", "No proposals"))}</strong><p>${escapeHtml(t("L’analyse doit d’abord repérer des noms exacts présents dans des fiches existantes.", "Analysis must first find exact names present in existing records."))}</p></div>`}`;
   } else {
@@ -492,6 +720,13 @@ function renderScriptStudio() {
   }
 
   mainContent.innerHTML = `<div class="page-kicker">CARTHAGO ONE · ${escapeHtml(t("ESPACE ADMINISTRATEUR PRIVÉ", "PRIVATE ADMIN WORKSPACE"))}</div><div class="page-head"><div><h1 class="page-title">${escapeHtml(t("Scénarios & écriture", "Script Studio"))}</h1><p class="page-description">${escapeHtml(t("Écriture, storyboard, dépouillement et synchronisation contrôlée, épisode par épisode.", "Writing, storyboard, breakdown, and controlled sync, episode by episode."))}</p></div></div><nav class="script-tabs" aria-label="${escapeHtml(t("Vues Script Studio", "Script Studio views"))}">${tabs.map(([id, label]) => `<button type="button" data-studio-tab="${id}" aria-current="${scriptStudioTab === id ? "page" : "false"}">${escapeHtml(label)}</button>`).join("")}</nav><section class="script-workspace">${content}</section>`;
+
+  if (scriptStudioTab === "scenario") {
+    const panel = document.createElement("div");
+    panel.innerHTML = renderManualGeminiPanel(draft, episode);
+    const workspace = mainContent.querySelector(".script-workspace");
+    if (panel.firstElementChild && workspace) workspace.append(panel.firstElementChild);
+  }
 
   mainContent.querySelectorAll("[data-studio-tab]").forEach((button) => button.addEventListener("click", () => { scriptStudioTab = button.dataset.studioTab; renderScriptStudio(); }));
   mainContent.querySelectorAll("[data-studio-episode]").forEach((select) => select.addEventListener("change", () => { scriptStudioEpisodeId = select.value; renderScriptStudio(); }));
@@ -516,15 +751,15 @@ function readStoryboardForm(fallbackShots = []) {
   return [...mainContent.querySelectorAll("[data-storyboard-card]")].map((card, index) => {
     const fallback = fallbackShots[index] || {};
     const value = (field) => card.querySelector(`[data-shot-field="${field}"]`)?.value;
+    const durationControl = card.querySelector('[data-shot-field="estimatedDurationSeconds"]');
     const sceneNumber = storyboardNumber(value("sceneNumber"), storyboardNumber(fallback.sceneNumber));
     const shotNumber = storyboardNumber(value("shotNumber"), storyboardNumber(fallback.shotNumber));
     return {
       ...fallback,
       sceneNumber,
       shotNumber,
-      cameraDirection: value("cameraDirection") ?? fallback.cameraDirection ?? "",
-      sourceExcerpt: value("sourceExcerpt") ?? fallback.sourceExcerpt ?? "",
-      visualDescription: value("visualDescription") ?? fallback.visualDescription ?? "",
+      ...Object.fromEntries(["cameraDirection", "cameraAngle", "cameraMovement", "lens", "sourceExcerpt", "visualDescription", "visibleCharacters", "costumes", "props", "set", "lighting", "mood", "sound", "imagePrompt", "imageAlt", "imageSource", "imageKind", "imageModel", "imageSeed", "imageGeneratedAt", "imageLicense", "continuityNotes", "status"].map((field) => [field, value(field) ?? fallback[field] ?? ""])),
+      estimatedDurationSeconds: durationControl ? (durationControl.value === "" ? null : Number(durationControl.value)) : (fallback.estimatedDurationSeconds ?? null),
       imageReference: card.querySelector("[data-shot-image]")?.value ?? fallback.imageReference ?? "",
     };
   });
@@ -556,9 +791,100 @@ async function persistStudioDraft({ createVersion = false, analyze = false, save
   if (saveBreakdown) {
     breakdown = breakdown.map((proposal, index) => ({ ...proposal, recordId: $(`[data-breakdown-target="${index}"]`, mainContent)?.value || proposal.recordId, reviewStatus: $(`[data-breakdown-review="${index}"]`, mainContent)?.value || "proposed" }));
   }
-  const values = { series: String(episode.series), episodeId: episode.id, scriptTitle: title, scriptText: text, versionsJson: JSON.stringify(versions), analysisJson: JSON.stringify(analysis), storyboardJson: JSON.stringify(storyboard), breakdownJson: JSON.stringify(breakdown), lastAnalyzedAt: analyze ? analysis.analyzedAt : previous?.lastAnalyzedAt || "", parserVersion: analyze ? analysis.parserVersion : previous?.parserVersion || "", status: previous?.status || "draft" };
+  const storyboardJson = JSON.stringify(storyboard);
+  const analysisJson = JSON.stringify(analysis);
+  if (saveStoryboard) {
+    const ids = new Set();
+    const numbers = new Set();
+    for (const [index, shot] of storyboard.entries()) {
+      const key = `${shot.sceneNumber}:${shot.shotNumber}`;
+      if (!shot.id || ids.has(shot.id) || numbers.has(key)) { showToast(t("Identifiants et numéros de plan doivent être uniques; rien n’a été enregistré.", "Shot IDs and numbers must be unique; nothing was saved."), true); return false; }
+      ids.add(shot.id);
+      numbers.add(key);
+      const duration = shot.estimatedDurationSeconds;
+      if (duration !== null && duration !== undefined && (!Number.isInteger(duration) || duration < 1 || duration > 3600)) { showToast(t(`Durée invalide au plan ${index + 1}; utilise 1 à 3600 secondes.`, `Invalid duration on shot ${index + 1}; use 1–3600 seconds.`), true); return false; }
+      if (!["draft", "proposed", "approved", "rejected"].includes(shot.status || "proposed")) { showToast(t(`Statut de revue invalide au plan ${index + 1}.`, `Invalid review status on shot ${index + 1}.`), true); return false; }
+    }
+    if (storyboardJson.length > 95_000 || analysisJson.length > 95_000) { showToast(t("Les champs enrichis dépassent la capacité JSON de cette fiche; rien n’a été enregistré.", "The enriched fields exceed this record's JSON capacity; nothing was saved."), true); return false; }
+  }
+  const values = { series: String(episode.series), episodeId: episode.id, scriptTitle: title, scriptText: text, versionsJson: JSON.stringify(versions), analysisJson, storyboardJson, breakdownJson: JSON.stringify(breakdown), lastAnalyzedAt: analyze ? analysis.analyzedAt : previous?.lastAnalyzedAt || "", parserVersion: analyze ? analysis.parserVersion : previous?.parserVersion || "", status: previous?.status || "draft" };
   const next = previous ? updateRecord(store, "script_studio", previous.id, values) : createRecord(store, "script_studio", values);
   return persist(next);
+}
+
+function storyboardPackageFor(episode, record, shots) {
+  const episodeLabel = episode ? `S${episode.series} · E${String(episode.episodeNumber).padStart(2, "0")}` : "";
+  return createStoryboardExchange({ episodeId: episode?.id, episodeLabel, recordId: record?.id || null, scriptTitle: record?.scriptTitle || episode?.title || "", shots });
+}
+
+function exportStoryboardPackage() {
+  const episode = store.records.episodes.find((item) => item.id === scriptStudioEpisodeId);
+  if (!episode) { showToast(t("Aucun épisode disponible.", "No episode available."), true); return; }
+  try {
+    const record = studioRecord(scriptStudioEpisodeId);
+    const shots = readStoryboardForm(parseJsonArray(record?.storyboardJson));
+    if (!shots.length) { showToast(t("Ajoute au moins un plan avant de créer le pack Flow.", "Add at least one shot before creating a Flow handoff package."), true); return; }
+    const packageData = storyboardPackageFor(episode, record, shots);
+    const filename = `carthago-storyboard-flow-${episode.id}-${new Date().toISOString().slice(0, 10)}.json`;
+    saveDownload(filename, JSON.stringify(packageData, null, 2), "application/json;charset=utf-8");
+    showToast(t("Pack JSON prêt pour transfert manuel; aucune connexion Flow n’a été lancée.", "JSON handoff package ready; no Flow connection was started."));
+  } catch (error) { showToast(error.message, true); }
+}
+
+async function importStoryboardPackage(file) {
+  if (!file) return false;
+  if (studioUploadsInProgress) { showToast(TEXT.uploadInProgress, true); return false; }
+  if (file.size > 1_000_000) { showToast(t("Le pack storyboard dépasse 1 Mo.", "Storyboard package exceeds 1 MB."), true); return false; }
+  const episode = store.records.episodes.find((item) => item.id === scriptStudioEpisodeId);
+  if (!episode) { showToast(t("Aucun épisode disponible.", "No episode available."), true); return false; }
+  const previous = studioRecord(scriptStudioEpisodeId);
+  const currentShots = readStoryboardForm(parseJsonArray(previous?.storyboardJson));
+  let imported;
+  try {
+    imported = parseStoryboardExchange(await file.text(), { expectedEpisodeId: episode.id, expectedRecordId: previous?.id || null });
+  } catch (error) { showToast(error.message, true); return false; }
+  const sceneCount = new Set(imported.shots.map((shot) => shot.sceneNumber)).size;
+  const sourceLabel = imported.source.episodeLabel || imported.source.episodeId;
+  const message = t(
+    `Aperçu validé — ${sourceLabel}; paquet ${imported.packageId}; export ${imported.exportedAt}; ${sceneCount} scène(s), ${imported.shots.length} plan(s). L’épisode et la fiche source correspondent. Le storyboard courant (${currentShots.length} plan(s)) sera remplacé; scénario et dépouillement resteront inchangés. Les plans importés seront « à vérifier ». Continuer?`,
+    `Validated preview — ${sourceLabel}; package ${imported.packageId}; exported ${imported.exportedAt}; ${sceneCount} scene(s), ${imported.shots.length} shot(s). Episode and source record match. The current storyboard (${currentShots.length} shot(s)) will be replaced; screenplay and breakdown stay unchanged. Imported shots return to review. Continue?`,
+  );
+  if (!window.confirm(message)) return false;
+  if (currentShots.length) {
+    try {
+      const backup = storyboardPackageFor(episode, previous, currentShots);
+      saveDownload(`carthago-storyboard-backup-${episode.id}-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(backup, null, 2), "application/json;charset=utf-8");
+    } catch (error) { showToast(t(`Échec de la sauvegarde; import annulé. ${error.message}`, `Backup failed; import canceled. ${error.message}`), true); return false; }
+    if (!window.confirm(t("La sauvegarde JSON a été générée et le téléchargement demandé. Vérifie qu’elle est enregistrée, puis confirme le remplacement.", "The backup JSON was generated and a download requested. Verify it is saved, then confirm replacement."))) return false;
+  }
+  let analysis = {};
+  try { analysis = JSON.parse(previous?.analysisJson || "{}"); } catch { /* keep a fresh analysis container */ }
+  analysis.storyboardExchange = {
+    format: "carthago-one-storyboard-exchange",
+    importedPackageId: imported.packageId || "",
+    importedAt: new Date().toISOString(),
+    sourceExportedAt: imported.exportedAt || "",
+    sourceEpisodeId: imported.source.episodeId,
+    sourceRecordId: imported.source.recordId || null,
+    importedShotIds: imported.shots.map((shot) => shot.id),
+    transferMode: "manual-no-flow-api",
+  };
+  analysis = syncStoryboardAnalysis(analysis, imported.shots);
+  const values = {
+    series: String(episode.series), episodeId: episode.id,
+    scriptTitle: previous?.scriptTitle || episode.title,
+    scriptText: previous?.scriptText || "",
+    versionsJson: previous?.versionsJson || "[]",
+    analysisJson: JSON.stringify(analysis),
+    storyboardJson: JSON.stringify(imported.shots),
+    breakdownJson: previous?.breakdownJson || "[]",
+    lastAnalyzedAt: previous?.lastAnalyzedAt || "",
+    parserVersion: previous?.parserVersion || "",
+    status: previous?.status || "draft",
+  };
+  if (values.analysisJson.length > 95_000 || values.storyboardJson.length > 95_000) { showToast(t("Le paquet validé dépasse la capacité JSON de la fiche; aucun changement n’a été enregistré.", "The validated package exceeds this record's JSON capacity; nothing was saved."), true); return false; }
+  const next = previous ? updateRecord(store, "script_studio", previous.id, values) : createRecord(store, "script_studio", values);
+  return persist(next, t("Storyboard importé comme propositions à revoir; source et date consignées.", "Storyboard imported as proposals for review; source and timestamp recorded."));
 }
 
 async function syncApprovedProposals() {
@@ -1052,6 +1378,36 @@ function bindEvents() {
     render();
   });
   mainContent.addEventListener("click", (event) => {
+    const notebookButton = event.target.closest("[data-colab-download-notebook]");
+    if (notebookButton) {
+      try {
+        const notebook = createColabNotebook(notebookButton.dataset.colabDownloadNotebook);
+        saveDownload(`${notebookButton.dataset.colabDownloadNotebook}.ipynb`, JSON.stringify(notebook, null, 2), "application/x-ipynb+json;charset=utf-8");
+        showToast(t("Notebook téléchargé. Ouvre-le manuellement dans Google Colab; aucun runtime n’a été lancé.", "Notebook downloaded. Open it manually in Google Colab; no runtime was started."));
+      } catch (error) { showToast(error.message, true); }
+      return;
+    }
+    if (event.target.closest("[data-colab-export-task]")) return exportColabTask();
+    if (event.target.closest("[data-colab-save-result]")) return savePendingColabResult();
+    if (event.target.closest("[data-colab-download-storyboard]")) return downloadColabStoryboardExchange();
+    if (event.target.closest("[data-gemini-copy-prompt]")) return prepareManualGeminiPrompt();
+    if (event.target.closest("[data-gemini-import]")) return importManualGeminiResponse();
+    const viewButton = event.target.closest("[data-storyboard-view]");
+    if (viewButton) {
+      const list = mainContent.querySelector("[data-storyboard-list]");
+      if (list) {
+        const grid = viewButton.dataset.storyboardView === "grid";
+        list.classList.toggle("storyboard-grid", grid);
+        list.classList.toggle("storyboard-sequence", !grid);
+      }
+      mainContent.querySelectorAll("[data-storyboard-view]").forEach((button) => button.setAttribute("aria-pressed", String(button === viewButton)));
+      return;
+    }
+    const addShot = event.target.closest("[data-studio-add-shot]");
+    if (addShot) {
+      const shots = readStoryboardForm(studioDraftFor(scriptStudioEpisodeId).storyboard);
+      return persistStudioDraft({ saveStoryboard: true, storyboardOverride: addStoryboardShot(shots) });
+    }
     const openScriptStudio = event.target.closest("[data-open-script-studio]");
     if (openScriptStudio) {
       scriptStudioEpisodeId = openScriptStudio.dataset.openScriptStudio;
@@ -1063,6 +1419,32 @@ function bindEvents() {
       const shots = readStoryboardForm(studioDraftFor(scriptStudioEpisodeId).storyboard);
       return persistStudioDraft({ saveStoryboard: true, storyboardOverride: addStoryboardScene(shots) });
     }
+    const moveShot = event.target.closest("[data-studio-move-shot]");
+    if (moveShot) {
+      const shots = readStoryboardForm(studioDraftFor(scriptStudioEpisodeId).storyboard);
+      return persistStudioDraft({ saveStoryboard: true, storyboardOverride: moveStoryboardShot(shots, Number(moveShot.dataset.shotIndex), Number(moveShot.dataset.studioMoveShot)) });
+    }
+    const prepareShotPrompt = event.target.closest("[data-studio-prepare-prompt]");
+    if (prepareShotPrompt) {
+      const shots = readStoryboardForm(studioDraftFor(scriptStudioEpisodeId).storyboard);
+      const index = Number(prepareShotPrompt.dataset.studioPreparePrompt);
+      const episode = store.records.episodes.find((item) => item.id === scriptStudioEpisodeId);
+      const record = studioRecord(scriptStudioEpisodeId);
+      if (!shots[index]) return;
+      const prompt = buildStoryboardImagePrompt(shots[index], { episodeLabel: episode ? `S${episode.series} · E${String(episode.episodeNumber).padStart(2, "0")}` : "", scriptTitle: record?.scriptTitle || episode?.title || "" });
+      shots[index] = { ...shots[index], imagePrompt: prompt };
+      return (async () => {
+        const saved = await persistStudioDraft({ saveStoryboard: true, storyboardOverride: shots });
+        if (!saved) return;
+        try {
+          await navigator.clipboard.writeText(prompt);
+          showToast(t("Prompt enregistré et copié. Colle-le manuellement dans Google Flow.", "Prompt saved and copied. Paste it manually into Google Flow."));
+        } catch {
+          showToast(t("Prompt enregistré dans le plan. Copie-le manuellement; aucun envoi à Flow n’a eu lieu.", "Prompt saved to the shot. Copy it manually; nothing was sent to Flow."));
+        }
+      })();
+    }
+    if (event.target.closest("[data-studio-export-storyboard]")) return exportStoryboardPackage();
     const duplicateShot = event.target.closest("[data-studio-duplicate-shot]");
     if (duplicateShot) {
       const shots = readStoryboardForm(studioDraftFor(scriptStudioEpisodeId).storyboard);
@@ -1103,12 +1485,25 @@ function bindEvents() {
     updateGoogleServicesResults();
   });
   mainContent.addEventListener("change", async (event) => {
+    if (event.target.closest("[data-colab-episode]")) { updateColabSceneOptions(); return; }
+    const colabResultInput = event.target.closest("[data-colab-import-result]");
+    if (colabResultInput) {
+      try { await prepareColabResultImport(colabResultInput.files?.[0]); }
+      finally { colabResultInput.value = ""; }
+      return;
+    }
     const imageInput = event.target.closest("[data-studio-image-upload]");
     if (imageInput) {
       const imageFile = imageInput.files?.[0];
       if (!imageFile) return;
       const shotIndex = imageInput.dataset.studioImageUpload;
       const status = mainContent.querySelector(`[data-studio-image-status="${shotIndex}"]`);
+      const imageKind = imageInput.closest("[data-storyboard-card]")?.querySelector('[data-shot-field="imageKind"]')?.value;
+      if (!imageKind) {
+        if (status) status.textContent = t("Choisis d’abord Prévisualisation IA ou Référence visuelle.", "Choose AI previsualization or Visual reference first.");
+        imageInput.value = "";
+        return;
+      }
       const acceptedTypes = ["image/jpeg", "image/png", "image/webp", "image/avif"];
       if (!acceptedTypes.includes(imageFile.type)) {
         if (status) status.textContent = TEXT.uploadFileType;
@@ -1138,6 +1533,10 @@ function bindEvents() {
         const preview = mainContent.querySelector(`[data-studio-image-preview="${shotIndex}"]`);
         if (!imageValue || !preview) throw new Error(t("Le storyboard a changé avant la fin du téléversement.", "The storyboard changed before the upload finished."));
         imageValue.value = blob.url;
+        if (imageKind === "ai_previsualization") {
+          const dateField = imageInput.closest("[data-storyboard-card]")?.querySelector('[data-shot-field="imageGeneratedAt"]');
+          if (dateField && !dateField.value) dateField.value = new Date().toISOString();
+        }
         preview.innerHTML = episodeMediaPreview("media-image", blob.url);
         if (status) status.textContent = TEXT.storyboardImageComplete;
       } catch (error) {
@@ -1146,6 +1545,12 @@ function bindEvents() {
         studioUploadsInProgress = Math.max(0, studioUploadsInProgress - 1);
         imageInput.value = "";
       }
+      return;
+    }
+    const storyboardInput = event.target.closest("[data-studio-import-storyboard]");
+    if (storyboardInput) {
+      try { await importStoryboardPackage(storyboardInput.files?.[0]); }
+      finally { storyboardInput.value = ""; }
       return;
     }
     const input = event.target.closest("[data-studio-import]");
