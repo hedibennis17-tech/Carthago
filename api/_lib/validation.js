@@ -22,7 +22,10 @@ export function validateRecord(moduleId, record) {
       if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`Valeur numérique invalide : ${field.key}.`);
     } else {
       if (typeof value !== "string" || value.length > 100_000) throw new Error(`Texte invalide ou trop long : ${field.key}.`);
-      if (field.type === "select" && field.options && !field.options.some((option) => option.value === value)) throw new Error(`Option invalide : ${field.key}.`);
+      // Seasons/series are defined per project: any 1–999 number or the shared library.
+      if (field.key === "series") {
+        if (!/^(shared|[1-9]\d{0,2})$/.test(value)) throw new Error(`Option invalide : ${field.key}.`);
+      } else if (field.type === "select" && field.options && !field.options.some((option) => option.value === value)) throw new Error(`Option invalide : ${field.key}.`);
       if (field.type === "date" && Number.isNaN(Date.parse(value))) throw new Error(`Date invalide : ${field.key}.`);
     }
     cleaned[field.key] = value;

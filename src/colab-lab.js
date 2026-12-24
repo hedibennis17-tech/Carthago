@@ -88,7 +88,8 @@ const optionalPositiveNumber = (value, field, maximum) => {
   return number;
 };
 
-export function createColabTaskPackage({ episode, scene = null, notebookId, createdAt = new Date().toISOString() } = {}) {
+export function createColabTaskPackage({ episode, scene = null, notebookId, createdAt = new Date().toISOString(), project = { id: "carthago-one", name: "CARTHAGO ONE" } } = {}) {
+  if (!project || !/^[a-z0-9][a-z0-9-]{1,62}$/.test(project.id || "")) throw new Error("Projet actif invalide pour le paquet Colab.");
   if (!episode || typeof episode.id !== "string" || !episode.id.trim()) throw new Error("Sélectionne un épisode CARTHAGO avant l’export.");
   if (!supportedNotebookIds.has(notebookId)) throw new Error("Ce notebook n’est pas disponible au téléchargement.");
   if (scene && (typeof scene.id !== "string" || !scene.id.trim() || scene.episodeId !== episode.id)) throw new Error("La scène sélectionnée ne correspond pas à cet épisode.");
@@ -99,8 +100,8 @@ export function createColabTaskPackage({ episode, scene = null, notebookId, crea
     schemaVersion: COLAB_FORMAT_VERSION,
     taskId: `colab-task-${Date.parse(createdAt).toString(36)}-${episode.id.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 48)}`,
     createdAt,
-    project: { id: "carthago-one", name: "CARTHAGO ONE", series: String(episode.series || "") },
-    episode: { id: episode.id, projectId: "carthago-one", episodeId: episode.id, title: String(episode.title || "").slice(0, 500), episodeNumber: String(episode.episodeNumber || "") },
+    project: { id: project.id, name: String(project.name || project.id).slice(0, 200), series: String(episode.series || "") },
+    episode: { id: episode.id, projectId: project.id, episodeId: episode.id, title: String(episode.title || "").slice(0, 500), episodeNumber: String(episode.episodeNumber || "") },
     scene: scene ? { id: scene.id, code: String(scene.sceneCode || "").slice(0, 120), heading: String(scene.heading || "").slice(0, 500) } : null,
     notebook: { id: notebook.id, version: notebook.version },
     policy: {

@@ -13,7 +13,10 @@ import {
   saveStore,
   updateRecord,
 } from "./production-data.js";
-import { checkSession, createRemoteRecord, deleteRemoteRecord, importRemoteBackup, loadRemoteStore, login, logout, updateRemoteRecord } from "./admin-api.js";
+import { checkSession, createProject, createRemoteRecord, deleteRemoteRecord, importRemoteBackup, listProjects, loadRemoteStore, login, logout, setApiProject, updateRemoteRecord } from "./admin-api.js";
+import { DEFAULT_PROJECT, emptyStore, isDefaultProject, isValidScope, projectStorage, readActiveProject, seriesOptionsFor, seriesScopes, writeActiveProject } from "./project-context.js";
+import { getProjectType } from "./project-setup.js";
+import { describeSetupPreview, readSetupForm, renderProjectsPage } from "./projects-view.js";
 import { upload } from "@vercel/blob/client";
 import { compareEpisodeRecords, sortRecordsBySeries } from "./record-order.js";
 import { addStoryboardScene, addStoryboardShot, buildStoryboardImagePrompt, createStoryboardExchange, createGeminiManualPrompt, deleteStoryboardShot, duplicateStoryboardShot, moveStoryboardShot, parseStoryboardExchange, parseGeminiManualResponse, parseScript, parseJsonArray, syncStoryboardAnalysis } from "./script-studio.js";
@@ -133,6 +136,14 @@ let scriptStudioTab = "scenario";
 let scriptStudioEpisodeId = "";
 let studioUploadsInProgress = 0;
 let pendingColabResult = null;
+let activeProjectId = readActiveProject(localStorage, window.location.search);
+let projects = [DEFAULT_PROJECT];
+let projectsSupported = false;
+setApiProject(activeProjectId);
+const studioStorage = () => projectStorage(localStorage, activeProjectId);
+const activeProject = () => projects.find((item) => item.id === activeProjectId) || (isDefaultProject(activeProjectId) ? DEFAULT_PROJECT : { id: activeProjectId, name: activeProjectId, settings: {} });
+const activeProjectName = () => activeProject().name || activeProjectId;
+const currentSeriesScopes = () => seriesScopes(store?.records?.series || []);
 
 const moduleNav = $("#module-nav");
 const scopeSelect = $("#series-scope");
@@ -233,7 +244,7 @@ async function persist(next, message = TEXT.saved) {
         }
       }
     }
-    store = saveStore(localStorage, next);
+    store = saveStore(studioStorage(), next);
     render();
     showToast(message);
     return true;
@@ -256,10 +267,10 @@ function moduleCount(moduleId, scope = currentScope) {
 }
 
 function renderNav() {
-  const rows = [{ id: "dashboard", label: { fr: TEXT.dashboard, en: TEXT.dashboard }, count: null }, ...MODULES, { id: "google_services", label: { fr: TEXT.googleServices, en: TEXT.googleServices }, count: null }];
+  const rows = [{ id: "dashboard", label: { fr: TEXT.dashboard, en: TEXT.dashboard }, count: null }, { id: "projects", label: { fr: "Projets", en: "Projects" }, count: null }, ...MODULES, { id: "google_services", label: { fr: TEXT.googleServices, en: TEXT.googleServices }, count: null }];
   moduleNav.innerHTML = rows.map((item, index) => {
     const label = item.id === "dashboard" ? TEXT.dashboard : optionLabel(item.label);
-    const count = item.id === "dashboard" || item.id === "google_services" ? null : moduleCount(item.id);
+    const count = item.id === "dashboard" || item.id === "google_services" ? null : item.id === "projects" ? projects.length : moduleCount(item.id);
     return `<button type="button" data-module="${escapeHtml(item.id)}" aria-current="${currentModule === item.id ? "page" : "false"}"><span class="nav-number">${String(index).padStart(2, "0")}</span><span>${escapeHtml(label)}</span>${count === null ? "" : `<span class="nav-count">${count}</span>`}</button>`;
   }).join("");
 }
@@ -277,8 +288,8 @@ function renderDashboard() {
 
   const moduleRows = MODULES.filter((item) => item.id !== "series").map((item) => {
     const count = moduleCount(item.id, "all");
-    const max = item.id === "episodes" ? 90 : item.id === "characters" ? Math.max(characterCount, 1) : Math.max(count, 1);
-    const percent = item.id === "episodes" ? Math.min(100, Math.round((count / 90) * 100)) : count ? 100 : 0;
+    const plannedEpisodes = Math.max(1, seriesData.reduce((sum, series) => sum + (Number(series.targetEpisodes) || 0), 0) || totalEpisodes);
+    const percent = item.id === "episodes" ? Math.min(100, Math.round((count / plannedEpisodes) * 100)) : count ? 100 : 0;
     return `<div class="module-status-row"><span>${escapeHtml(optionLabel(item.label))}</span><b>${count}</b><div class="progress-track"><i style="width:${percent}%"></i></div></div>`;
   }).join("");
   const recent = MODULES.flatMap((item) => (store.records[item.id] || []).map((record) => ({ item, record })))
@@ -288,7 +299,7 @@ function renderDashboard() {
   const recentMarkup = recent.length ? `<div class="recent-list">${recent.map(({ item, record }) => `<div class="recent-item"><strong>${escapeHtml(moduleTitle(item, record))}</strong><span>${escapeHtml(optionLabel(item.label))} · ${escapeHtml(TEXT.scopeLabel(record.series || "shared"))}</span></div>`).join("")}</div>` : `<p class="record-summary">${escapeHtml(TEXT.noRecent)}</p>`;
 
   mainContent.innerHTML = `
-    <div class="page-head"><div><div class="page-kicker">CARTHAGO ONE · ${escapeHtml(t("CENTRE DE PRODUCTION", "PRODUCTION DESK"))}</div><h1 class="page-title">${escapeHtml(TEXT.dashboard)}</h1><p class="page-description">${escapeHtml(TEXT.dashboardDescription)}</p></div><span class="draft-pill">${escapeHtml(TEXT.adminSession)}</span></div>
+    <div class="page-head"><div><div class="page-kicker">${escapeHtml(activeProjectName())} · ${escapeHtml(t("CENTRE DE PRODUCTION", "PRODUCTION DESK"))}</div><h1 class="page-title">${escapeHtml(TEXT.dashboard)}</h1><p class="page-description">${escapeHtml(TEXT.dashboardDescription)}</p></div><span class="draft-pill">${escapeHtml(TEXT.adminSession)}</span></div>
     <section class="dash-kpis" aria-label="${escapeHtml(t("Indicateurs du projet", "Project indicators"))}">
       <div class="kpi-card"><span class="kpi-value">${seriesData.length}</span><span class="kpi-label">${escapeHtml(TEXT.seriesPlural)}</span></div>
       <div class="kpi-card"><span class="kpi-value">${totalEpisodes}</span><span class="kpi-label">${escapeHtml(TEXT.totalEpisodes)}</span></div>
@@ -296,7 +307,7 @@ function renderDashboard() {
       <div class="kpi-card"><span class="kpi-value">${assetCount}</span><span class="kpi-label">${escapeHtml(TEXT.assets)}</span></div>
     </section>
     <div class="dashboard-grid">
-      <section class="dashboard-panel"><h2 class="section-title">${escapeHtml(t("Trois espaces de série", "Three series workspaces"))}</h2><div class="series-overview">${cards}</div></section>
+      <section class="dashboard-panel"><h2 class="section-title">${escapeHtml(seriesData.length === 1 ? t("Espace du projet", "Project workspace") : t(`${seriesData.length} espaces de série`, `${seriesData.length} series workspaces`))}</h2><div class="series-overview">${cards}</div></section>
       <section class="dashboard-panel"><h2 class="section-title">${escapeHtml(TEXT.filledCards)}</h2><div class="module-status-list">${moduleRows}</div></section>
     </div>
     <div class="dashboard-grid" style="margin-top:14px">
@@ -317,13 +328,86 @@ function updateGoogleServicesResults() {
   if (count) count.textContent = TEXT.googleServicesFound(filterGoogleServices(currentSearch, lang).length);
 }
 
+async function refreshProjects() {
+  try {
+    const result = await listProjects();
+    projectsSupported = Boolean(result.projectsSupported);
+    projects = Array.isArray(result.projects) && result.projects.length ? result.projects : [DEFAULT_PROJECT];
+  } catch {
+    projectsSupported = false;
+    projects = [DEFAULT_PROJECT];
+  }
+  if (!projects.some((item) => item.id === activeProjectId)) {
+    activeProjectId = writeActiveProject(localStorage, DEFAULT_PROJECT.id);
+    setApiProject(activeProjectId);
+  }
+}
+
+function renderScopeOptions() {
+  const scopes = currentSeriesScopes();
+  const seriesById = new Map((store?.records?.series || []).map((item) => [String(item.series), item]));
+  const label = (scope) => {
+    const name = seriesById.get(scope)?.name;
+    return name && scopes.length > 1 ? `${TEXT.scopeSeries(scope)} · ${name}` : TEXT.scopeSeries(scope);
+  };
+  const overview = scopes.length > 1 ? t(`Vue générale · ${scopes.length} séries`, `Overview · ${scopes.length} series`) : t("Vue générale", "Overview");
+  scopeSelect.innerHTML = [`<option value="all">${escapeHtml(overview)}</option>`, ...scopes.map((scope) => `<option value="${escapeHtml(scope)}">${escapeHtml(label(scope))}</option>`), `<option value="shared">${escapeHtml(TEXT.scopeShared)}</option>`].join("");
+  if (!isValidScope(currentScope, store?.records?.series || [])) currentScope = "all";
+}
+
+function renderProjects() {
+  mainContent.innerHTML = renderProjectsPage({ projects, activeProjectId, projectsSupported, lang });
+  updateProjectPreview();
+}
+
+function updateProjectPreview() {
+  const form = $("[data-new-project-form]", mainContent);
+  if (!form) return;
+  const setup = readSetupForm(form);
+  const type = getProjectType(setup.type);
+  form.querySelectorAll("[data-episodic-only]").forEach((field) => { field.hidden = !type?.episodic; });
+  const preview = $("[data-project-preview]", form);
+  if (preview) preview.textContent = describeSetupPreview(type, { seasons: Number(setup.seasons) || 1, episodesPerSeason: Number(setup.episodesPerSeason) || 1 }, lang);
+}
+
+async function switchProject(projectId) {
+  if (!projects.some((item) => item.id === projectId)) return;
+  activeProjectId = writeActiveProject(localStorage, projectId);
+  setApiProject(activeProjectId);
+  const url = new URL(window.location.href);
+  url.searchParams.set("project", activeProjectId);
+  window.history.replaceState({}, "", url);
+  currentModule = "dashboard";
+  currentScope = "all";
+  currentSearch = "";
+  currentStatus = "all";
+  scriptStudioEpisodeId = "";
+  pendingColabResult = null;
+  await loadAuthenticatedWorkspace();
+  showToast(t(`Projet ouvert : ${activeProjectName()}`, `Project opened: ${activeProjectName()}`));
+}
+
+async function submitNewProject(form) {
+  const button = form.querySelector('button[type="submit"]');
+  if (button) button.disabled = true;
+  try {
+    const result = await createProject(readSetupForm(form));
+    await refreshProjects();
+    showToast(t(`Projet créé : ${result.project.name} (${result.summary.episodes} épisode(s)).`, `Project created: ${result.project.name} (${result.summary.episodes} episode(s)).`));
+    await switchProject(result.project.id);
+  } catch (error) {
+    showToast(error.message, true);
+    if (button) button.disabled = false;
+  }
+}
+
 function renderGoogleServices() {
   mainContent.innerHTML = `
-    <div class="page-head"><div><div class="page-kicker">CARTHAGO ONE · ${escapeHtml(t("CENTRE DE PRODUCTION", "PRODUCTION DESK"))}</div><h1 class="page-title">${escapeHtml(TEXT.googleServices)}</h1><p class="page-description">${escapeHtml(TEXT.googleServicesDescription)}</p></div><span class="draft-pill">${escapeHtml(t("LECTURE SEULE", "READ ONLY"))}</span></div>
+    <div class="page-head"><div><div class="page-kicker">${escapeHtml(activeProjectName())} · ${escapeHtml(t("CENTRE DE PRODUCTION", "PRODUCTION DESK"))}</div><h1 class="page-title">${escapeHtml(TEXT.googleServices)}</h1><p class="page-description">${escapeHtml(TEXT.googleServicesDescription)}</p></div><span class="draft-pill">${escapeHtml(t("LECTURE SEULE", "READ ONLY"))}</span></div>
     <section class="google-services-notice" role="note"><strong>${escapeHtml(t("État de connexion", "Connection status"))}</strong><p>${escapeHtml(TEXT.googleServicesNotice)}</p><p class="google-colab-note">${escapeHtml(TEXT.googleColabNotice)}</p></section>
     <div class="google-services-toolbar"><label for="google-services-search">${escapeHtml(TEXT.googleServicesSearch)}</label><input id="google-services-search" data-google-services-search type="search" class="search-input" autocomplete="off"/><span id="google-services-count" class="record-count"></span></div>
     <div id="google-services-list" class="google-services-grid" aria-live="polite"></div>
-    ${renderColabLab({ episodes: store.records.episodes, scenes: store.records.scenes, history: loadColabHistory(localStorage), lang })}`;
+    ${renderColabLab({ episodes: store.records.episodes, scenes: store.records.scenes, history: loadColabHistory(studioStorage()), lang })}`;
   $("#google-services-search", mainContent).value = currentSearch;
   updateGoogleServicesResults();
   updateColabSceneOptions();
@@ -352,7 +436,7 @@ function exportColabTask() {
     const expectedSceneRef = episode ? `S${episode.series || "?"} · E${String(episode.episodeNumber || "?").padStart(2, "0")} — ${episode.title || "Épisode sans titre"}` : "";
     const scene = sourceScene && sourceScene.episodeRef === expectedSceneRef ? { ...sourceScene, episodeId: episode.id } : null;
     if (sceneId && !scene) throw new Error(t("La scène sélectionnée n’est pas reliée à cet épisode.", "The selected scene is not linked to this episode."));
-    const task = createColabTaskPackage({ episode, scene, notebookId: $("[data-colab-notebook-select]", mainContent)?.value });
+    const task = createColabTaskPackage({ episode, scene, notebookId: $("[data-colab-notebook-select]", mainContent)?.value, project: { id: activeProjectId, name: activeProjectName() } });
     saveDownload(`carthago-colab-task-${task.taskId}.json`, JSON.stringify(task, null, 2), "application/json;charset=utf-8");
     showToast(t("Paquet CPU-only téléchargé. Aucun scénario, média ou secret n’a été inclus.", "CPU-only package downloaded. No screenplay, media, or secret was included."));
   } catch (error) { showToast(error.message, true); }
@@ -373,7 +457,7 @@ async function prepareColabResultImport(file) {
   try {
     const episodeId = $("[data-colab-import-episode]", mainContent)?.value;
     const existing = studioRecord(episodeId);
-    const result = parseColabResultPackage(await file.text(), { expectedProjectId: "carthago-one", expectedEpisodeId: episodeId, expectedRecordId: existing?.id || null });
+    const result = parseColabResultPackage(await file.text(), { expectedProjectId: activeProjectId, expectedEpisodeId: episodeId, expectedRecordId: existing?.id || null });
     pendingColabResult = result;
     if (preview) {
       const episode = store.records.episodes.find((item) => item.id === episodeId);
@@ -391,8 +475,8 @@ async function prepareColabResultImport(file) {
 function savePendingColabResult() {
   if (!pendingColabResult) return;
   try {
-    const history = appendColabHistory(loadColabHistory(localStorage), pendingColabResult);
-    saveColabHistory(localStorage, history);
+    const history = appendColabHistory(loadColabHistory(studioStorage()), pendingColabResult);
+    saveColabHistory(studioStorage(), history);
     pendingColabResult = null;
     renderGoogleServices();
     showToast(t(`Résultat ajouté au journal local (${COLAB_HISTORY_MAX_ITEMS} entrées maximum). Neon et les fiches de production sont inchangés.`, `Result added to the local log (maximum ${COLAB_HISTORY_MAX_ITEMS} entries). Neon and production records are unchanged.`));
@@ -417,6 +501,7 @@ function downloadColabStoryboardExchange() {
 
 function fieldValueLabel(definition, key, value) {
   const field = definition.fields.find((item) => item.key === key);
+  if (key === "series") return optionLabel(seriesOptionsFor(store.records.series, lang).find((item) => item.value === String(value))) || String(value || "");
   if (field?.options) return optionLabel(field.options.find((item) => item.value === String(value))) || String(value || "");
   return String(value ?? "");
 }
@@ -719,7 +804,7 @@ function renderScriptStudio() {
     content = `<div class="script-editor-toolbar"><label class="prod-field script-episode-select"><span>${escapeHtml(t("Épisode associé", "Linked episode"))}</span><select data-studio-episode>${episodeOptions}</select></label><div><strong>${escapeHtml(episode?.title || "")}</strong><p class="record-summary">${escapeHtml(t("La synchronisation exige une approbation explicite par proposition et enregistre un lien auditable vers une fiche existante.", "Sync requires explicit approval per proposal and writes an auditable link to an existing record."))}</p></div></div><div class="sync-summary"><strong>${approved.length}</strong> ${escapeHtml(t("proposition(s) approuvée(s) à synchroniser", "approved proposal(s) ready to sync"))}</div><button type="button" class="button-primary" data-studio-sync ${approved.length ? "" : "disabled"}>${escapeHtml(t("Synchroniser les propositions approuvées", "Sync approved proposals"))}</button><section class="script-history"><h2>${escapeHtml(t("Liens confirmés dans le backend", "Confirmed backend relations"))}</h2><div data-studio-relations>${escapeHtml(t("Chargement des relations…", "Loading relations…"))}</div></section><p class="script-privacy-note">${escapeHtml(t("La synchronisation ne modifie pas le texte du scénario ni les fiches cibles; elle crée uniquement des relations confirmées après revue admin.", "Sync does not modify screenplay text or target records; it only creates confirmed relations after admin review."))}</p>`;
   }
 
-  mainContent.innerHTML = `<div class="page-kicker">CARTHAGO ONE · ${escapeHtml(t("ESPACE ADMINISTRATEUR PRIVÉ", "PRIVATE ADMIN WORKSPACE"))}</div><div class="page-head"><div><h1 class="page-title">${escapeHtml(t("Scénarios & écriture", "Script Studio"))}</h1><p class="page-description">${escapeHtml(t("Écriture, storyboard, dépouillement et synchronisation contrôlée, épisode par épisode.", "Writing, storyboard, breakdown, and controlled sync, episode by episode."))}</p></div></div><nav class="script-tabs" aria-label="${escapeHtml(t("Vues Script Studio", "Script Studio views"))}">${tabs.map(([id, label]) => `<button type="button" data-studio-tab="${id}" aria-current="${scriptStudioTab === id ? "page" : "false"}">${escapeHtml(label)}</button>`).join("")}</nav><section class="script-workspace">${content}</section>`;
+  mainContent.innerHTML = `<div class="page-kicker">${escapeHtml(activeProjectName())} · ${escapeHtml(t("ESPACE ADMINISTRATEUR PRIVÉ", "PRIVATE ADMIN WORKSPACE"))}</div><div class="page-head"><div><h1 class="page-title">${escapeHtml(t("Scénarios & écriture", "Script Studio"))}</h1><p class="page-description">${escapeHtml(t("Écriture, storyboard, dépouillement et synchronisation contrôlée, épisode par épisode.", "Writing, storyboard, breakdown, and controlled sync, episode by episode."))}</p></div></div><nav class="script-tabs" aria-label="${escapeHtml(t("Vues Script Studio", "Script Studio views"))}">${tabs.map(([id, label]) => `<button type="button" data-studio-tab="${id}" aria-current="${scriptStudioTab === id ? "page" : "false"}">${escapeHtml(label)}</button>`).join("")}</nav><section class="script-workspace">${content}</section>`;
 
   if (scriptStudioTab === "scenario") {
     const panel = document.createElement("div");
@@ -906,22 +991,24 @@ function render() {
   if (currentModule === "dashboard") renderDashboard();
   else if (currentModule === "script_studio") renderScriptStudio();
   else if (currentModule === "google_services") renderGoogleServices();
+  else if (currentModule === "projects") renderProjects();
   else renderModule(currentModule);
+  renderScopeOptions();
   scopeSelect.value = currentScope;
-  scopeSelect.disabled = currentModule === "google_services";
+  scopeSelect.disabled = currentModule === "google_services" || currentModule === "projects";
 }
 
 function defaultFieldValue(definition, item) {
   if (item.key === "displayOrder") {
-    const series = ["1", "2", "3"].includes(currentScope) ? currentScope : "1";
+    const series = currentSeriesScopes().includes(currentScope) ? currentScope : (currentSeriesScopes()[0] || "1");
     const orders = store.records.episodes.filter((episode) => String(episode.series) === series)
       .map((episode) => Number.isFinite(Number(episode.displayOrder)) ? Number(episode.displayOrder) : Number(episode.episodeNumber) || 0);
     return Math.max(0, ...orders) + 1;
   }
   if (item.key === "series") {
     if (definition.id === "research") return "shared";
-    if (["1", "2", "3"].includes(currentScope)) return currentScope;
-    return "1";
+    if (currentSeriesScopes().includes(currentScope)) return currentScope;
+    return currentSeriesScopes()[0] || "1";
   }
   if (item.key === "status") return "draft";
   if (item.key === "historicalStatus") return "to_review";
@@ -976,7 +1063,8 @@ function renderInput(item, value, id, moduleId) {
     return `<label class="prod-field ${wide}${storyClass}" for="${id}"><span>${escapeHtml(label)}${item.required ? " *" : ""}</span><textarea id="${id}" name="${escapeHtml(item.key)}" rows="${rows}" ${placeholder ? `placeholder="${escapeHtml(placeholder)}"` : ""} ${required}>${escapeHtml(value)}</textarea></label>`;
   }
   if (item.type === "select") {
-    const options = (item.options || []).map((option) => `<option value="${escapeHtml(option.value)}" ${String(value) === option.value ? "selected" : ""}>${escapeHtml(optionLabel(option))}</option>`).join("");
+    const sourceOptions = item.key === "series" ? seriesOptionsFor(store.records.series, lang) : (item.options || []);
+    const options = sourceOptions.map((option) => `<option value="${escapeHtml(option.value)}" ${String(value) === option.value ? "selected" : ""}>${escapeHtml(optionLabel(option))}</option>`).join("");
     return `<label class="prod-field${storyClass}" for="${id}"><span>${escapeHtml(label)}${item.required ? " *" : ""}</span><select id="${id}" name="${escapeHtml(item.key)}" ${required}>${options}</select></label>`;
   }
   const type = ["number", "date"].includes(item.type) ? item.type : "text";
@@ -1341,7 +1429,7 @@ async function importData(file) {
   try {
     const candidate = parseBackup(await file.text());
     const result = await importRemoteBackup(exportBackup(candidate));
-    store = saveStore(localStorage, await loadRemoteStore());
+    store = saveStore(studioStorage(), await loadRemoteStore());
     currentModule = "dashboard";
     currentScope = "all";
     currentSearch = "";
@@ -1378,6 +1466,8 @@ function bindEvents() {
     render();
   });
   mainContent.addEventListener("click", (event) => {
+    const switchButton = event.target.closest("[data-switch-project]");
+    if (switchButton) { switchProject(switchButton.dataset.switchProject); return; }
     const notebookButton = event.target.closest("[data-colab-download-notebook]");
     if (notebookButton) {
       try {
@@ -1484,7 +1574,26 @@ function bindEvents() {
     currentSearch = searchInput.value;
     updateGoogleServicesResults();
   });
+  mainContent.addEventListener("submit", (event) => {
+    const form = event.target.closest("[data-new-project-form]");
+    if (!form) return;
+    event.preventDefault();
+    submitNewProject(form);
+  });
+  mainContent.addEventListener("input", (event) => {
+    if (event.target.closest("[data-new-project-form]")) updateProjectPreview();
+  });
   mainContent.addEventListener("change", async (event) => {
+    const typeInput = event.target.closest("[data-project-type]");
+    if (typeInput) {
+      const form = typeInput.closest("form");
+      const type = getProjectType(typeInput.value);
+      if (form && type) {
+        form.elements.format.value = type.defaultFormat;
+        form.elements.runtimeMinutes.placeholder = String(type.defaultRuntime);
+      }
+      updateProjectPreview();
+    }
     if (event.target.closest("[data-colab-episode]")) { updateColabSceneOptions(); return; }
     const colabResultInput = event.target.closest("[data-colab-import-result]");
     if (colabResultInput) {
@@ -1595,8 +1704,8 @@ async function start() {
   const params = new URLSearchParams(window.location.search);
   const savedModule = params.get("module");
   const savedScope = params.get("scope");
-  if (savedModule && (savedModule === "dashboard" || savedModule === "google_services" || getModule(savedModule))) currentModule = savedModule;
-  if (["all", "shared", "1", "2", "3"].includes(savedScope)) currentScope = savedScope;
+  if (savedModule && (savedModule === "dashboard" || savedModule === "google_services" || savedModule === "projects" || getModule(savedModule))) currentModule = savedModule;
+  if (savedScope && /^(all|shared|[1-9]\d{0,2})$/.test(savedScope)) currentScope = savedScope;
   loginForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const errorBox = $("#admin-login-error");
@@ -1622,9 +1731,14 @@ async function start() {
 
 async function loadAuthenticatedWorkspace() {
   try {
+    await refreshProjects();
+    const defaultProject = isDefaultProject(activeProjectId);
     let localStore;
-    try { localStore = loadStore(localStorage); } catch { localStore = createDemoStore(); }
-    const rawLocalStore = localStorage.getItem(STORAGE_KEY);
+    const rawLocalStore = studioStorage().getItem(STORAGE_KEY);
+    if (!defaultProject && !rawLocalStore) localStore = emptyStore(createDemoStore());
+    else {
+      try { localStore = loadStore(studioStorage()); } catch { localStore = defaultProject ? createDemoStore() : emptyStore(createDemoStore()); }
+    }
     const remote = await loadRemoteStore();
     const localCount = Object.values(localStore.records).reduce((sum, rows) => sum + rows.length, 0);
     const remoteCount = Object.values(remote.records).reduce((sum, rows) => sum + rows.length, 0);
@@ -1639,7 +1753,7 @@ async function loadAuthenticatedWorkspace() {
       }
       store = remote;
       const existingCharacterNames = new Set((remote.records.characters || []).map((item) => normalize(item.name).trim()).filter(Boolean));
-      const seedCast = createDemoStore().records.characters.filter((item) => item.id.startsWith("s1-cast-") && !existingCharacterNames.has(normalize(item.name).trim()));
+      const seedCast = !defaultProject ? [] : createDemoStore().records.characters.filter((item) => item.id.startsWith("s1-cast-") && !existingCharacterNames.has(normalize(item.name).trim()));
       if (seedCast.length) {
         try {
           const seedOnly = createDemoStore();
@@ -1651,12 +1765,12 @@ async function loadAuthenticatedWorkspace() {
           showToast(`${t("La liste de casting n’a pas pu être ajoutée automatiquement :", "The cast list could not be added automatically:")} ${error.message}`, true);
         }
       }
-      if (localRecoveryReady) store = saveStore(localStorage, store);
+      if (localRecoveryReady) store = saveStore(studioStorage(), store);
       const recoveryButton = $("#download-local-recovery");
       if (recoveryButton) recoveryButton.hidden = !(await readLocalRecoverySnapshot());
     } else {
       store = localStore;
-      if (localCount) showToast(TEXT.noData);
+      if (localCount && defaultProject) showToast(TEXT.noData);
     }
     loginPanel.hidden = true;
     workspacePanel.hidden = false;

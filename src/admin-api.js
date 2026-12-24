@@ -1,10 +1,13 @@
 const API = "/api";
+let activeProject = "carthago-one";
+
+export function setApiProject(projectId) { activeProject = projectId; }
 
 async function request(path, options = {}) {
   const response = await fetch(`${API}${path}`, {
     credentials: "same-origin",
     cache: "no-store",
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    headers: { "Content-Type": "application/json", "X-Studio-Project": activeProject, ...(options.headers || {}) },
     ...options,
   });
   const data = await response.json().catch(() => ({}));
@@ -22,3 +25,5 @@ export const deleteRemoteRecord = (module, id) => request(`/admin/records?module
 export const importRemoteBackup = (backup) => request("/admin/import", { method: "POST", body: JSON.stringify(backup) });
 export const listRemoteRelations = (sourceId) => request(`/admin/relations?sourceId=${encodeURIComponent(sourceId)}`);
 export const createRemoteRelation = (relation) => request("/admin/relations", { method: "POST", body: JSON.stringify(relation) });
+export const listProjects = () => request("/admin/projects");
+export const createProject = (setup) => request("/admin/projects", { method: "POST", body: JSON.stringify({ setup }) });

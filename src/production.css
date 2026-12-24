@@ -127,3 +127,35 @@ body :is(.prod-brand small,.header-link,.draft-pill,.local-notice,.eyebrow,.side
 
 /* Merge with readability pass: same minimum sizes for Phase 3-5 panels. */
 body :is(.colab-card-heading span,.colab-coming-soon,.colab-history-heading span,.colab-history-item span,.colab-history-item strong,.colab-import-preview,.colab-file-picker,.colab-policy-notice p,.colab-footer-note,.storyboard-prompt-field>span,.storyboard-ai-warning,.storyboard-reference-note,.storyboard-detail summary,.manual-ai-status,.manual-ai-consent){font-size:max(13px,1em)!important}
+
+/* Phase 1 studio foundation: projects, Celtx-style project setup and capability registry */
+.project-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px;margin:0 0 16px}
+.project-card{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:15px;background:var(--paper-light);border:1px solid var(--line);border-top:2px solid var(--copper)}
+.project-card.is-active{border-top-color:var(--gold);background:#fbf6e8}
+.project-card h3{font:17px/1.35 var(--serif);font-weight:400;margin:0}
+.project-card p{margin:6px 0;color:#5f6a6b;line-height:1.55}
+.project-facts{display:block;color:#52645e;font-weight:600}
+.project-active{white-space:nowrap;padding:4px 7px;border:1px solid #d8c48d;color:#6d5521;font-weight:700}
+.project-setup{display:grid;gap:14px}
+.project-step{border:1px solid var(--line);padding:12px 14px;margin:0;background:#fffdf8}
+.project-step legend{padding:0 6px;font:16px var(--serif);color:var(--ink)}
+.project-type-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}
+.project-type-option{display:flex;gap:9px;align-items:flex-start;padding:10px;border:1px solid #ddd5c5;background:var(--paper-light);cursor:pointer}
+.project-type-option:has(input:checked){border-color:var(--copper);background:#f6ecd9}
+.project-type-option span{display:grid;gap:4px}
+.project-type-option small{color:#66716e;line-height:1.45}
+.project-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.project-fields .wide{grid-column:1/-1}
+.project-fields input,.project-fields select,.project-fields textarea{width:100%;box-sizing:border-box}
+.project-structure{padding:12px 14px;background:#e8eee7;border-left:3px solid #617b62;color:#435b49}
+.project-structure ul{margin:6px 0 0;padding-left:20px}
+.project-disabled-note{margin:0;color:#713c32;font-weight:600}
+.capability-registry{margin-top:18px}
+.capability-table-wrap{overflow-x:auto;border:1px solid var(--line);background:var(--paper-light)}
+.capability-registry table{width:100%;border-collapse:collapse}
+.capability-registry th,.capability-registry td{padding:8px 10px;border-bottom:1px solid #e8e2d7;text-align:left;vertical-align:top}
+.capability-state{display:inline-block;padding:3px 6px;border:1px solid #d5cebf;white-space:nowrap}
+.capability-state[data-state="present"]{background:#e3efe4;border-color:#b9d2bb}
+.capability-state[data-state="improve"]{background:#f6ecd9;border-color:#e2cfa5}
+.capability-state[data-state="billing"]{background:#f2e3de;border-color:#e0bfb5}
+@media(max-width:700px){.project-fields{grid-template-columns:1fr}.project-card{flex-direction:column}}

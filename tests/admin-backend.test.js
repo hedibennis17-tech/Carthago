@@ -50,7 +50,10 @@ test("password check uses configured scrypt hash and timing-safe comparison", ()
 
 test("server validation enforces required fields and module select options", () => {
   assert.throws(() => validateRecord("series", { id: "s1", series: "1", status: "draft" }), /obligatoire/);
-  assert.throws(() => validateRecord("series", { id: "s1", series: "9", name: "Test", status: "draft" }), /Option invalide/);
+  // Seasons are defined per project (Phase 1): any 1–999 number or "shared" is accepted, anything else is refused.
+  assert.equal(validateRecord("series", { id: "s9", series: "9", name: "Saison 9", status: "draft" }).series, "9");
+  for (const series of ["0", "abc", "1000", "1;DROP", ""]) assert.throws(() => validateRecord("series", { id: "s1", series, name: "Test", status: "draft" }), /Option invalide|obligatoire/);
+  assert.throws(() => validateRecord("series", { id: "s1", series: "1", name: "Test", status: "unknown" }), /Option invalide/);
   assert.equal(validateRecord("series", { id: "s1", series: "1", name: "Test", status: "draft" }).name, "Test");
 });
 
