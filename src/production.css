@@ -159,3 +159,6 @@ body :is(.colab-card-heading span,.colab-coming-soon,.colab-history-heading span
 .capability-state[data-state="improve"]{background:#f6ecd9;border-color:#e2cfa5}
 .capability-state[data-state="billing"]{background:#f2e3de;border-color:#e0bfb5}
 @media(max-width:700px){.project-fields{grid-template-columns:1fr}.project-card{flex-direction:column}}
+
+.google-service-card.is-connected{border-top-color:#3f7a55}.google-service-card.is-connected .google-service-status{border-color:#3f7a55;color:#2f6142;background:#e6f0e8;font-weight:700}.google-service-card.is-missing{border-top-color:#a8572f}.google-service-card.is-missing .google-service-status{border-color:#a8572f;color:#8a4322;background:#f6e6dc;font-weight:700}
+.gemini-server-box{margin:12px 0;padding:12px 14px;border:1px solid #d5cebf;border-left:3px solid #3f7a55;background:#f3f0e6}.gemini-server-box.is-missing{border-left-color:#a8572f}.gemini-server-box strong{font:15px var(--serif);font-weight:400}.gemini-server-box p{margin:6px 0;line-height:1.6}.gemini-server-box .manual-ai-actions{margin-top:8px}
