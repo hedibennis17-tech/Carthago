@@ -24,6 +24,8 @@ import { acceptInvite, addMedia, createRemoteRelation, deleteMedia, geminiAnalyz
 import { can } from "./roles.js";
 import { MEMBER_ROLE_LABELS, readMemberForm } from "./projects-view.js";
 import { readMediaForm, renderMediaPage } from "./media-view.js";
+import { listGenerations, startGeneration } from "./admin-api.js";
+import { OPEN_STATUSES, renderProgress, renderSceneMusic, renderShotGeneration, summarizeProgress } from "./generation-view.js";
 import { filterGoogleServices, renderGoogleServicesCards } from "./google-services-view.js";
 import { appendColabHistory, COLAB_HISTORY_MAX_ITEMS, createColabNotebook, createColabTaskPackage, loadColabHistory, parseColabResultPackage, saveColabHistory } from "./colab-lab.js";
 import { renderColabLab } from "./colab-lab-view.js";
@@ -149,6 +151,9 @@ let membersSupported = false;
 let projectMembers = null;
 let lastInvite = null;
 let mediaItems = null;
+let generation = { episodeId: "", jobs: [], configured: false, storageReady: false, costs: {}, error: "", loading: false };
+let generationTimer = null;
+let generationReady = new Set();
 let mediaError = "";
 let mediaFilters = { origin: "all", kind: "all", query: "" };
 let pendingInviteToken = new URLSearchParams(window.location.search).get("invite") || "";
@@ -982,15 +987,15 @@ function renderStoryboardEditor(episode, episodeOptions, shots) {
         <input type="hidden" data-shot-image="${index}" value="${escapeHtml(shot.imageReference || "")}"/><div class="storyboard-image-preview" data-studio-image-preview="${index}">${shot.imageReference ? episodeMediaPreview("media-image", shot.imageReference) : `<span class="media-preview-empty">${escapeHtml(t("Aucune image ajoutée.", "No image added."))}</span>`}</div>
         <div class="storyboard-fields-grid">${textField(t("Texte alternatif", "Alt text"), "imageAlt", shot.imageAlt)}${textField(t("Source / URL de référence", "Reference source / URL"), "imageSource", shot.imageSource)}${textField(t("Modèle IA (si applicable)", "AI model (if applicable)"), "imageModel", shot.imageModel)}${textField(t("Seed (si fournie)", "Seed (if provided)"), "imageSeed", shot.imageSeed)}${textField(t("Date de génération (si applicable)", "Generation date (if applicable)"), "imageGeneratedAt", shot.imageGeneratedAt)}${textField(t("Licence / droits (si connus)", "License / rights (if known)"), "imageLicense", shot.imageLicense)}</div>
         <small class="media-public-warning">${escapeHtml(TEXT.uploadPublicWarning)}</small>
-      </div></article>`;
+      </div><div data-shot-generation-slot="${escapeHtml(shot.id || "")}"></div></article>`;
   }).join("");
   const list = shots.length ? `<div class="storyboard-list storyboard-grid" data-storyboard-list>${shotCards}</div>` : `<div class="empty-state"><strong>${escapeHtml(t("Aucun plan pour le moment", "No shots yet"))}</strong><p>${escapeHtml(t("Ajoute une scène ou un plan, ou analyse d’abord le scénario.", "Add a scene or a shot, or analyze the screenplay first."))}</p></div>`;
   return `<div class="script-editor-toolbar"><label class="prod-field script-episode-select"><span>${escapeHtml(t("Épisode associé", "Linked episode"))}</span><select data-studio-episode>${episodeOptions}</select></label><div><strong>${escapeHtml(episode?.title || "")}</strong><p class="record-summary">${escapeHtml(t("Storyboard privé par épisode; les champs structurés restent dans la fiche existante et se synchronisent avec l’analyse.", "Private episode storyboard; structured fields stay in the existing record and synchronize with its analysis."))}</p></div></div>
-    <div class="storyboard-toolbar"><div><strong>${escapeHtml(t("Plans & continuité visuelle", "Shots & visual continuity"))}</strong><p>${escapeHtml(t("Réordonne explicitement les plans; aucune image n’est générée ou envoyée à Flow automatiquement.", "Reorder shots explicitly; no image is generated or sent to Flow automatically."))}</p></div><div class="storyboard-toolbar-actions">
+    <div class="storyboard-toolbar"><div><strong>${escapeHtml(t("Plans & continuité visuelle", "Shots & visual continuity"))}</strong><p>${escapeHtml(t("Génère images, vidéos et musiques avec Gemini depuis chaque plan et chaque scène. Chaque résultat va aussi dans la Médiathèque.", "Generate images, videos and music with Gemini from each shot and scene. Each result also goes to the media library."))}</p></div><div class="storyboard-toolbar-actions">
       <button type="button" class="button-secondary" data-storyboard-view="grid" aria-pressed="true">${escapeHtml(t("Grille", "Grid"))}</button><button type="button" class="button-secondary" data-storyboard-view="sequence" aria-pressed="false">${escapeHtml(t("Séquentielle", "Sequence"))}</button>
       <button type="button" class="button-secondary" data-studio-add-shot>${escapeHtml(t("＋ Ajouter un plan", "＋ Add a shot"))}</button><button type="button" class="button-secondary" data-studio-add-scene>${escapeHtml(t("＋ Ajouter une scène", "＋ Add a scene"))}</button>
       <button type="button" class="button-secondary" data-studio-export-storyboard>${escapeHtml(t("Exporter le pack Flow JSON", "Export Flow handoff JSON"))}</button><label class="button-secondary script-import">${escapeHtml(t("Importer un pack JSON", "Import JSON package"))}<input type="file" accept=".json,application/json" data-studio-import-storyboard/></label>
-    </div></div>${list}<button type="button" class="button-primary" data-studio-save-storyboard>${escapeHtml(t("Enregistrer le storyboard", "Save storyboard"))}</button>
+    </div></div><div data-generation-progress></div><div data-scene-music></div>${list}<button type="button" class="button-primary" data-studio-save-storyboard>${escapeHtml(t("Enregistrer le storyboard", "Save storyboard"))}</button>
     <p class="script-privacy-note">${escapeHtml(t("Transfert Flow manuel, pas d’intégration API. Le JSON transporte les URLs d’images, pas leurs fichiers. À l’import, l’épisode et l’identifiant source doivent correspondre; une sauvegarde JSON est téléchargée avant le remplacement et tous les plans importés repassent « à vérifier ».", "Manual Flow handoff, no API integration. JSON carries image URLs, not binary files. Import requires matching episode and source IDs; a backup JSON downloads before replacement and imported shots return to review."))}</p>`;
 }
 
@@ -1026,6 +1031,94 @@ function renderScriptStudio() {
   mainContent.querySelectorAll("[data-studio-tab]").forEach((button) => button.addEventListener("click", () => { scriptStudioTab = button.dataset.studioTab; renderScriptStudio(); }));
   mainContent.querySelectorAll("[data-studio-episode]").forEach((select) => select.addEventListener("change", () => { scriptStudioEpisodeId = select.value; renderScriptStudio(); }));
   if (scriptStudioTab === "sync" && draft.record) loadRemoteRelations(draft.record.id);
+  if (scriptStudioTab === "storyboard") {
+    if (generation.episodeId !== scriptStudioEpisodeId) { generation = { episodeId: scriptStudioEpisodeId, jobs: [], configured: false, storageReady: false, costs: {}, error: "", loading: false }; generationReady = new Set(); }
+    updateGenerationUI();
+    refreshGenerations();
+  } else stopGenerationPolling();
+}
+
+function stopGenerationPolling() {
+  if (generationTimer) { clearTimeout(generationTimer); generationTimer = null; }
+}
+
+function savedShotIds() {
+  return new Set(parseJsonArray(studioRecord(scriptStudioEpisodeId)?.storyboardJson).map((shot) => shot.id));
+}
+
+function currentStoryboardShots() {
+  const cards = mainContent.querySelectorAll("[data-storyboard-card]");
+  return cards.length ? readStoryboardForm(studioDraftFor(scriptStudioEpisodeId).storyboard) : studioDraftFor(scriptStudioEpisodeId).storyboard;
+}
+
+function updateGenerationUI() {
+  if (currentModule !== "script_studio" || scriptStudioTab !== "storyboard") return;
+  const shots = currentStoryboardShots();
+  const summary = summarizeProgress(shots, generation.jobs);
+  const progress = $("[data-generation-progress]", mainContent);
+  if (progress) progress.innerHTML = renderProgress(summary, { lang, state: generation });
+  const music = $("[data-scene-music]", mainContent);
+  if (music) music.innerHTML = renderSceneMusic(summary, generation.jobs, { lang, state: generation });
+  const saved = savedShotIds();
+  mainContent.querySelectorAll("[data-shot-generation-slot]").forEach((slot) => {
+    const shot = shots.find((item) => item.id === slot.dataset.shotGenerationSlot);
+    slot.innerHTML = shot ? renderShotGeneration(shot, generation.jobs, { lang, state: generation, saved: saved.has(shot.id) }) : "";
+  });
+}
+
+function applyGeneratedImage(job) {
+  const card = [...mainContent.querySelectorAll("[data-storyboard-card]")].find((item) => item.querySelector(`[data-shot-generation-slot="${CSS.escape(job.shot_id)}"]`));
+  const record = studioRecord(job.episode_id);
+  if (record) {
+    const shots = parseJsonArray(record.storyboardJson).map((shot) => shot.id === job.shot_id ? { ...shot, imageReference: job.result_url, imageKind: "ai_previsualization", imageModel: job.model, imageGeneratedAt: job.completed_at || new Date().toISOString() } : shot);
+    record.storyboardJson = JSON.stringify(shots);
+  }
+  if (!card) return;
+  const hidden = card.querySelector("[data-shot-image]");
+  const preview = card.querySelector("[data-studio-image-preview]");
+  if (hidden) hidden.value = job.result_url;
+  if (preview) preview.innerHTML = episodeMediaPreview("media-image", job.result_url);
+  const setField = (field, value) => { const control = card.querySelector(`[data-shot-field="${field}"]`); if (control) control.value = value; };
+  setField("imageKind", "ai_previsualization");
+  setField("imageModel", job.model);
+  setField("imageGeneratedAt", job.completed_at || new Date().toISOString());
+}
+
+async function refreshGenerations() {
+  stopGenerationPolling();
+  const episodeId = scriptStudioEpisodeId;
+  if (!episodeId || !projectsSupported) return;
+  try {
+    const result = await listGenerations(episodeId);
+    if (episodeId !== scriptStudioEpisodeId) return;
+    generation = { ...generation, episodeId, jobs: result.jobs || [], configured: Boolean(result.configured), storageReady: Boolean(result.storageReady), costs: result.costs || {}, error: "" };
+    for (const job of generation.jobs) {
+      if (job.status !== "ready" || generationReady.has(job.id)) continue;
+      const fresh = generationReady.size > 0 || generation.jobs.some((item) => OPEN_STATUSES.has(item.status));
+      generationReady.add(job.id);
+      if (job.kind === "image" && job.shot_id) applyGeneratedImage(job);
+      if (fresh && job.completed_at && Date.now() - Date.parse(job.completed_at) < 120_000) showToast(t(`Génération prête : ${job.kind === "music" ? "musique" : job.kind === "video" ? "vidéo" : "image"}.`, `Generation ready: ${job.kind}.`));
+    }
+    mediaItems = null;
+  } catch (error) {
+    generation = { ...generation, error: error.message };
+  }
+  updateGenerationUI();
+  if (generation.jobs.some((job) => OPEN_STATUSES.has(job.status)) && currentModule === "script_studio" && scriptStudioTab === "storyboard") {
+    generationTimer = setTimeout(refreshGenerations, 6000);
+  }
+}
+
+async function launchGeneration(button) {
+  const kind = button.dataset.generate;
+  button.disabled = true;
+  try {
+    const job = await startGeneration({ kind, episodeId: scriptStudioEpisodeId, shotId: button.dataset.shotId || undefined, sceneNumber: button.dataset.sceneNumber ? Number(button.dataset.sceneNumber) : undefined });
+    showToast(job.status === "failed" ? job.error : t("Génération lancée chez Google. Le résultat apparaîtra ici.", "Generation started at Google. The result will appear here."), job.status === "failed");
+  } catch (error) {
+    showToast(error.message, true);
+  }
+  await refreshGenerations();
 }
 
 async function loadRemoteRelations(sourceId) {
@@ -1694,6 +1787,8 @@ function bindEvents() {
       }
       return;
     }
+    const generateButton = event.target.closest("[data-generate]");
+    if (generateButton) { launchGeneration(generateButton); return; }
     const mediaDelete = event.target.closest("[data-media-delete]");
     if (mediaDelete) { removeMedia(mediaDelete.dataset.mediaDelete); return; }
     const notebookButton = event.target.closest("[data-colab-download-notebook]");

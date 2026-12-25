@@ -14,6 +14,9 @@
   "functions": {
     "api/admin/gemini.js": {
       "maxDuration": 60
+    },
+    "api/admin/generate.js": {
+      "maxDuration": 60
     }
   }
 }

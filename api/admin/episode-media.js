@@ -1,5 +1,5 @@
 import { handleUpload } from "@vercel/blob/client";
-import { getSession, json, originAllowed } from "../_lib/security.js";
+import { getSession, isAdminSession, json, originAllowed } from "../_lib/security.js";
 import { getModule } from "../../src/production-data.js";
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"];
@@ -20,7 +20,7 @@ export default async function handler(req, res) {
 
   const isBlobCompletionCallback = req.body?.type === "blob.upload-completed";
   if (!isBlobCompletionCallback) {
-    if (!getSession(req)) return json(res, 401, { error: "Authentification requise." });
+    if (!isAdminSession(getSession(req))) return json(res, 401, { error: "Authentification requise." });
     if (!req.headers.origin || !originAllowed(req)) return json(res, 403, { error: "Origine non autorisée." });
   }
   if (!process.env.BLOB_READ_WRITE_TOKEN) return json(res, 503, { error: "Le stockage média n’est pas prêt sur ce déploiement." });
@@ -31,7 +31,7 @@ export default async function handler(req, res) {
       request: req,
       onBeforeGenerateToken: async (pathname, clientPayload) => {
         const session = getSession(req);
-        if (!session) throw Object.assign(new Error("Authentification requise."), { status: 401 });
+        if (!isAdminSession(session)) throw Object.assign(new Error("Authentification requise."), { status: 401 });
         if (!req.headers.origin || !originAllowed(req)) throw Object.assign(new Error("Origine non autorisée."), { status: 403 });
 
         const pathMatch = matchMediaPath(pathname);
