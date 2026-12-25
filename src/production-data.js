@@ -375,6 +375,7 @@ export const MODULES = [
     field("analysisJson", "Analyse source (JSON interne)", "Source analysis (internal JSON)", "textarea"),
     field("storyboardJson", "Plans du storyboard (JSON interne)", "Storyboard panels (internal JSON)", "textarea"),
     field("breakdownJson", "Propositions de dépouillement (JSON interne)", "Breakdown proposals (internal JSON)", "textarea"),
+    field("formatJson", "Format Celtx des lignes (JSON interne)", "Celtx line format (internal JSON)", "textarea"),
     field("lastAnalyzedAt", "Dernière analyse", "Last analysis"),
     field("parserVersion", "Version du parseur", "Parser version"),
   ], ["episodeId", "status"]),

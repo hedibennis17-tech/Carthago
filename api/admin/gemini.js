@@ -4,6 +4,7 @@ import { resolveProject } from "../_lib/projects.js";
 import { assertCan, resolveAccess } from "../_lib/access.js";
 import { MODULES } from "../../src/production-data.js";
 import { createGeminiManualPrompt, parseGeminiManualResponse, GEMINI_MANUAL_MAX_SOURCE_CHARS } from "../../src/script-studio.js";
+import { createSceneTagPrompt, parseSceneTags, TAG_SCENE_MAX_CHARS } from "../../src/celtx-editor.js";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash";
 const MODEL_PATTERN = /^[a-z0-9][a-z0-9.\-]{1,80}$/;
@@ -47,17 +48,7 @@ function upstreamError(status, payload, key = "") {
   return { status: 502, error: `Gemini a répondu avec une erreur (${status})${detail ? ` : ${detail}` : "."}` };
 }
 
-export async function analyzeScript({ scriptTitle, episodeLabel, scriptText, allowedModuleIds }, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
-  const config = geminiConfig(env);
-  if (!config.configured) return { status: 503, body: { error: "Gemini n’est pas configuré : la variable GEMINI_API_KEY manque dans Vercel.", ...geminiStatus(env) } };
-  const allowed = new Set(MODULES.map(({ id }) => id).filter((id) => id !== "script_studio"));
-  const modules = Array.isArray(allowedModuleIds) ? allowedModuleIds.map(String).filter((id) => allowed.has(id)) : [...allowed];
-  let prompt;
-  try {
-    prompt = createGeminiManualPrompt({ scriptTitle, episodeLabel, scriptText, allowedModuleIds: modules.length ? modules : [...allowed] });
-  } catch (error) {
-    return { status: 400, body: { error: error.message } };
-  }
+async function callGemini(config, prompt, fetchImpl) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   let response;
@@ -77,17 +68,54 @@ export async function analyzeScript({ scriptTitle, episodeLabel, scriptText, all
       if (!retryable) break;
     }
   } catch (error) {
-    return { status: 504, body: { error: error?.name === "AbortError" ? "Gemini n’a pas répondu à temps." : "Impossible de joindre Gemini." } };
+    return { error: { status: 504, body: { error: error?.name === "AbortError" ? "Gemini n’a pas répondu à temps." : "Impossible de joindre Gemini." } } };
   } finally {
     clearTimeout(timer);
   }
   if (!response.ok) {
     console.error("gemini upstream error", response.status, googleMessage(payload, config.key));
     const mapped = upstreamError(response.status, payload, config.key);
-    return { status: mapped.status, body: { error: mapped.error } };
+    return { error: { status: mapped.status, body: { error: mapped.error } } };
   }
   const text = extractText(payload);
-  if (!text) return { status: 502, body: { error: "Gemini n’a renvoyé aucun texte exploitable." } };
+  if (!text) return { error: { status: 502, body: { error: "Gemini n’a renvoyé aucun texte exploitable." } } };
+  return { text };
+}
+
+export async function tagScene({ sceneText, catalog, episodeLabel }, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
+  const config = geminiConfig(env);
+  if (!config.configured) return { status: 503, body: { error: "Gemini n’est pas configuré : la variable GEMINI_API_KEY manque dans Vercel." } };
+  const scene = String(sceneText || "");
+  if (!scene.trim()) return { status: 400, body: { error: "La scène est vide." } };
+  if (scene.length > TAG_SCENE_MAX_CHARS) return { status: 413, body: { error: "Scène trop longue pour une seule proposition; découpe-la." } };
+  const cleanCatalog = {};
+  for (const [key, rows] of Object.entries(catalog && typeof catalog === "object" ? catalog : {})) {
+    if (!/^[a-z]{2,20}$/.test(key) || !Array.isArray(rows)) continue;
+    cleanCatalog[key] = rows.slice(0, 300).filter((row) => row && typeof row.id === "string" && typeof row.name === "string").map((row) => ({ id: row.id.slice(0, 200), name: row.name.slice(0, 120) }));
+  }
+  const result = await callGemini(config, createSceneTagPrompt({ sceneText: scene, catalog: cleanCatalog, episodeLabel: String(episodeLabel || "").slice(0, 200) }), fetchImpl);
+  if (result.error) return result.error;
+  try {
+    return { status: 200, body: { ok: true, model: config.model, tags: parseSceneTags(result.text, scene, cleanCatalog) } };
+  } catch (error) {
+    return { status: 422, body: { error: `Réponse Gemini rejetée : ${error.message}` } };
+  }
+}
+
+export async function analyzeScript({ scriptTitle, episodeLabel, scriptText, allowedModuleIds }, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
+  const config = geminiConfig(env);
+  if (!config.configured) return { status: 503, body: { error: "Gemini n’est pas configuré : la variable GEMINI_API_KEY manque dans Vercel.", ...geminiStatus(env) } };
+  const allowed = new Set(MODULES.map(({ id }) => id).filter((id) => id !== "script_studio"));
+  const modules = Array.isArray(allowedModuleIds) ? allowedModuleIds.map(String).filter((id) => allowed.has(id)) : [...allowed];
+  let prompt;
+  try {
+    prompt = createGeminiManualPrompt({ scriptTitle, episodeLabel, scriptText, allowedModuleIds: modules.length ? modules : [...allowed] });
+  } catch (error) {
+    return { status: 400, body: { error: error.message } };
+  }
+  const result = await callGemini(config, prompt, fetchImpl);
+  if (result.error) return result.error;
+  const text = result.text;
   try {
     const validated = parseGeminiManualResponse(text, scriptText, modules.length ? modules : [...allowed]);
     return { status: 200, body: { ok: true, model: config.model, provider: "gemini-api", ...validated } };
@@ -121,6 +149,10 @@ export async function handleGemini(req, res, options = {}) {
     body = await readJson(req, GEMINI_MANUAL_MAX_SOURCE_CHARS * 4 + 64 * 1024);
   } catch (error) {
     return json(res, error.status || 400, { error: error.message });
+  }
+  if (body?.action === "tag-scene") {
+    const result = await tagScene({ sceneText: body.sceneText, catalog: body.catalog, episodeLabel: body.episodeLabel }, { env, fetchImpl: options.fetchImpl });
+    return json(res, result.status, result.body);
   }
   if (body?.action !== "analyze-script") return json(res, 400, { error: "Action Gemini inconnue." });
   const result = await analyzeScript({

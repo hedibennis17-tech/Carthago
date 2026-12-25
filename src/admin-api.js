@@ -28,6 +28,7 @@ export const createRemoteRelation = (relation) => request("/admin/relations", { 
 export const listProjects = () => request("/admin/projects");
 export const createProject = (setup) => request("/admin/projects", { method: "POST", body: JSON.stringify({ setup }) });
 export const geminiStatus = () => request("/admin/gemini");
+export const geminiTagScene = (input) => request("/admin/gemini", { method: "POST", body: JSON.stringify({ action: "tag-scene", ...input }) });
 export const geminiAnalyzeScript = (input) => request("/admin/gemini", { method: "POST", body: JSON.stringify({ action: "analyze-script", ...input }) });
 export const listMembers = () => request("/admin/members");
 export const inviteMember = (member) => request("/admin/members", { method: "POST", body: JSON.stringify(member) });

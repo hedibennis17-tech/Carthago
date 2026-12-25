@@ -24,8 +24,10 @@ import { acceptInvite, addMedia, createRemoteRelation, deleteMedia, geminiAnalyz
 import { can } from "./roles.js";
 import { MEMBER_ROLE_LABELS, readMemberForm } from "./projects-view.js";
 import { readMediaForm, renderMediaPage } from "./media-view.js";
-import { applyGeneration, listGenerations, startGeneration } from "./admin-api.js";
+import { applyGeneration, geminiTagScene, listGenerations, startGeneration } from "./admin-api.js";
 import { DEFAULT_IMAGE_STYLE, IMAGE_STYLES, normalizeImageStyle } from "./image-styles.js";
+import { BREAKDOWN_CATEGORIES, categoryForModule, elementsFor, foldText, serializeFormat, splitInlineDialogue } from "./celtx-editor.js";
+import { mountCeltxEditor, readCeltx, renderCeltxEditor, renderLines } from "./celtx-view.js";
 import { OPEN_STATUSES, renderProgress, renderSceneMusic, renderShotGeneration, summarizeProgress } from "./generation-view.js";
 import { filterGoogleServices, renderGoogleServicesCards } from "./google-services-view.js";
 import { appendColabHistory, COLAB_HISTORY_MAX_ITEMS, createColabNotebook, createColabTaskPackage, loadColabHistory, parseColabResultPackage, saveColabHistory } from "./colab-lab.js";
@@ -159,6 +161,10 @@ let mediaError = "";
 let mediaFilters = { origin: "all", kind: "all", query: "" };
 let pendingInviteToken = new URLSearchParams(window.location.search).get("invite") || "";
 let geminiRunning = false;
+let scriptEditorMode = localStorage.getItem("carthago-script-editor") === "raw" ? "raw" : "celtx";
+let celtxTags = [];
+let celtxDirty = false;
+let celtxReformatted = false;
 setApiProject(activeProjectId);
 const studioStorage = () => projectStorage(localStorage, activeProjectId);
 const activeProject = () => projects.find((item) => item.id === activeProjectId) || (isDefaultProject(activeProjectId) ? DEFAULT_PROJECT : { id: activeProjectId, name: activeProjectId, settings: {} });
@@ -1011,6 +1017,80 @@ function renderStoryboardEditor(episode, episodeOptions, shots) {
     <p class="script-privacy-note">${escapeHtml(t("Transfert Flow manuel, pas d’intégration API. Le JSON transporte les URLs d’images, pas leurs fichiers. À l’import, l’épisode et l’identifiant source doivent correspondre; une sauvegarde JSON est téléchargée avant le remplacement et tous les plans importés repassent « à vérifier ».", "Manual Flow handoff, no API integration. JSON carries image URLs, not binary files. Import requires matching episode and source IDs; a backup JSON downloads before replacement and imported shots return to review."))}</p>`;
 }
 
+function tagsFromBreakdown(breakdown = []) {
+  return breakdown.map((item) => ({ ...item, category: item.category || categoryForModule(item.moduleId)?.id || "" })).filter((item) => item.category && item.label);
+}
+
+function renderCeltxForDraft(draft) {
+  const { lines, types } = elementsFor(draft.text, draft.record?.formatJson);
+  celtxTags = tagsFromBreakdown(draft.breakdown);
+  celtxDirty = false;
+  celtxReformatted = false;
+  return renderCeltxEditor({ lines, types, tags: celtxTags, lang });
+}
+
+function celtxCatalog() {
+  const catalog = {};
+  for (const category of BREAKDOWN_CATEGORIES) {
+    if (!category.moduleId || !store.records[category.moduleId]) continue;
+    const definition = getModule(category.moduleId);
+    catalog[category.id] = store.records[category.moduleId].slice(0, 300).map((record) => ({ id: record.id, name: moduleTitle(definition, record) }));
+  }
+  return catalog;
+}
+
+function newRecordValues(moduleId, label, episode, tag) {
+  const definition = getModule(moduleId);
+  const values = { series: String(episode?.series || "1"), status: "draft", [definition.titleField]: label };
+  if (moduleId === "costumes") { values.costumeName = label; values.costumeCode = `COS-${foldText(label).replace(/[^a-z0-9]+/g, "-").slice(0, 24).toUpperCase()}-${Date.now().toString(36).slice(-4).toUpperCase()}`; }
+  if (moduleId === "locations") values.ancientPlace = label;
+  const note = `Créé depuis le scénario${episode ? ` S${episode.series} · E${String(episode.episodeNumber).padStart(2, "0")}` : ""}${tag?.sceneNumber ? `, scène ${tag.sceneNumber}` : ""}.`;
+  for (const key of ["sourceNotes", "notes", "description", "history"]) if (definition.fields.some((field) => field.key === key)) { values[key] = note; break; }
+  return values;
+}
+
+function mountCeltxForDraft(episode) {
+  const root = $("[data-celtx]", mainContent);
+  if (!root) return;
+  root.querySelector("[data-celtx-tagbar]")?.addEventListener("mousedown", (event) => event.preventDefault());
+  mountCeltxEditor(root, {
+    lang,
+    targetMinutes: 60,
+    getTags: () => celtxTags,
+    setTags: (tags) => { celtxTags = tags; },
+    onDirty: () => { celtxDirty = true; },
+    recordsFor: (moduleId) => store.records[moduleId] || [],
+    titleOf: (moduleId, record) => moduleTitle(getModule(moduleId), record),
+    toast: (message, isError = false) => showToast(message, isError),
+    aiTagScene: async (sceneText) => {
+      const label = episode ? `S${episode.series} · E${String(episode.episodeNumber).padStart(2, "0")} — ${episode.title}` : "";
+      const result = await geminiTagScene({ sceneText, catalog: celtxCatalog(), episodeLabel: label });
+      return result.tags || [];
+    },
+    createRecordFor: async (moduleId, label, tag) => {
+      const values = newRecordValues(moduleId, label, episode, tag);
+      const before = new Set((store.records[moduleId] || []).map((record) => record.id));
+      const withRecord = createRecord(store, moduleId, values);
+      const created = withRecord.records[moduleId].find((record) => !before.has(record.id));
+      const key = `${tag.category}:${foldText(tag.label)}`;
+      const exists = celtxTags.some((item) => `${item.category}:${foldText(item.label)}` === key);
+      celtxTags = exists ? celtxTags.map((item) => `${item.category}:${foldText(item.label)}` === key ? { ...item, recordId: created.id, reviewStatus: "approved" } : item) : [...celtxTags, { ...tag, recordId: created.id, reviewStatus: "approved" }];
+      const saved = await persistStudioDraft({ baseStore: withRecord, message: t(`Fiche « ${label} » créée et reliée; scénario enregistré.`, `Record "${label}" created and linked; screenplay saved.`) });
+      return saved === false ? null : null;
+    },
+    onReformat: () => {
+      const { lines, types } = readCeltx(root);
+      const result = splitInlineDialogue(lines, types);
+      if (!result.changed) { showToast(t("Aucune réplique écrite sur une seule ligne n’a été trouvée.", "No single-line dialogue was found.")); return; }
+      const editor = root.querySelector("[data-celtx-editor]");
+      editor.innerHTML = renderLines(result.lines, result.types, celtxTags);
+      celtxDirty = true;
+      celtxReformatted = true;
+      showToast(t(`${result.changed} réplique(s) séparée(s) en personnage, parenthèse et dialogue. Le texte d’avant sera gardé dans les versions quand tu enregistres.`, `${result.changed} dialogue line(s) split. The previous text is kept as a version when you save.`));
+    },
+  });
+}
+
 function renderScriptStudio() {
   const episodes = studioEpisodes();
   if (!scriptStudioEpisodeId || !episodes.some((episode) => episode.id === scriptStudioEpisodeId)) scriptStudioEpisodeId = episodes[0]?.id || "";
@@ -1020,7 +1100,7 @@ function renderScriptStudio() {
   const episodeOptions = episodes.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === scriptStudioEpisodeId ? "selected" : ""}>S${escapeHtml(item.series)} · E${String(item.episodeNumber).padStart(2, "0")} — ${escapeHtml(item.title)}</option>`).join("");
   let content = "";
   if (scriptStudioTab === "scenario") {
-    content = `<div class="script-editor-toolbar"><label class="prod-field script-episode-select"><span>${escapeHtml(t("Épisode associé", "Linked episode"))}</span><select data-studio-episode>${episodeOptions}</select></label><label class="prod-field script-title-field"><span>${escapeHtml(t("Titre de travail", "Working title"))}</span><input data-studio-title value="${escapeHtml(draft.title || episode?.title || "")}" maxlength="500"/></label></div><label class="prod-field wide script-text-field"><span>${escapeHtml(t("Texte du scénario — espace privé administrateur", "Screenplay text — private admin workspace"))}</span><textarea data-studio-script spellcheck="true" placeholder="${escapeHtml(t("Écris ou colle ici le texte du scénario. L’analyse ne crée que des propositions à vérifier.", "Write or paste the screenplay here. Analysis creates suggestions only."))}">${escapeHtml(draft.text)}</textarea></label><div class="script-actions"><button type="button" class="button-primary" data-studio-save>${escapeHtml(t("Enregistrer le scénario", "Save screenplay"))}</button><button type="button" class="button-secondary" data-studio-version>${escapeHtml(t("Créer une version", "Snapshot version"))}</button><button type="button" class="button-secondary" data-studio-analyze>${escapeHtml(t("Analyser le texte", "Analyze text"))}</button><label class="button-secondary script-import">${escapeHtml(t("Importer TXT", "Import TXT"))}<input type="file" accept=".txt,text/plain" data-studio-import/></label><button type="button" class="button-secondary" data-studio-export>${escapeHtml(t("Exporter TXT", "Export TXT"))}</button></div><p class="script-privacy-note">${escapeHtml(t("Le scénario reste privé et n’est jamais projeté sur la page publique. Les sauvegardes JSON d’administration peuvent contenir ce texte : conserve-les de manière sécurisée.", "The screenplay stays private and is never projected to the public page. Admin JSON backups may contain this text; store them securely."))}</p><section class="script-history"><h2>${escapeHtml(t("Versions enregistrées", "Saved versions"))}</h2>${draft.versions.length ? `<ol>${draft.versions.map((version, index) => `<li><strong>${escapeHtml(version.createdAt || "")}</strong> · ${escapeHtml(version.title || t(`Version ${index + 1}`, `Version ${index + 1}`))} · ${String(version.text || "").length} ${escapeHtml(t("caractères", "characters"))}</li>`).join("")}</ol>` : `<p>${escapeHtml(t("Aucune version sauvegardée pour cet épisode.", "No saved snapshots for this episode."))}</p>`}</section>`;
+    content = `<div class="script-editor-toolbar"><label class="prod-field script-episode-select"><span>${escapeHtml(t("Épisode associé", "Linked episode"))}</span><select data-studio-episode>${episodeOptions}</select></label><label class="prod-field script-title-field"><span>${escapeHtml(t("Titre de travail", "Working title"))}</span><input data-studio-title value="${escapeHtml(draft.title || episode?.title || "")}" maxlength="500"/></label></div><div class="script-mode-switch" role="group" aria-label="${escapeHtml(t("Mode d’écriture", "Writing mode"))}"><button type="button" class="button-secondary small-button" data-studio-mode="celtx" aria-pressed="${scriptEditorMode === "celtx"}">${escapeHtml(t("Mode Celtx", "Celtx mode"))}</button><button type="button" class="button-secondary small-button" data-studio-mode="raw" aria-pressed="${scriptEditorMode === "raw"}">${escapeHtml(t("Texte brut", "Plain text"))}</button></div>${scriptEditorMode === "celtx" ? renderCeltxForDraft(draft) : `<label class="prod-field wide script-text-field"><span>${escapeHtml(t("Texte du scénario — espace privé administrateur", "Screenplay text — private admin workspace"))}</span><textarea data-studio-script spellcheck="true" placeholder="${escapeHtml(t("Écris ou colle ici le texte du scénario. L’analyse ne crée que des propositions à vérifier.", "Write or paste the screenplay here. Analysis creates suggestions only."))}">${escapeHtml(draft.text)}</textarea></label>`}<div class="script-actions"><button type="button" class="button-primary" data-studio-save>${escapeHtml(t("Enregistrer le scénario", "Save screenplay"))}</button><button type="button" class="button-secondary" data-studio-version>${escapeHtml(t("Créer une version", "Snapshot version"))}</button><button type="button" class="button-secondary" data-studio-analyze>${escapeHtml(t("Analyser le texte", "Analyze text"))}</button><label class="button-secondary script-import">${escapeHtml(t("Importer TXT", "Import TXT"))}<input type="file" accept=".txt,text/plain" data-studio-import/></label><button type="button" class="button-secondary" data-studio-export>${escapeHtml(t("Exporter TXT", "Export TXT"))}</button></div><p class="script-privacy-note">${escapeHtml(t("Le scénario reste privé et n’est jamais projeté sur la page publique. Les sauvegardes JSON d’administration peuvent contenir ce texte : conserve-les de manière sécurisée.", "The screenplay stays private and is never projected to the public page. Admin JSON backups may contain this text; store them securely."))}</p><section class="script-history"><h2>${escapeHtml(t("Versions enregistrées", "Saved versions"))}</h2>${draft.versions.length ? `<ol>${draft.versions.map((version, index) => `<li><strong>${escapeHtml(version.createdAt || "")}</strong> · ${escapeHtml(version.title || t(`Version ${index + 1}`, `Version ${index + 1}`))} · ${String(version.text || "").length} ${escapeHtml(t("caractères", "characters"))}</li>`).join("")}</ol>` : `<p>${escapeHtml(t("Aucune version sauvegardée pour cet épisode.", "No saved snapshots for this episode."))}</p>`}</section>`;
   } else if (scriptStudioTab === "storyboard") {
     content = renderStoryboardEditor(episode, episodeOptions, draft.storyboard);
   } else if (scriptStudioTab === "breakdown") {
@@ -1032,6 +1112,7 @@ function renderScriptStudio() {
 
   mainContent.innerHTML = `<div class="page-kicker">${escapeHtml(activeProjectName())} · ${escapeHtml(t("ESPACE ADMINISTRATEUR PRIVÉ", "PRIVATE ADMIN WORKSPACE"))}</div><div class="page-head"><div><h1 class="page-title">${escapeHtml(t("Scénarios & écriture", "Script Studio"))}</h1><p class="page-description">${escapeHtml(t("Écriture, storyboard, dépouillement et synchronisation contrôlée, épisode par épisode.", "Writing, storyboard, breakdown, and controlled sync, episode by episode."))}</p></div></div><nav class="script-tabs" aria-label="${escapeHtml(t("Vues Script Studio", "Script Studio views"))}">${tabs.map(([id, label]) => `<button type="button" data-studio-tab="${id}" aria-current="${scriptStudioTab === id ? "page" : "false"}">${escapeHtml(label)}</button>`).join("")}</nav><section class="script-workspace">${content}</section>`;
 
+  if (scriptStudioTab === "scenario" && scriptEditorMode === "celtx") mountCeltxForDraft(episode);
   if (scriptStudioTab === "scenario") {
     const panel = document.createElement("div");
     panel.innerHTML = renderManualGeminiPanel(draft, episode);
@@ -1040,8 +1121,15 @@ function renderScriptStudio() {
     if (!geminiLive) refreshGeminiStatus().then(() => { if (currentModule === "script_studio") updateGeminiServerBox(); });
   }
 
-  mainContent.querySelectorAll("[data-studio-tab]").forEach((button) => button.addEventListener("click", () => { scriptStudioTab = button.dataset.studioTab; renderScriptStudio(); }));
-  mainContent.querySelectorAll("[data-studio-episode]").forEach((select) => select.addEventListener("change", () => { scriptStudioEpisodeId = select.value; renderScriptStudio(); }));
+  const leaveCeltx = () => !(celtxDirty && $("[data-celtx]", mainContent)) || window.confirm(t("Le scénario a des modifications non enregistrées. Les abandonner ?", "The screenplay has unsaved changes. Discard them?"));
+  mainContent.querySelectorAll("[data-studio-tab]").forEach((button) => button.addEventListener("click", () => { if (!leaveCeltx()) return; scriptStudioTab = button.dataset.studioTab; renderScriptStudio(); }));
+  mainContent.querySelectorAll("[data-studio-episode]").forEach((select) => select.addEventListener("change", () => { if (!leaveCeltx()) { select.value = scriptStudioEpisodeId; return; } scriptStudioEpisodeId = select.value; renderScriptStudio(); }));
+  mainContent.querySelectorAll("[data-studio-mode]").forEach((button) => button.addEventListener("click", () => {
+    if (button.dataset.studioMode === scriptEditorMode || !leaveCeltx()) return;
+    scriptEditorMode = button.dataset.studioMode;
+    localStorage.setItem("carthago-script-editor", scriptEditorMode);
+    renderScriptStudio();
+  }));
   if (scriptStudioTab === "sync" && draft.record) loadRemoteRelations(draft.record.id);
   if (scriptStudioTab === "storyboard") {
     if (generation.episodeId !== scriptStudioEpisodeId) { generation = { episodeId: scriptStudioEpisodeId, jobs: [], configured: false, storageReady: false, costs: {}, error: "", loading: false }; generationReady = new Set(); }
@@ -1189,14 +1277,18 @@ function readStoryboardForm(fallbackShots = []) {
   });
 }
 
-async function persistStudioDraft({ createVersion = false, analyze = false, saveStoryboard = false, saveBreakdown = false, storyboardOverride = null } = {}) {
+async function persistStudioDraft({ createVersion = false, analyze = false, saveStoryboard = false, saveBreakdown = false, storyboardOverride = null, baseStore = null, message } = {}) {
   if (studioUploadsInProgress) { showToast(TEXT.uploadInProgress, true); return false; }
   const episode = store.records.episodes.find((item) => item.id === scriptStudioEpisodeId);
   if (!episode) { showToast(t("Aucun épisode disponible.", "No episode available."), true); return false; }
   const previous = studioRecord(scriptStudioEpisodeId);
   const title = $("[data-studio-title]", mainContent)?.value || previous?.scriptTitle || episode.title;
   const textControl = $("[data-studio-script]", mainContent);
-  const text = textControl ? textControl.value : previous?.scriptText || "";
+  const celtxRoot = $("[data-celtx]", mainContent);
+  const celtxContent = celtxRoot ? readCeltx(celtxRoot) : null;
+  const text = celtxContent ? celtxContent.lines.join("\n") : textControl ? textControl.value : previous?.scriptText || "";
+  const formatJson = celtxContent ? serializeFormat(celtxContent.types) : (text === (previous?.scriptText || "") ? previous?.formatJson || "" : "");
+  if (celtxReformatted && celtxContent && previous?.scriptText && text !== previous.scriptText) createVersion = true;
   let versions = parseJsonArray(previous?.versionsJson);
   if (createVersion && previous?.scriptText) versions = [...versions, { id: `version-${Date.now()}`, title: previous.scriptTitle || title, text: previous.scriptText, createdAt: new Date().toISOString() }];
   let analysis = {};
@@ -1211,6 +1303,13 @@ async function persistStudioDraft({ createVersion = false, analyze = false, save
   if (saveStoryboard) {
     storyboard = Array.isArray(storyboardOverride) ? storyboardOverride : readStoryboardForm(storyboard);
     analysis = syncStoryboardAnalysis(analysis, storyboard);
+  }
+  if (celtxContent) {
+    // Tags from the Celtx editor replace the breakdown items they came from; items that
+    // belong to no breakdown category are kept as they were.
+    const tagged = new Set(celtxTags.map((tag) => `${tag.category}:${foldText(tag.label)}`));
+    const keep = breakdown.filter((item) => !(item.category || categoryForModule(item.moduleId)?.id));
+    breakdown = [...keep, ...(analyze ? tagsFromBreakdown(breakdown).filter((item) => !tagged.has(`${item.category}:${foldText(item.label)}`)) : []), ...celtxTags];
   }
   if (saveBreakdown) {
     breakdown = breakdown.map((proposal, index) => ({ ...proposal, recordId: $(`[data-breakdown-target="${index}"]`, mainContent)?.value || proposal.recordId, reviewStatus: $(`[data-breakdown-review="${index}"]`, mainContent)?.value || "proposed" }));
@@ -1231,9 +1330,11 @@ async function persistStudioDraft({ createVersion = false, analyze = false, save
     }
     if (storyboardJson.length > 95_000 || analysisJson.length > 95_000) { showToast(t("Les champs enrichis dépassent la capacité JSON de cette fiche; rien n’a été enregistré.", "The enriched fields exceed this record's JSON capacity; nothing was saved."), true); return false; }
   }
-  const values = { series: String(episode.series), episodeId: episode.id, scriptTitle: title, scriptText: text, versionsJson: JSON.stringify(versions), analysisJson, storyboardJson, breakdownJson: JSON.stringify(breakdown), lastAnalyzedAt: analyze ? analysis.analyzedAt : previous?.lastAnalyzedAt || "", parserVersion: analyze ? analysis.parserVersion : previous?.parserVersion || "", status: previous?.status || "draft" };
-  const next = previous ? updateRecord(store, "script_studio", previous.id, values) : createRecord(store, "script_studio", values);
-  return persist(next);
+  if (JSON.stringify(breakdown).length > 95_000 || formatJson.length > 95_000) { showToast(t("Le dépouillement ou le format dépasse la capacité de cette fiche; rien n’a été enregistré.", "The breakdown or format exceeds this record's capacity; nothing was saved."), true); return false; }
+  const values = { formatJson, series: String(episode.series), episodeId: episode.id, scriptTitle: title, scriptText: text, versionsJson: JSON.stringify(versions), analysisJson, storyboardJson, breakdownJson: JSON.stringify(breakdown), lastAnalyzedAt: analyze ? analysis.analyzedAt : previous?.lastAnalyzedAt || "", parserVersion: analyze ? analysis.parserVersion : previous?.parserVersion || "", status: previous?.status || "draft" };
+  const base = baseStore || store;
+  const next = previous ? updateRecord(base, "script_studio", previous.id, values) : createRecord(base, "script_studio", values);
+  return message ? persist(next, message) : persist(next);
 }
 
 function storyboardPackageFor(episode, record, shots) {
