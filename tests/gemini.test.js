@@ -109,3 +109,22 @@ test("the Google services page shows Gemini first with its real state", () => {
   const offline = renderGoogleServicesCards("", "fr", "");
   assert.match(offline, /Gemini API/);
 });
+
+test("an unknown JSON option is retried with the other field names, and Google's reason is shown", async () => {
+  const bodies = [];
+  const impl = async (url, init) => {
+    const body = JSON.parse(init.body);
+    bodies.push(body.generationConfig);
+    if (body.generationConfig.responseMimeType) return { ok: false, status: 400, json: async () => ({ error: { message: "Invalid JSON payload received. Unknown name \"responseMimeType\" at 'generation_config'" } }) };
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(goodAnswer) }] } }] }) };
+  };
+  const ok = await call("POST", { body: { action: "analyze-script", scriptText: script } }, { env: { GEMINI_API_KEY: "k" }, fetchImpl: impl });
+  assert.equal(ok.status, 200);
+  assert.equal(bodies.length, 2);
+  assert.ok(bodies[1].responseFormat);
+  const failing = async () => ({ ok: false, status: 400, json: async () => ({ error: { message: "Request contains an invalid argument with secret-key-value inside" } }) });
+  const failed = await call("POST", { body: { action: "analyze-script", scriptText: script } }, { env: { GEMINI_API_KEY: "secret-key-value" }, fetchImpl: failing });
+  assert.equal(failed.status, 502);
+  assert.match(failed.body.error, /invalid argument/);
+  assert.doesNotMatch(failed.body.error, /secret-key-value/);
+});
