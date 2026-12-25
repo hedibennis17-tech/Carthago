@@ -8,15 +8,24 @@ export const STORAGE_KEY = "carthago-one.production.v1";
 export const SCHEMA_VERSION = 1;
 export const PRODUCTION_SEED_VERSION = 5;
 
+// Norme officielle « Fiche épisode » v1.0, §2.4 : 12 états normalisés.
+// Les anciennes valeurs (draft, planned, in_progress, ready, blocked, done, archived) restent valides.
 const workflowOptions = [
   { value: "draft", fr: "Brouillon", en: "Draft" },
   { value: "planned", fr: "À planifier", en: "To schedule" },
+  { value: "in_preparation", fr: "En préparation", en: "In preparation" },
   { value: "in_progress", fr: "En cours", en: "In progress" },
-  { value: "ready", fr: "Prêt / validé", en: "Ready / approved" },
+  { value: "in_review", fr: "En révision", en: "In review" },
+  { value: "to_validate", fr: "À valider", en: "Awaiting approval" },
+  { value: "ready", fr: "Prêt validé", en: "Ready / approved" },
   { value: "blocked", fr: "Bloqué", en: "Blocked" },
+  { value: "shooting", fr: "En tournage", en: "Shooting" },
+  { value: "postproduction", fr: "En postproduction", en: "In post-production" },
   { value: "done", fr: "Terminé", en: "Complete" },
   { value: "archived", fr: "Archivé", en: "Archived" },
 ];
+
+export const WORKFLOW_STATUS_VALUES = Object.freeze(workflowOptions.map(({ value }) => value));
 
 const scopeOptions = [
   { value: "1", fr: "Série 1 · La mer disputée", en: "Series 1 · The Disputed Sea" },
@@ -83,6 +92,7 @@ export const MODULES = [
     field("locations", "Lieux / emplacements (un par ligne)", "Locations (one per line)", "textarea"),
     field("dates", "Dates / périodes", "Dates / periods", "textarea"),
     field("events", "Événements", "Events", "textarea"),
+    field("dramaticSpices", "Épices dramatiques (une par ligne)", "Dramatic devices (one per line)", "textarea"),
     field("historicalNotes", "Repères historiques", "Historical grounding", "textarea"),
     field("fictionNotes", "Fiction / dramatisation", "Fiction / dramatization", "textarea"),
     field("effects", "Effets / conséquences", "Effects / consequences", "textarea"),

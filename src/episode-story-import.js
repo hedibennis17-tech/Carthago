@@ -5,7 +5,7 @@ export const EPISODE_STORY_JSON_FORMATS = Object.freeze([EPISODE_STORY_FORMAT, E
 
 export const EPISODE_STORY_CATEGORIES = Object.freeze([
   { id: "identity", label: { fr: "Identité de l’épisode", en: "Episode identity" }, fields: ["series", "episodeNumber", "title", "cycle", "status"] },
-  { id: "chronology", label: { fr: "Dates, événements et repères historiques", en: "Dates, events, and historical references" }, fields: ["dates", "events", "historicalNotes"] },
+  { id: "chronology", label: { fr: "Dates, événements et repères historiques", en: "Dates, events, and historical references" }, fields: ["dates", "events", "dramaticSpices", "historicalNotes"] },
   { id: "characters", label: { fr: "Personnages", en: "Characters" }, fields: ["roles"] },
   { id: "locations", label: { fr: "Lieux", en: "Locations" }, fields: ["locations"] },
   { id: "fiction", label: { fr: "Fiction et dramatisation", en: "Fiction and dramatization" }, fields: ["fictionNotes"] },
@@ -38,7 +38,7 @@ const TEXT_LABELS = new Map([
   ["lieu", "locations"], ["lieux", "locations"], ["emplacement", "locations"], ["emplacements", "locations"], ["locations", "locations"], ["lieuxemplacements", "locations"], ["lieuxetemplacements", "locations"],
   ["repereshistoriques", "historicalNotes"], ["referenceshistoriques", "historicalNotes"], ["historicalreferences", "historicalNotes"], ["historicalnotes", "historicalNotes"],
   ["fiction", "fictionNotes"], ["fictionetdramatisation", "fictionNotes"], ["fictiondramatisation", "fictionNotes"], ["fictiondramatique", "fictionNotes"], ["elementsfictionnels", "fictionNotes"], ["fictionnotes", "fictionNotes"],
-  ["effets", "effects"], ["consequences", "effects"], ["effetsetconsequences", "effects"], ["effetsconsequences", "effects"], ["effects", "effects"], ["epicesdramatiques", "effects"],
+  ["effets", "effects"], ["consequences", "effects"], ["effetsetconsequences", "effects"], ["effetsconsequences", "effects"], ["effects", "effects"], ["epicesdramatiques", "dramaticSpices"], ["epices", "dramaticSpices"], ["dramaticspices", "dramaticSpices"],
   ["fin", "cliffhanger"], ["finetrelai", "cliffhanger"], ["finrelai", "cliffhanger"], ["finrelaisverslasuite", "cliffhanger"], ["finrelaiverslasuite", "cliffhanger"], ["cliffhanger", "cliffhanger"],
   ["episodesachevesurdeuximagesparalleles", "cliffhanger"], ["lepisodesachevesurdeuximagesparalleles", "cliffhanger"], ["pointsdecontinuiteaverrouiller", "cliffhanger"],
   ["imagesetbandeannonce", "media"], ["imagesdereferencepourcettepisode", "media"],
@@ -63,7 +63,7 @@ function textHeading(line) {
     || (normalizedLabel.startsWith("imagesdereference") ? "media" : null);
   if (!colon && !markdown && !bold && !key) return null;
   const value = (colon ? colon[2] : "").trim().replace(/^\*{1,2}\s*/, "").replace(/\s*\*{1,2}$/, "");
-  return { key, label, value, markdown: Boolean(markdown || bold || (!colon && key)), numbered: Boolean(numberedLabel), preserveLabel: ["epicesdramatiques", "elementscomplementairesdecivilisationetdeproduction"].includes(normalizedLabel) };
+  return { key, label, value, markdown: Boolean(markdown || bold || (!colon && key)), numbered: Boolean(numberedLabel), preserveLabel: ["elementscomplementairesdecivilisationetdeproduction"].includes(normalizedLabel) };
 }
 
 function normalizeRoleTable(value) {
@@ -191,7 +191,7 @@ export function parseEpisodeStoryText(text) {
   }
   const readSection = (key) => (sections.get(key) || []).join("\n").trim();
   const fields = { originalStory: text };
-  for (const key of ["title", "cycle", "synopsis", "objective", "cliffhanger", "dates", "events", "roles", "locations", "historicalNotes", "fictionNotes", "effects", "imageAlt", "trailerTitle", "shootingDay"]) {
+  for (const key of ["title", "cycle", "synopsis", "objective", "cliffhanger", "dates", "events", "dramaticSpices", "roles", "locations", "historicalNotes", "fictionNotes", "effects", "imageAlt", "trailerTitle", "shootingDay"]) {
     const rawValue = readSection(key);
     const value = key === "roles" ? normalizeRoleTable(rawValue) : rawValue;
     if (value) fields[key] = value;
@@ -590,26 +590,30 @@ export function parseEpisodeStoryJson(text) {
 
 export const EPISODE_AI_MAX_SOURCE_CHARS = 150_000;
 
+// Consignes alignées sur la « Norme officielle — Fiche épisode » v1.0 de Carthago One.
 export const EPISODE_AI_FIELDS = Object.freeze([
-  { key: "series", kind: "series", help: "\"1\", \"2\" ou \"3\" seulement si le texte nomme la série (Série 1 · La mer disputée, Série 2 · La route d’Hannibal, Série 3 · La dernière cité); sinon chaîne vide." },
-  { key: "title", kind: "text", help: "Titre de l’épisode, sans le mot « Épisode » ni le numéro." },
-  { key: "episodeNumber", kind: "integer", help: "Numéro de l’épisode dans la série (entier) ou null." },
-  { key: "roles", kind: "lines", help: "Personnages et rôles, UN par élément : « Nom — fonction / camp ». Les groupes (ex. « chefs mamertins ») sont des éléments à part. Ne mets JAMAIS un lieu ici." },
-  { key: "locations", kind: "lines", help: "Lieux et emplacements, UN par élément (villes, régions, palais, ports, camps, navires…). Un lieu qui sert d’en-tête de groupe de personnages (ex. « Messine / Sicile ») va ici." },
-  { key: "dates", kind: "lines", help: "Dates, années et périodes citées, UNE par élément (ex. « 264 av. J.-C. — appel des Mamertins »)." },
-  { key: "events", kind: "lines", help: "Événements de l’épisode dans l’ordre, UN par élément, en une phrase courte." },
-  { key: "historicalNotes", kind: "text", help: "Repères historiques attestés mentionnés par le texte." },
-  { key: "fictionNotes", kind: "text", help: "Ce qui est inventé ou dramatisé, selon le texte." },
-  { key: "effects", kind: "text", help: "Effets et conséquences des événements." },
-  { key: "cliffhanger", kind: "text", help: "Fin de l’épisode / relais vers la suite." },
-  { key: "imageAlt", kind: "text", help: "Description de l’image principale si le texte en donne une." },
-  { key: "trailerTitle", kind: "text", help: "Titre de la bande-annonce si le texte en donne un." },
+  { key: "series", kind: "series", help: "\"1\", \"2\" ou \"3\" seulement si le document nomme la série; sinon \"\"." },
+  { key: "title", kind: "text", help: "Titre de l’épisode, sans « Épisode » ni numéro. Jamais un titre générique du type « Épisode 19 »." },
+  { key: "episodeNumber", kind: "integer", help: "Numéro dans la série (entier) ou null." },
+  { key: "cycle", kind: "text", help: "Cycle narratif tel qu’écrit (ex. « III — Le siège de Carthage »)." },
+  { key: "synopsis", kind: "text", help: "Résumé détaillé chronologique repris du document : situation initiale, déclencheur, intrigues, événement central, réactions, conséquences, situation finale. Pas de liste de personnages ni de découpage scène par scène." },
+  { key: "objective", kind: "text", help: "Objectif dramatique : changement principal, conflit central, enjeux, évolution des personnages, ce que le spectateur doit comprendre, conséquence pour la suite." },
+  { key: "roles", kind: "lines", help: "UN personnage par élément, au format « Nom — camp — fonction — catégorie (principal / secondaire / tertiaire / figuration) — historique ou fictif » (laisse vide une partie inconnue). Les groupes (soldats, marchands, foule…) sont de la figuration. JAMAIS un lieu ici." },
+  { key: "locations", kind: "lines", help: "UN lieu par élément, au format « Nom — catégorie (ville, palais, port, temple, camp militaire, champ de bataille, marché, navire, espace maritime…) — région ». Un lieu qui sert d’en-tête de groupe de personnages (ex. « Messine / Sicile ») va ici." },
+  { key: "dates", kind: "lines", help: "UNE date ou période par élément (année, saison, mois si connus, ou période approximative). N’invente jamais une date précise; ajoute « (date incertaine) » quand le document l’indique ou quand ce n’est pas sûr, et « (fictive) » pour une date inventée." },
+  { key: "events", kind: "lines", help: "UN événement par élément, dans l’ordre chronologique, au format « Titre — description courte — catégorie (militaire, politique, espionnage, civil, religieux, personnel) — historique ou fictif ». Vise au moins 10 événements si le document en contient autant; n’en invente pas." },
+  { key: "dramaticSpices", kind: "lines", help: "Épices dramatiques présentes (trahison, espionnage, infiltration, sabotage, embuscade, poursuite, évasion, otage, corruption, chantage, manipulation, rivalité politique, romance, relation secrète, vengeance, jalousie, loyauté, mutinerie, révolte, suspicion, révélation d’un secret…), UNE par élément : « Épice — personnages concernés — événement associé »." },
+  { key: "historicalNotes", kind: "text", help: "Repères historiques cités par le document, chacun avec son niveau de fiabilité s’il est indiqué (attesté, rapporté par une source ancienne, débattu, reconstruction, non confirmé). Ne présente jamais une tradition contestée comme un fait." },
+  { key: "fictionNotes", kind: "text", help: "Inventions et libertés : personnages fictifs, relations, missions, chronologie condensée, événements déplacés, avec l’écart historique quand le document le dit." },
+  { key: "effects", kind: "text", help: "Effets et conséquences (militaires, politiques, économiques, sociales, personnelles, stratégiques)." },
+  { key: "cliffhanger", kind: "text", help: "Fin / relais : où se termine l’épisode, situation des camps, conflits ouverts, ce qui est annoncé pour la suite." },
+  { key: "imageAlt", kind: "text", help: "Description de l’image principale si le document en donne une." },
+  { key: "trailerTitle", kind: "text", help: "Titre de la bande-annonce si le document en donne un." },
   { key: "durationMinutes", kind: "number", help: "Durée prévue en minutes (nombre) ou null." },
-  { key: "shootingDay", kind: "text", help: "Journée(s) de tournage si le texte en parle." },
-  { key: "cycle", kind: "text", help: "Cycle narratif (ex. « I — Messana entre deux puissances »)." },
-  { key: "synopsis", kind: "text", help: "Résumé détaillé de l’épisode, en paragraphes." },
-  { key: "objective", kind: "text", help: "Objectif dramatique / fil conducteur." },
+  { key: "shootingDay", kind: "text", help: "Journée(s) de tournage si le document en parle." },
 ]);
+
+export const EPISODE_AI_CONFIDENCE = Object.freeze(["haute", "moyenne", "basse"]);
 
 export function createEpisodeExtractionPrompt(sourceText) {
   const text = String(sourceText || "");
@@ -617,13 +621,17 @@ export function createEpisodeExtractionPrompt(sourceText) {
   if (text.length > EPISODE_AI_MAX_SOURCE_CHARS) throw new Error("Texte trop long pour l’extraction IA.");
   const schema = EPISODE_AI_FIELDS.map(({ key, help }) => `- "${key}": ${help}`).join("\n");
   return [
-    "Tu remplis la fiche d’un épisode de série historique (Carthage, guerres puniques) à partir d’un document fourni.",
-    "Range chaque information dans SA rubrique. Utilise uniquement ce qui est écrit dans le document : n’invente rien, ne complète pas avec tes connaissances.",
-    "Si une rubrique n’est pas couverte par le document, renvoie une chaîne vide (ou un tableau vide / null).",
-    "Reprends les formulations du document quand c’est possible, en français.",
-    "Réponds UNIQUEMENT par un objet JSON avec exactement ces clés :",
+    "Tu prépares les propositions d’une fiche épisode de la série historique Carthago One (guerres puniques), selon la norme officielle de la fiche épisode.",
+    "Règles absolues :",
+    "- Range chaque information dans SA rubrique. Utilise uniquement ce qui est écrit dans le document : n’invente rien, ne complète pas avec tes connaissances.",
+    "- Si une rubrique n’est pas couverte, renvoie une valeur vide (\"\", [] ou null). Ne remplis jamais un champ pour le remplir.",
+    "- Distingue toujours l’historique du fictif.",
+    "- Reprends les formulations du document quand c’est possible, en français.",
+    "",
+    "Réponds UNIQUEMENT par un objet JSON. Pour chaque clé ci-dessous, donne un objet {\"value\": ..., \"source\": \"passage exact du document (200 caractères max) qui justifie la valeur\", \"confidence\": \"haute\" | \"moyenne\" | \"basse\"} :",
     schema,
-    "Les rubriques de type liste sont des tableaux de chaînes.",
+    "Les rubriques de type liste ont une \"value\" qui est un tableau de chaînes.",
+    "Ajoute aussi la clé \"unmapped\" : tableau des passages importants du document (200 caractères max chacun) qui n’entrent dans aucune rubrique.",
     "",
     "DOCUMENT :",
     "<<<",
@@ -649,7 +657,16 @@ function cleanAiText(value, max = 20_000) {
   return String(value).replace(/\r\n?/g, "\n").replace(/\u0000/g, "").trim().slice(0, max);
 }
 
-export function parseEpisodeExtraction(responseText, sourceText) {
+function normalizeSnippet(value, max = 240) {
+  return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+function foldForMatch(value) {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+// Renvoie les champs proposés, et à part le passage source et la confiance de chaque champ.
+export function parseEpisodeExtractionDetailed(responseText, sourceText) {
   let data;
   try {
     data = JSON.parse(stripJsonFence(responseText));
@@ -657,33 +674,69 @@ export function parseEpisodeExtraction(responseText, sourceText) {
     throw new Error(`réponse non JSON (${error.message})`);
   }
   if (!isObject(data)) throw new Error("la réponse n’est pas un objet");
+  const foldedSource = foldForMatch(sourceText);
   const fields = {};
+  const sources = {};
   for (const { key, kind } of EPISODE_AI_FIELDS) {
-    const value = data[key];
+    const entry = data[key];
+    const wrapped = isObject(entry) && Object.hasOwn(entry, "value");
+    const value = wrapped ? entry.value : entry;
     if (!hasValue(value) || (Array.isArray(value) && !value.length)) continue;
+    let accepted = false;
     if (kind === "series") {
       const series = seriesValue(value);
-      if (series) fields.series = series;
+      if (series) { fields.series = series; accepted = true; }
     } else if (kind === "integer") {
       const number = Number(String(value).match(/\d+/)?.[0]);
-      if (Number.isInteger(number) && number > 0 && number < 1000) fields.episodeNumber = number;
+      if (Number.isInteger(number) && number > 0 && number < 1000) { fields.episodeNumber = number; accepted = true; }
     } else if (kind === "number") {
       const number = Number(String(value).replace(",", ".").match(/\d+(?:\.\d+)?/)?.[0]);
-      if (Number.isFinite(number) && number > 0 && number < 1000) fields[key] = number;
+      if (Number.isFinite(number) && number > 0 && number < 1000) { fields[key] = number; accepted = true; }
     } else if (kind === "lines") {
       const items = (Array.isArray(value) ? value : String(value).split(/\n+/))
-        .map((item) => cleanAiText(item, 500).replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").replace(/\s+/g, " ").trim())
+        .map((item) => cleanAiText(item, 500).replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").replace(/\s+/g, " ").replace(/(?:\s+—\s*)+$/, "").trim())
         .filter(Boolean);
       const unique = [...new Set(items)].slice(0, 200);
-      if (unique.length) fields[key] = unique.join("\n");
+      if (unique.length) { fields[key] = unique.join("\n"); accepted = true; }
     } else {
-      const text = cleanAiText(value, key === "title" || key === "cycle" || key === "trailerTitle" || key === "imageAlt" || key === "shootingDay" ? 300 : 20_000);
-      if (text) fields[key] = text;
+      const text = cleanAiText(value, ["title", "cycle", "trailerTitle", "imageAlt", "shootingDay"].includes(key) ? 300 : 20_000);
+      if (text) { fields[key] = text; accepted = true; }
+    }
+    if (accepted && wrapped) {
+      const source = normalizeSnippet(entry.source);
+      const confidence = EPISODE_AI_CONFIDENCE.includes(String(entry.confidence).toLowerCase()) ? String(entry.confidence).toLowerCase() : "";
+      // Un passage source qui n’existe pas dans le document n’est pas montré comme preuve.
+      const found = source && foldedSource.includes(foldForMatch(source).slice(0, 120));
+      sources[key] = { source: found ? source : "", sourceFound: Boolean(found), confidence: found ? confidence : (confidence === "haute" ? "moyenne" : confidence || "basse") };
     }
   }
+  const unmapped = (Array.isArray(data.unmapped) ? data.unmapped : [])
+    .map((item) => normalizeSnippet(typeof item === "string" ? item : item?.text ?? item?.source ?? "", 240))
+    .filter(Boolean).slice(0, 30);
   // Le récit original n’est jamais réécrit par l’IA : c’est le fichier tel quel.
   fields.originalStory = String(sourceText);
-  return fields;
+  return { fields, sources, unmapped };
+}
+
+export function parseEpisodeExtraction(responseText, sourceText) {
+  return parseEpisodeExtractionDetailed(responseText, sourceText).fields;
+}
+
+// Norme §20 « Réextraction » : ne jamais écraser une valeur déjà présente.
+// Les champs vides reçoivent la proposition; les autres restent tels quels et la proposition est à valider.
+export function planEpisodeImport(proposed, current = {}) {
+  const fill = {};
+  const review = {};
+  const same = [];
+  for (const [key, value] of Object.entries(proposed || {})) {
+    if (!hasValue(value)) continue;
+    const before = String(current[key] ?? "").trim();
+    const after = String(value).trim();
+    if (!before) fill[key] = value;
+    else if (before === after || (key === "durationMinutes" && Number(before) === Number(after))) same.push(key);
+    else review[key] = value;
+  }
+  return { fill, review, same };
 }
 
 // L’IA gagne là où elle a rempli une rubrique; le parseur comble les vides.

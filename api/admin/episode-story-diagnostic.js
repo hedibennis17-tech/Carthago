@@ -134,7 +134,7 @@ export default async function handler(req, res, options = {}) {
   if (wantsAi) {
     const extraction = await options.extract(parseText);
     if (extraction.ok) {
-      ai = { used: true, model: extraction.model };
+      ai = { used: true, model: extraction.model, sources: extraction.sources || {}, unmapped: extraction.unmapped || [] };
       const base = parsed?.fields || {};
       parsed = {
         format: parsed?.format || EPISODE_STORY_TEXT_FORMAT,

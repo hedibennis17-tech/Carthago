@@ -85,7 +85,7 @@
 .story-import-value strong{display:block;font-size:8px;color:#4f5d5e}
 .story-import-value pre{max-height:170px;margin:4px 0 0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:9px/1.55 var(--sans);color:#39474b}
 .story-import-value pre.story-import-original{max-height:210px;font:10px/1.6 var(--serif)}
-.story-import-preview-actions{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:3px}
+.story-import-state{font-style:normal;font-size:8px;font-weight:700;margin-left:6px;padding:2px 6px;border:1px solid #d5cebf}.story-import-state.is-filled{background:#e2e9de;border-color:#cbd8cb;color:#426050}.story-import-state.is-review{background:#f2e7cc;border-color:#e5d4aa;color:#805c26}.story-import-source{margin:5px 0 0;font-size:8px;line-height:1.5;color:#5f6b68}.story-import-unmapped{margin:4px 0 0;padding-left:16px;font-size:9px;line-height:1.55;color:#39474b}.story-import-preview-actions{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:3px}
 .story-category{padding:9px 10px;border:1px solid transparent;border-left-width:3px}
 .story-category--identity{background:#edf3f6;border-color:#cbdce4;border-left-color:#4d7b91}
 .story-category--narrative{background:#eaf4f1;border-color:#cbe1d9;border-left-color:#43816e}
@@ -208,3 +208,4 @@ body :is(.colab-card-heading span,.colab-coming-soon,.colab-history-heading span
 .celtx-tagbar{position:fixed;z-index:50;display:flex;flex-wrap:wrap;gap:4px;max-width:330px;padding:8px;background:#fff;border:1px solid var(--line);box-shadow:var(--shadow)}.celtx-tagbar strong{width:100%;font-size:12px}.celtx-tagbar button{font-size:11px;padding:3px 6px;border:1px solid rgba(0,0,0,.15);background:var(--cx-color);cursor:pointer}
 @media(max-width:1000px){.celtx-body{grid-template-columns:1fr}.celtx-side{position:static;max-height:none}.celtx-page{padding:.6in .5in .6in .8in;min-height:0}.cx-character{margin-left:1.4in}.cx-dialogue{margin-left:.6in;margin-right:.6in}.cx-parenthetical{margin-left:1in;margin-right:1in}.cx-scene[data-scene-number]::before{left:-.55in}.cx-scene[data-scene-number]::after{display:none}}
 .image-variant-switch{display:flex;gap:4px;margin:4px 0}.image-variant-switch button{padding:3px 10px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:12px}.image-variant-switch [aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+body :is(.story-import-source,.story-import-state,.story-import-unmapped){font-size:max(13px,1em)!important}

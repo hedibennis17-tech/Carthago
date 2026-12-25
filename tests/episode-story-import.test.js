@@ -165,7 +165,8 @@ test("le dossier Markdown joint mappe ses titres numérotés, ses sous-rubriques
   assert.match(result.fields.locations, /Messine/);
   assert.match(result.fields.dates, /264 av\. J\.-C\./);
   assert.match(result.fields.events, /Arrivée de la flotte/);
-  assert.match(result.fields.effects, /Espionnage/);
+  assert.match(result.fields.dramaticSpices, /Espionnage/);
+  assert.doesNotMatch(result.fields.effects, /Espionnage/);
   assert.match(result.fields.effects, /Rome contrôle Messine/);
   assert.match(result.fields.historicalNotes, /La guerre commence/);
   assert.match(result.fields.historicalNotes, /Tanit/);

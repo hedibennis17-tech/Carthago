@@ -12,6 +12,7 @@ import {
   parseBackup,
   saveStore,
   updateRecord,
+  WORKFLOW_STATUS_VALUES,
 } from "./production-data.js";
 import { checkSession, createProject, createRemoteRecord, deleteRemoteRecord, importRemoteBackup, listProjects, loadRemoteStore, login, logout, setApiProject, updateRemoteRecord } from "./admin-api.js";
 import { DEFAULT_PROJECT, emptyStore, isDefaultProject, isValidScope, projectStorage, readActiveProject, seriesOptionsFor, seriesScopes, writeActiveProject } from "./project-context.js";
@@ -31,7 +32,7 @@ import { OPEN_STATUSES, renderProgress, renderSceneMusic, renderShotGeneration, 
 import { filterGoogleServices, renderGoogleServicesCards } from "./google-services-view.js";
 import { appendColabHistory, COLAB_HISTORY_MAX_ITEMS, createColabNotebook, createColabTaskPackage, loadColabHistory, parseColabResultPackage, saveColabHistory } from "./colab-lab.js";
 import { renderColabLab } from "./colab-lab-view.js";
-import { EPISODE_STORY_CATEGORIES } from "./episode-story-import.js";
+import { EPISODE_STORY_CATEGORIES, planEpisodeImport } from "./episode-story-import.js";
 
 const lang = document.documentElement.lang === "en" ? "en" : "fr";
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -793,7 +794,7 @@ function renderModule(moduleId) {
     <div class="page-kicker">${escapeHtml(t("ESPACE", "WORKSPACE"))} · ${escapeHtml(TEXT.scopeLabel(currentScope))}</div>
     <div class="page-head"><div><h1 class="page-title">${escapeHtml(optionLabel(definition.label))}</h1><p class="page-description">${escapeHtml(definition.description[lang])}</p></div><button class="button-primary" type="button" data-add-record>${escapeHtml(TEXT.newRecord)}</button></div>
     ${libraryNotice}
-    <div class="module-toolbar"><div class="filter-group"><input class="search-input" id="record-search" type="search" value="${escapeHtml(currentSearch)}" placeholder="${escapeHtml(TEXT.search)}" aria-label="${escapeHtml(TEXT.search)}"/><select class="filter-select" id="status-filter" aria-label="${escapeHtml(TEXT.allStatuses)}"><option value="all">${escapeHtml(TEXT.allStatuses)}</option>${["draft", "planned", "in_progress", "ready", "blocked", "done", "archived"].map((status) => `<option value="${status}" ${currentStatus === status ? "selected" : ""}>${escapeHtml(currentStatusLabel(status))}</option>`).join("")}</select></div><span class="record-count">${escapeHtml(TEXT.found(filtered.length))} · ${rows.length} ${escapeHtml(t("dans l’espace", "in workspace"))}</span></div>
+    <div class="module-toolbar"><div class="filter-group"><input class="search-input" id="record-search" type="search" value="${escapeHtml(currentSearch)}" placeholder="${escapeHtml(TEXT.search)}" aria-label="${escapeHtml(TEXT.search)}"/><select class="filter-select" id="status-filter" aria-label="${escapeHtml(TEXT.allStatuses)}"><option value="all">${escapeHtml(TEXT.allStatuses)}</option>${WORKFLOW_STATUS_VALUES.map((status) => `<option value="${status}" ${currentStatus === status ? "selected" : ""}>${escapeHtml(currentStatusLabel(status))}</option>`).join("")}</select></div><span class="record-count">${escapeHtml(TEXT.found(filtered.length))} · ${rows.length} ${escapeHtml(t("dans l’espace", "in workspace"))}</span></div>
     <div class="record-list">${recordMarkup}</div>`;
 
   $("#record-search", mainContent)?.addEventListener("input", (event) => { currentSearch = event.target.value; renderModule(moduleId); const input = $("#record-search", mainContent); input?.focus(); input?.setSelectionRange(currentSearch.length, currentSearch.length); });
@@ -1523,20 +1524,35 @@ function renderInput(item, value, id, moduleId) {
   return `<label class="prod-field${storyClass}" for="${id}"><span>${escapeHtml(label)}${item.required ? " *" : ""}</span><input id="${id}" name="${escapeHtml(item.key)}" type="${type}" value="${escapeHtml(value)}" ${step} ${required}/></label>`;
 }
 
-function renderEpisodeStoryImportPreview(fields, currentValues = {}) {
+function renderEpisodeStoryImportPreview(fields, currentValues = {}, { plan = null, sources = {}, unmapped = [], aiUsed = false } = {}) {
   const definition = getModule("episodes");
+  const importPlan = plan || planEpisodeImport(fields, currentValues);
+  const confidenceLabel = { haute: t("haute", "high"), moyenne: t("moyenne", "medium"), basse: t("basse", "low") };
   const sections = EPISODE_STORY_CATEGORIES.map((category) => {
-    const rows = category.fields.filter((key) => Object.hasOwn(fields, key)).map((key) => {
+    const rows = category.fields.filter((key) => Object.hasOwn(fields, key) && !importPlan.same.includes(key)).map((key) => {
       const field = definition.fields.find((item) => item.key === key);
       const label = field?.label?.[lang] || key;
       const value = key === "series" ? fieldValueLabel(definition, key, fields[key]) : String(fields[key]);
       const current = currentValues[key] ?? "";
       const currentDisplay = current ? (key === "series" ? fieldValueLabel(definition, key, current) : String(current)) : t("(vide)", "(empty)");
-      return `<div class="story-import-value"><strong>${escapeHtml(label)}</strong><div class="story-import-comparison"><div><small>${escapeHtml(t("Actuel", "Current"))}</small><pre class="story-import-current">${escapeHtml(currentDisplay)}</pre></div><div><small>${escapeHtml(t("Proposé", "Proposed"))}</small><pre${key === "originalStory" ? ' class="story-import-original"' : ""}>${escapeHtml(value)}</pre></div></div></div>`;
+      const filled = Object.hasOwn(importPlan.fill, key);
+      const state = filled
+        ? `<em class="story-import-state is-filled">${escapeHtml(t("Champ vide rempli — à vérifier", "Empty field filled — please review"))}</em>`
+        : `<em class="story-import-state is-review">${escapeHtml(key === "originalStory" ? t("Récit déjà enregistré : gardé tel quel", "Saved story kept as is") : t("Ta valeur actuelle est gardée", "Your current value is kept"))}</em> <button class="button-secondary small-button" type="button" data-apply-story-field="${escapeHtml(key)}">${escapeHtml(key === "originalStory" ? t("Remplacer par le nouveau récit", "Replace with the new story") : t("Appliquer la proposition", "Apply proposal"))}</button>`;
+      const info = sources?.[key];
+      const sourceLine = info
+        ? `<p class="story-import-source">${info.source ? `${escapeHtml(t("Passage source", "Source passage"))} : « ${escapeHtml(info.source)} »` : escapeHtml(t("Passage source introuvable dans le document — à vérifier", "Source passage not found in the document — review"))}${info.confidence ? ` · ${escapeHtml(t("Confiance", "Confidence"))} : ${escapeHtml(confidenceLabel[info.confidence] || info.confidence)}` : ""}</p>`
+        : "";
+      return `<div class="story-import-value" data-story-row="${escapeHtml(key)}"><strong>${escapeHtml(label)}</strong> ${state}<div class="story-import-comparison"><div><small>${escapeHtml(t("Actuel", "Current"))}</small><pre class="story-import-current">${escapeHtml(currentDisplay)}</pre></div><div><small>${escapeHtml(aiUsed ? t("Proposition de l’IA", "AI proposal") : t("Proposé", "Proposed"))}</small><pre${key === "originalStory" ? ' class="story-import-original"' : ""}>${escapeHtml(value)}</pre></div></div>${sourceLine}</div>`;
     }).join("");
     return rows ? `<section class="story-import-card story-category--${category.id}"><h4>${escapeHtml(category.label[lang] || category.label.fr || category.id)}</h4>${rows}</section>` : "";
   }).join("");
-  return `${sections}<div class="story-import-preview-actions"><button class="button-secondary" type="button" data-dismiss-episode-story>${escapeHtml(TEXT.dismissEpisodeStory)}</button></div>`;
+  const unknown = unmapped.length
+    ? `<section class="story-import-card story-category--unmapped"><h4>${escapeHtml(t("Informations non reconnues", "Unrecognized information"))}</h4><p class="story-import-source">${escapeHtml(t("Ces passages n’ont été rangés dans aucun champ. Ils restent dans le récit original.", "These passages were not placed in any field. They stay in the original story."))}</p><ul class="story-import-unmapped">${unmapped.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></section>`
+    : "";
+  const reviewCount = Object.keys(importPlan.review).length;
+  const applyAll = reviewCount ? `<button class="button-secondary" type="button" data-apply-all-story>${escapeHtml(t(`Appliquer les ${reviewCount} proposition(s) restante(s)`, `Apply the ${reviewCount} remaining proposal(s)`))}</button>` : "";
+  return `${sections}${unknown}<div class="story-import-preview-actions">${applyAll}<button class="button-secondary" type="button" data-dismiss-episode-story>${escapeHtml(TEXT.dismissEpisodeStory)}</button></div>`;
 }
 
 function openEditor(moduleId, recordId = null) {
@@ -1561,6 +1577,24 @@ function openEditor(moduleId, recordId = null) {
   let selectedEpisodeStoryFile = null;
   let exactOriginalStory = typeof record?.originalStory === "string" ? record.originalStory : null;
   let displayedOriginalStory = form.elements.namedItem("originalStory")?.value ?? "";
+  let pendingStoryProposals = {};
+  function applyStoryValue(key, value) {
+    const control = form.elements.namedItem(key);
+    if (!control) return false;
+    control.value = String(value);
+    if (key === "originalStory") {
+      exactOriginalStory = value;
+      displayedOriginalStory = control.value;
+    }
+    control.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }
+  function markStoryRowApplied(key) {
+    const row = form.querySelector(`[data-story-row="${CSS.escape(key)}"]`);
+    row?.querySelector("[data-apply-story-field]")?.remove();
+    const state = row?.querySelector(".story-import-state");
+    if (state) { state.className = "story-import-state is-filled"; state.textContent = t("Proposition appliquée — à vérifier", "Proposal applied — please review"); }
+  }
   const uploadFolder = String(record?.id || `draft-${globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2)}`).replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 160);
   async function extractEpisodeStory(file, button) {
     const status = form.querySelector("[data-episode-story-status]");
@@ -1589,18 +1623,14 @@ function openEditor(moduleId, recordId = null) {
       if (!diagnostic) throw new Error(TEXT.episodeStoryDiagnosticUnavailable);
       if (!response.ok || !diagnostic.ok) throw new Error(`${diagnostic.error || TEXT.episodeStoryDiagnosticUnavailable}${diagnostic.ai?.error ? ` (${t("IA", "AI")} : ${diagnostic.ai.error})` : ""}`);
       const currentValues = Object.fromEntries(definition.fields.map((item) => [item.key, form.elements.namedItem(item.key)?.value ?? ""]));
-      const appliedFieldKeys = [];
-      for (const [key, value] of Object.entries(diagnostic.parsed.fields || {})) {
-        const control = form.elements.namedItem(key);
-        if (!control) continue;
-        control.value = String(value);
-        appliedFieldKeys.push(key);
-        if (key === "originalStory") {
-          exactOriginalStory = value;
-          displayedOriginalStory = control.value;
-        }
-      }
-      if (preview) { preview.innerHTML = renderEpisodeStoryImportPreview(diagnostic.parsed.fields || {}, currentValues); preview.hidden = false; }
+      if (currentValues.originalStory && exactOriginalStory !== null && currentValues.originalStory === displayedOriginalStory) currentValues.originalStory = exactOriginalStory;
+      const proposedFields = Object.fromEntries(Object.entries(diagnostic.parsed.fields || {}).filter(([key]) => form.elements.namedItem(key)));
+      const importPlan = planEpisodeImport(proposedFields, currentValues);
+      // Norme §20 : les champs vides sont remplis, les valeurs déjà présentes ne sont jamais écrasées.
+      const appliedFieldKeys = Object.keys(importPlan.fill);
+      for (const [key, value] of Object.entries(importPlan.fill)) applyStoryValue(key, value);
+      pendingStoryProposals = { ...importPlan.review };
+      if (preview) { preview.innerHTML = renderEpisodeStoryImportPreview(proposedFields, currentValues, { plan: importPlan, sources: diagnostic.ai?.sources || {}, unmapped: diagnostic.ai?.unmapped || [], aiUsed: Boolean(diagnostic.ai?.used) }); preview.hidden = false; }
       if (status) {
         const { mappedFieldCount, unrecognizedHeadings = [] } = diagnostic.analysis;
         const formatLabel = `${t("Format reconnu", "Recognized format")}: ${diagnostic.analysis.sourceFormat || diagnostic.parsed.format}.`;
@@ -1610,8 +1640,8 @@ function openEditor(moduleId, recordId = null) {
           const label = definition.fields.find((item) => item.key === key)?.label?.[lang] || key;
           return `${label}${Number.isInteger(characterCount) ? ` (${characterCount} ${t("caractères", "characters")})` : ""}`;
         });
-        const missingLabel = mappings.filter(({ field: key }) => !appliedFieldKeys.includes(key)).map(({ field: key }) => key);
-        const mappingLabel = ` ${t("Champs réellement remplis", "Fields actually filled")}: ${appliedLabel.join(", ") || t("aucun", "none")}.${missingLabel.length ? ` ${t("Contrôles introuvables", "Controls not found")}: ${missingLabel.join(", ")}.` : ""}`;
+        const reviewLabels = Object.keys(importPlan.review).map((key) => definition.fields.find((item) => item.key === key)?.label?.[lang] || key);
+        const mappingLabel = ` ${t("Champs vides remplis", "Empty fields filled")}: ${appliedLabel.join(", ") || t("aucun", "none")}.${reviewLabels.length ? ` ${t("Propositions à valider (tes valeurs actuelles sont gardées)", "Proposals to review (your current values are kept)")}: ${reviewLabels.join(", ")}.` : ""} ${t("Rien n’est enregistré : vérifie puis clique sur « Enregistrer les modifications ».", "Nothing is saved: review, then click “Save changes”.")}`;
         const unknownLabel = unrecognizedHeadings.length ? ` ${t("En-têtes non reconnus", "Unrecognized headings")}: ${unrecognizedHeadings.join(", ")}.` : "";
         const aiLabel = diagnostic.ai?.used
           ? `${t("Extraction par IA (Gemini) : chaque rubrique a été rangée dans son champ. Vérifie puis enregistre.", "AI extraction (Gemini): each section was placed in its field. Review, then save.")} `
@@ -1821,6 +1851,23 @@ function openEditor(moduleId, recordId = null) {
         return;
       }
       await extractEpisodeStory(selectedEpisodeStoryFile, extractStory);
+      return;
+    }
+    const applyStoryField = event.target.closest("[data-apply-story-field]");
+    if (applyStoryField) {
+      const key = applyStoryField.dataset.applyStoryField;
+      if (Object.hasOwn(pendingStoryProposals, key) && applyStoryValue(key, pendingStoryProposals[key])) {
+        delete pendingStoryProposals[key];
+        markStoryRowApplied(key);
+      }
+      return;
+    }
+    if (event.target.closest("[data-apply-all-story]")) {
+      for (const [key, value] of Object.entries(pendingStoryProposals)) {
+        if (key === "originalStory") continue; // le récit enregistré ne se remplace que bouton par bouton
+        if (applyStoryValue(key, value)) { delete pendingStoryProposals[key]; markStoryRowApplied(key); }
+      }
+      event.target.closest("[data-apply-all-story]").remove();
       return;
     }
     const dismissStory = event.target.closest("[data-dismiss-episode-story]");

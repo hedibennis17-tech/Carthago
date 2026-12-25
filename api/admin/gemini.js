@@ -5,7 +5,7 @@ import { assertCan, resolveAccess } from "../_lib/access.js";
 import { MODULES } from "../../src/production-data.js";
 import { createGeminiManualPrompt, parseGeminiManualResponse, GEMINI_MANUAL_MAX_SOURCE_CHARS } from "../../src/script-studio.js";
 import { createSceneTagPrompt, parseSceneTags, TAG_SCENE_MAX_CHARS } from "../../src/celtx-editor.js";
-import { createEpisodeExtractionPrompt, parseEpisodeExtraction, EPISODE_AI_MAX_SOURCE_CHARS } from "../../src/episode-story-import.js";
+import { createEpisodeExtractionPrompt, parseEpisodeExtractionDetailed, EPISODE_AI_MAX_SOURCE_CHARS } from "../../src/episode-story-import.js";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash";
 const MODEL_PATTERN = /^[a-z0-9][a-z0-9.\-]{1,80}$/;
@@ -112,7 +112,8 @@ export async function extractEpisodeFields(sourceText, { env = process.env, fetc
   const result = await callGemini(config, createEpisodeExtractionPrompt(text), fetchImpl);
   if (result.error) return { ok: false, error: result.error.body?.error || "Gemini indisponible." };
   try {
-    return { ok: true, model: config.model, fields: parseEpisodeExtraction(result.text, text) };
+    const detailed = parseEpisodeExtractionDetailed(result.text, text);
+    return { ok: true, model: config.model, fields: detailed.fields, sources: detailed.sources, unmapped: detailed.unmapped };
   } catch (error) {
     return { ok: false, error: `Réponse Gemini rejetée : ${error.message}` };
   }

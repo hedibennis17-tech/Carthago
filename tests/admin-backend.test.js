@@ -602,7 +602,7 @@ test("l’import d’histoire appelle le diagnostic et rend visibles champs et e
   assert.match(source, /mappedFieldCount/);
   assert.match(source, /fieldMappings/);
   assert.match(source, /appliedFieldKeys/);
-  assert.match(source, /Contrôles introuvables/);
+  assert.match(source, /Propositions à valider/);
   assert.match(source, /unrecognizedHeadings/);
   assert.match(source, /rubriques reconnues/);
   assert.match(source, /Aucune fiche n’est modifiée|preview.*hidden/);

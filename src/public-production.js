@@ -1,4 +1,4 @@
-import { MODULES, getModule } from "./production-data.js";
+import { MODULES, WORKFLOW_STATUS_VALUES, getModule } from "./production-data.js";
 import { isValidPublicStore, PUBLIC_FIELDS } from "./public-fields.js";
 import { compareEpisodeRecords, compareRecordsBySeries } from "./record-order.js";
 
@@ -157,7 +157,7 @@ function renderModule(moduleId) {
     const emptyMessage = moduleId === "safety" ? TEXT.safety : moduleId === "documents" ? TEXT.document : moduleId === "budget" ? TEXT.budget : moduleId === "crew" ? TEXT.crew : TEXT.restricted;
     return `<article class="record-row public-record"><div class="record-main"><span class="record-eyebrow">${escapeHtml(scopeLabel(record.series || "shared"))}</span><h2 class="record-title">${escapeHtml(titleFor(definition, record))}</h2>${image}${gallery}${details ? `<dl class="public-record-fields">${details}</dl>` : image || gallery ? "" : `<p class="record-summary">${escapeHtml(emptyMessage)}</p>`}<div class="record-meta">${status && statusLabel ? `<span class="status-tag" data-status="${escapeHtml(status)}">${escapeHtml(statusLabel)}</span>` : ""}${record.series ? `<span class="scope-tag">${escapeHtml(scopeLabel(record.series))}</span>` : ""}</div></div></article>`;
   }).join("") : `<div class="empty-state"><strong>${escapeHtml(TEXT.empty)}</strong></div>`;
-  const statusFilter = hasStatus ? `<select class="filter-select" id="status-filter" aria-label="${escapeHtml(TEXT.allStatuses)}"><option value="all">${escapeHtml(TEXT.allStatuses)}</option>${["draft", "planned", "in_progress", "ready", "blocked", "done", "archived"].map((status) => {
+  const statusFilter = hasStatus ? `<select class="filter-select" id="status-filter" aria-label="${escapeHtml(TEXT.allStatuses)}"><option value="all">${escapeHtml(TEXT.allStatuses)}</option>${WORKFLOW_STATUS_VALUES.map((status) => {
     const field = definition.fields.find((item) => item.key === "status");
     const label = field?.options?.find((item) => item.value === status)?.[lang] || status;
     return `<option value="${status}" ${currentStatus === status ? "selected" : ""}>${escapeHtml(label)}</option>`;

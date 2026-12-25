@@ -146,3 +146,58 @@ test("l’écran affiche si l’IA a été utilisée ou si le repli classique a 
   assert.match(source, /Extraction par IA \(Gemini\)/);
   assert.match(source, /extraction classique utilisée/);
 });
+
+import { parseEpisodeExtractionDetailed, planEpisodeImport } from "../src/episode-story-import.js";
+import { MODULES, WORKFLOW_STATUS_VALUES } from "../src/production-data.js";
+
+test("norme §2.4 : les 12 états normalisés existent et les anciennes valeurs restent valides", () => {
+  assert.deepEqual(WORKFLOW_STATUS_VALUES, ["draft", "planned", "in_preparation", "in_progress", "in_review", "to_validate", "ready", "blocked", "shooting", "postproduction", "done", "archived"]);
+  const status = MODULES.find(({ id }) => id === "episodes").fields.find(({ key }) => key === "status");
+  assert.equal(status.options.find(({ value }) => value === "ready").fr, "Prêt validé");
+});
+
+test("norme §10 : la fiche épisode a un champ Épices dramatiques, rempli par le parseur et par l’IA", () => {
+  const episodes = MODULES.find(({ id }) => id === "episodes");
+  assert.ok(episodes.fields.some(({ key }) => key === "dramaticSpices"));
+  const parsed = parseEpisodeStoryText("Titre : Test\nÉpices dramatiques :\nTrahison — Hannon\nEspionnage\n");
+  assert.equal(parsed.fields.dramaticSpices, "Trahison — Hannon\nEspionnage");
+  assert.match(createEpisodeExtractionPrompt(SOURCE), /"dramaticSpices"/);
+  assert.match(createEpisodeExtractionPrompt(SOURCE), /au moins 10 événements/);
+  assert.match(createEpisodeExtractionPrompt(SOURCE), /principal \/ secondaire \/ tertiaire \/ figuration/);
+});
+
+test("norme §20 : passage source et confiance par champ; un passage inventé n’est pas montré comme preuve", () => {
+  const response = JSON.stringify({
+    title: { value: "La porte du détroit", source: "ÉPISODE 1 — La porte du détroit", confidence: "haute" },
+    locations: { value: ["Messine", "Sicile"], source: "Messine / Sicile", confidence: "haute" },
+    dates: { value: ["264 av. J.-C. (date incertaine)"], source: "Texte qui n’existe pas dans le document", confidence: "haute" },
+    unmapped: ["Sélection initiale"],
+  });
+  const { fields, sources, unmapped } = parseEpisodeExtractionDetailed(response, SOURCE);
+  assert.equal(fields.locations, "Messine\nSicile");
+  assert.equal(sources.title.confidence, "haute");
+  assert.equal(sources.locations.source, "Messine / Sicile");
+  assert.equal(sources.dates.source, "");
+  assert.equal(sources.dates.sourceFound, false);
+  assert.equal(sources.dates.confidence, "moyenne");
+  assert.deepEqual(unmapped, ["Sélection initiale"]);
+  assert.equal(fields.originalStory, SOURCE);
+});
+
+test("norme §20 réextraction : les valeurs déjà présentes ne sont jamais écrasées", () => {
+  const plan = planEpisodeImport(
+    { title: "Nouveau titre", roles: "A\nB", locations: "Messine", durationMinutes: 60, originalStory: "nouveau récit" },
+    { title: "Mon titre corrigé", roles: "", locations: "Messine", durationMinutes: "60", originalStory: "ancien récit" },
+  );
+  assert.deepEqual(plan.fill, { roles: "A\nB" });
+  assert.deepEqual(plan.review, { title: "Nouveau titre", originalStory: "nouveau récit" });
+  assert.deepEqual(plan.same.sort(), ["durationMinutes", "locations"]);
+});
+
+test("l’écran ne remplit que les champs vides et propose un bouton par champ, sans enregistrer", () => {
+  const source = readFileSync(new URL("../src/production.js", import.meta.url), "utf8");
+  assert.match(source, /planEpisodeImport\(proposedFields, currentValues\)/);
+  assert.match(source, /data-apply-story-field/);
+  assert.match(source, /Informations non reconnues/);
+  assert.match(source, /Rien n’est enregistré/);
+});
