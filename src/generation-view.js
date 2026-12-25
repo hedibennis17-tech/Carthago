@@ -99,7 +99,7 @@ export function renderShotGeneration(shot, jobs, { lang = "fr", state = {}, save
   return `<div class="gen-shot" data-shot-generation="${escapeHtml(shot.id)}"><strong>${escapeHtml(fr ? "Génération IA" : "AI generation")}</strong>
     <div class="gen-actions">${button("image", fr ? (shot.imageReference ? "Regénérer l’image" : "Générer l’image") : (shot.imageReference ? "Regenerate image" : "Generate image"), imageJob)}${button("video", fr ? "Générer la vidéo" : "Generate video", videoJob)}</div>
     ${!saved ? `<small class="gen-hint">${escapeHtml(fr ? "Enregistre le storyboard pour générer ce plan." : "Save the storyboard to generate this shot.")}</small>` : ""}
-    ${imageJob ? `<div class="gen-line">${escapeHtml(fr ? "Image" : "Image")} · ${statusLine(imageJob, lang)} ${mediaPreview(imageJob, "image", lang)}</div>` : ""}
+    ${imageJob ? `<div class="gen-line">${escapeHtml(fr ? "Image" : "Image")} · ${statusLine(imageJob, lang)} ${mediaPreview(imageJob, "image", lang)}${imageJob.status === "ready" && safeHttps(imageJob.result_url) && imageJob.result_url !== shot.imageReference ? `<button type="button" class="button-secondary small-button" data-apply-generation="${escapeHtml(imageJob.id)}">${escapeHtml(fr ? "Mettre sur le plan" : "Use on this shot")}</button>` : ""}</div>` : ""}
     ${videoJob ? `<div class="gen-line">${escapeHtml(fr ? "Vidéo" : "Video")} · ${statusLine(videoJob, lang)}${shot.imageReference ? "" : ` <small>${escapeHtml(fr ? "(sans image de départ)" : "(no starting image)")}</small>`}</div>${mediaPreview(videoJob, "video", lang)}` : ""}
   </div>`;
 }

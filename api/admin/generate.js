@@ -51,8 +51,33 @@ function googleHeaders(key) {
   return { "Content-Type": "application/json", "x-goog-api-key": key, "Api-Revision": API_REVISION };
 }
 
-function googleError(payload, key) {
-  const message = String(payload?.error?.message || payload?.error || "").replace(/\s+/g, " ").trim().slice(0, 300);
+function findErrorText(value, depth = 0) {
+  if (!value || typeof value !== "object" || depth > 6) return "";
+  if (Array.isArray(value)) {
+    for (const item of value) { const text = findErrorText(item, depth + 1); if (text) return text; }
+    return "";
+  }
+  if (typeof value.error === "string" && value.error.trim()) return value.error;
+  if (value.error && typeof value.error === "object") {
+    const text = value.error.message || value.error.details?.[0]?.reason || value.error.status || value.error.code;
+    if (text) return String(text);
+  }
+  for (const key of ["status_details", "statusDetails", "failure_reason", "finish_reason", "finishReason", "block_reason", "blockReason"]) {
+    const item = value[key];
+    if (typeof item === "string" && item.trim() && !/^(stop|completed|success)$/i.test(item)) return item;
+    if (item && typeof item === "object") { const text = item.message || item.reason; if (text) return String(text); }
+  }
+  for (const key of ["steps", "outputs", "content", "output"]) {
+    if (value[key]) { const text = findErrorText(value[key], depth + 1); if (text) return text; }
+  }
+  return "";
+}
+
+const SAFETY_HINT = /safety|policy|blocked|prohibited|responsible|sensitive|violen|harm/i;
+
+export function googleError(payload, key) {
+  let message = findErrorText(payload).replace(/\s+/g, " ").trim().slice(0, 300);
+  if (message && SAFETY_HINT.test(message)) message = `refus de sécurité de Google (${message}). Adoucis la description du plan (sang, violence) puis relance.`;
   return key ? message.split(key).join("[clé]") : message;
 }
 
@@ -214,14 +239,16 @@ async function downloadMedia(block, key, fetchImpl) {
 
 async function applyImageToShot(db, job, url, projectId) {
   const studio = await loadStudio(db, projectId, job.episode_id);
-  if (!studio) return;
+  if (!studio) return false;
   const index = studio.shots.findIndex((item) => item.id === job.shot_id);
-  if (index < 0) return;
+  if (index < 0) return false;
   const shot = studio.shots[index];
-  if (shot.imageReference && shot.imageKind === "historical_reference") return;
+  // A generation is an explicit click on this shot, so its image always replaces the current one;
+  // the previous image stays reachable in the job list and the Médiathèque.
   studio.shots[index] = { ...shot, imageReference: url, imageKind: "ai_previsualization", imageModel: job.model, imageGeneratedAt: new Date().toISOString(), imageSource: "Gemini API · Carthago storyboard", imageLicense: shot.imageLicense || "à vérifier" };
   const record = validateRecord("script_studio", { ...studio.payload, storyboardJson: JSON.stringify(studio.shots), updatedAt: new Date().toISOString() });
   await db`UPDATE carthago.production_records SET payload = ${JSON.stringify(record)}::jsonb, updated_at = now(), updated_by = 'gemini-generation' WHERE id = ${studio.id} AND project_id = ${projectId} AND module_id = 'script_studio'`;
+  return true;
 }
 
 async function finishJob(db, job, interaction, { key, fetchImpl, putImpl, makeMediaId, projectId }) {
@@ -311,6 +338,15 @@ export async function handleGenerate(req, res, makeDb, { env = process.env, fetc
       assertCan(access, "records.write", "script_studio");
       if (!blobReady) return json(res, 503, { error: "Le stockage des médias (Vercel Blob) n’est pas prêt sur ce déploiement." });
       const body = await readJson(req, 64 * 1024);
+      if (body?.action === "apply") {
+        const jobId = clean(body.jobId, 200);
+        const rows = await db`SELECT id, kind, episode_id, shot_id, model, status, result_url FROM carthago.generation_jobs WHERE id = ${jobId} AND project_id = ${projectId} LIMIT 1`;
+        const found = rows[0];
+        if (!found || found.kind !== "image" || found.status !== "ready" || !found.shot_id || !found.result_url) return json(res, 404, { error: "Image générée introuvable pour ce plan." });
+        const applied = await applyImageToShot(db, found, found.result_url, projectId);
+        if (!applied) return json(res, 404, { error: "Le plan de cette image n’existe plus dans le storyboard." });
+        return json(res, 200, { applied: true, jobId: found.id, shotId: found.shot_id, resultUrl: found.result_url });
+      }
       const job = await startJob(db, { session, projectId, body, env, fetchImpl, makeId });
       return json(res, job.status === "failed" ? 502 : 202, job);
     }

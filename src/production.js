@@ -24,7 +24,7 @@ import { acceptInvite, addMedia, createRemoteRelation, deleteMedia, geminiAnalyz
 import { can } from "./roles.js";
 import { MEMBER_ROLE_LABELS, readMemberForm } from "./projects-view.js";
 import { readMediaForm, renderMediaPage } from "./media-view.js";
-import { listGenerations, startGeneration } from "./admin-api.js";
+import { applyGeneration, listGenerations, startGeneration } from "./admin-api.js";
 import { OPEN_STATUSES, renderProgress, renderSceneMusic, renderShotGeneration, summarizeProgress } from "./generation-view.js";
 import { filterGoogleServices, renderGoogleServicesCards } from "./google-services-view.js";
 import { appendColabHistory, COLAB_HISTORY_MAX_ITEMS, createColabNotebook, createColabTaskPackage, loadColabHistory, parseColabResultPackage, saveColabHistory } from "./colab-lab.js";
@@ -1051,18 +1051,26 @@ function currentStoryboardShots() {
   return cards.length ? readStoryboardForm(studioDraftFor(scriptStudioEpisodeId).storyboard) : studioDraftFor(scriptStudioEpisodeId).storyboard;
 }
 
+const renderedGenerationHtml = new WeakMap();
+
+// Only touch a slot when its markup changed, so a playing audio or video player and
+// the buttons under the cursor are not rebuilt by every poll.
+function setGenerationHtml(element, html) {
+  if (!element || renderedGenerationHtml.get(element) === html) return;
+  element.innerHTML = html;
+  renderedGenerationHtml.set(element, html);
+}
+
 function updateGenerationUI() {
   if (currentModule !== "script_studio" || scriptStudioTab !== "storyboard") return;
   const shots = currentStoryboardShots();
   const summary = summarizeProgress(shots, generation.jobs);
-  const progress = $("[data-generation-progress]", mainContent);
-  if (progress) progress.innerHTML = renderProgress(summary, { lang, state: generation });
-  const music = $("[data-scene-music]", mainContent);
-  if (music) music.innerHTML = renderSceneMusic(summary, generation.jobs, { lang, state: generation });
+  setGenerationHtml($("[data-generation-progress]", mainContent), renderProgress(summary, { lang, state: generation }));
+  setGenerationHtml($("[data-scene-music]", mainContent), renderSceneMusic(summary, generation.jobs, { lang, state: generation }));
   const saved = savedShotIds();
   mainContent.querySelectorAll("[data-shot-generation-slot]").forEach((slot) => {
     const shot = shots.find((item) => item.id === slot.dataset.shotGenerationSlot);
-    slot.innerHTML = shot ? renderShotGeneration(shot, generation.jobs, { lang, state: generation, saved: saved.has(shot.id) }) : "";
+    setGenerationHtml(slot, shot ? renderShotGeneration(shot, generation.jobs, { lang, state: generation, saved: saved.has(shot.id) }) : "");
   });
 }
 
@@ -1106,6 +1114,20 @@ async function refreshGenerations() {
   updateGenerationUI();
   if (generation.jobs.some((job) => OPEN_STATUSES.has(job.status)) && currentModule === "script_studio" && scriptStudioTab === "storyboard") {
     generationTimer = setTimeout(refreshGenerations, 6000);
+  }
+}
+
+async function useGeneratedImage(button) {
+  button.disabled = true;
+  try {
+    const result = await applyGeneration(button.dataset.applyGeneration);
+    const job = generation.jobs.find((item) => item.id === result.jobId);
+    applyGeneratedImage({ ...(job || {}), shot_id: result.shotId, result_url: result.resultUrl, episode_id: job?.episode_id || scriptStudioEpisodeId, model: job?.model || "" });
+    updateGenerationUI();
+    showToast(t("Image placée sur le plan.", "Image placed on the shot."));
+  } catch (error) {
+    button.disabled = false;
+    showToast(error.message, true);
   }
 }
 
@@ -1789,6 +1811,8 @@ function bindEvents() {
     }
     const generateButton = event.target.closest("[data-generate]");
     if (generateButton) { launchGeneration(generateButton); return; }
+    const applyButton = event.target.closest("[data-apply-generation]");
+    if (applyButton) { useGeneratedImage(applyButton); return; }
     const mediaDelete = event.target.closest("[data-media-delete]");
     if (mediaDelete) { removeMedia(mediaDelete.dataset.mediaDelete); return; }
     const notebookButton = event.target.closest("[data-colab-download-notebook]");

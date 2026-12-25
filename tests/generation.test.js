@@ -194,3 +194,19 @@ test("the storyboard shows progress, per-shot buttons and scene music", () => {
   assert.match(music, /Scène 2/);
   assert.match(renderProgress(summary, { lang: "fr", state: { configured: false } }), /pas configuré/);
 });
+
+test("Google failure reasons are found deep in the interaction and safety refusals are explained", async () => {
+  const { googleError } = await import("../api/admin/generate.js");
+  assert.equal(googleError({ status: "failed", steps: [{ type: "model_output", error: { message: "Quota exceeded" } }] }, "k"), "Quota exceeded");
+  assert.match(googleError({ status: "failed", status_details: { reason: "SAFETY: violent content blocked" } }, "k"), /refus de sécurité de Google/);
+  assert.equal(googleError({ error: { message: "bad key k123" } }, "k123"), "bad key [clé]");
+  assert.equal(googleError({ status: "failed" }, "k"), "");
+});
+
+test("a ready image that is not on its shot offers Mettre sur le plan", async () => {
+  const { renderShotGeneration } = await import("../src/generation-view.js");
+  const job = { id: "gen-1", kind: "image", shot_id: "s1", status: "ready", result_url: "https://x.public.blob.vercel-storage.com/a.png", created_at: "2026-12-25T01:00:00Z" };
+  const state = { configured: true, storageReady: true, costs: {} };
+  assert.match(renderShotGeneration({ id: "s1", imageReference: "https://x.public.blob.vercel-storage.com/old.png" }, [job], { state }), /data-apply-generation="gen-1"/);
+  assert.doesNotMatch(renderShotGeneration({ id: "s1", imageReference: job.result_url }, [job], { state }), /data-apply-generation/);
+});

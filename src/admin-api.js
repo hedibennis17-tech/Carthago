@@ -38,4 +38,5 @@ export const listMedia = () => request("/admin/media");
 export const addMedia = (media) => request("/admin/media", { method: "POST", body: JSON.stringify(media) });
 export const deleteMedia = (id) => request(`/admin/media?id=${encodeURIComponent(id)}`, { method: "DELETE" });
 export const listGenerations = (episodeId) => request(`/admin/generate?episodeId=${encodeURIComponent(episodeId)}`);
+export const applyGeneration = (jobId) => request("/admin/generate", { method: "POST", body: JSON.stringify({ action: "apply", jobId }) });
 export const startGeneration = (input) => request("/admin/generate", { method: "POST", body: JSON.stringify(input) });
