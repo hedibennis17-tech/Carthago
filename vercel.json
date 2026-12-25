@@ -17,6 +17,9 @@
     },
     "api/admin/generate.js": {
       "maxDuration": 60
+    },
+    "api/admin/episode-story-diagnostic.js": {
+      "maxDuration": 60
     }
   }
 }

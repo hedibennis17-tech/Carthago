@@ -5,6 +5,7 @@ import { assertCan, resolveAccess } from "../_lib/access.js";
 import { MODULES } from "../../src/production-data.js";
 import { createGeminiManualPrompt, parseGeminiManualResponse, GEMINI_MANUAL_MAX_SOURCE_CHARS } from "../../src/script-studio.js";
 import { createSceneTagPrompt, parseSceneTags, TAG_SCENE_MAX_CHARS } from "../../src/celtx-editor.js";
+import { createEpisodeExtractionPrompt, parseEpisodeExtraction, EPISODE_AI_MAX_SOURCE_CHARS } from "../../src/episode-story-import.js";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash";
 const MODEL_PATTERN = /^[a-z0-9][a-z0-9.\-]{1,80}$/;
@@ -99,6 +100,21 @@ export async function tagScene({ sceneText, catalog, episodeLabel }, { env = pro
     return { status: 200, body: { ok: true, model: config.model, tags: parseSceneTags(result.text, scene, cleanCatalog) } };
   } catch (error) {
     return { status: 422, body: { error: `Réponse Gemini rejetée : ${error.message}` } };
+  }
+}
+
+export async function extractEpisodeFields(sourceText, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
+  const config = geminiConfig(env);
+  if (!config.configured) return { ok: false, error: "Gemini n’est pas configuré (GEMINI_API_KEY manque)." };
+  const text = String(sourceText || "");
+  if (!text.trim()) return { ok: false, error: "Le fichier est vide." };
+  if (text.length > EPISODE_AI_MAX_SOURCE_CHARS) return { ok: false, error: "Texte trop long pour l’extraction IA." };
+  const result = await callGemini(config, createEpisodeExtractionPrompt(text), fetchImpl);
+  if (result.error) return { ok: false, error: result.error.body?.error || "Gemini indisponible." };
+  try {
+    return { ok: true, model: config.model, fields: parseEpisodeExtraction(result.text, text) };
+  } catch (error) {
+    return { ok: false, error: `Réponse Gemini rejetée : ${error.message}` };
   }
 }
 

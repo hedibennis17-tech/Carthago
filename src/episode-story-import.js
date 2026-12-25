@@ -582,3 +582,115 @@ export function parseEpisodeStoryJson(text) {
   if (!Object.keys(fields).length) throw new Error("Le fichier ne contient aucun champ d’épisode à importer.");
   return { format: EPISODE_STORY_FORMAT, sourceFormat: parsed.format, fields };
 }
+
+// ---------------------------------------------------------------------------
+// Extraction par IA (Gemini) : chaque rubrique du formulaire « Épisodes ».
+// Le parseur ci-dessus reste le repli et complète les champs que l’IA laisse vides.
+// ---------------------------------------------------------------------------
+
+export const EPISODE_AI_MAX_SOURCE_CHARS = 150_000;
+
+export const EPISODE_AI_FIELDS = Object.freeze([
+  { key: "series", kind: "series", help: "\"1\", \"2\" ou \"3\" seulement si le texte nomme la série (Série 1 · La mer disputée, Série 2 · La route d’Hannibal, Série 3 · La dernière cité); sinon chaîne vide." },
+  { key: "title", kind: "text", help: "Titre de l’épisode, sans le mot « Épisode » ni le numéro." },
+  { key: "episodeNumber", kind: "integer", help: "Numéro de l’épisode dans la série (entier) ou null." },
+  { key: "roles", kind: "lines", help: "Personnages et rôles, UN par élément : « Nom — fonction / camp ». Les groupes (ex. « chefs mamertins ») sont des éléments à part. Ne mets JAMAIS un lieu ici." },
+  { key: "locations", kind: "lines", help: "Lieux et emplacements, UN par élément (villes, régions, palais, ports, camps, navires…). Un lieu qui sert d’en-tête de groupe de personnages (ex. « Messine / Sicile ») va ici." },
+  { key: "dates", kind: "lines", help: "Dates, années et périodes citées, UNE par élément (ex. « 264 av. J.-C. — appel des Mamertins »)." },
+  { key: "events", kind: "lines", help: "Événements de l’épisode dans l’ordre, UN par élément, en une phrase courte." },
+  { key: "historicalNotes", kind: "text", help: "Repères historiques attestés mentionnés par le texte." },
+  { key: "fictionNotes", kind: "text", help: "Ce qui est inventé ou dramatisé, selon le texte." },
+  { key: "effects", kind: "text", help: "Effets et conséquences des événements." },
+  { key: "cliffhanger", kind: "text", help: "Fin de l’épisode / relais vers la suite." },
+  { key: "imageAlt", kind: "text", help: "Description de l’image principale si le texte en donne une." },
+  { key: "trailerTitle", kind: "text", help: "Titre de la bande-annonce si le texte en donne un." },
+  { key: "durationMinutes", kind: "number", help: "Durée prévue en minutes (nombre) ou null." },
+  { key: "shootingDay", kind: "text", help: "Journée(s) de tournage si le texte en parle." },
+  { key: "cycle", kind: "text", help: "Cycle narratif (ex. « I — Messana entre deux puissances »)." },
+  { key: "synopsis", kind: "text", help: "Résumé détaillé de l’épisode, en paragraphes." },
+  { key: "objective", kind: "text", help: "Objectif dramatique / fil conducteur." },
+]);
+
+export function createEpisodeExtractionPrompt(sourceText) {
+  const text = String(sourceText || "");
+  if (!text.trim()) throw new Error("Le fichier est vide.");
+  if (text.length > EPISODE_AI_MAX_SOURCE_CHARS) throw new Error("Texte trop long pour l’extraction IA.");
+  const schema = EPISODE_AI_FIELDS.map(({ key, help }) => `- "${key}": ${help}`).join("\n");
+  return [
+    "Tu remplis la fiche d’un épisode de série historique (Carthage, guerres puniques) à partir d’un document fourni.",
+    "Range chaque information dans SA rubrique. Utilise uniquement ce qui est écrit dans le document : n’invente rien, ne complète pas avec tes connaissances.",
+    "Si une rubrique n’est pas couverte par le document, renvoie une chaîne vide (ou un tableau vide / null).",
+    "Reprends les formulations du document quand c’est possible, en français.",
+    "Réponds UNIQUEMENT par un objet JSON avec exactement ces clés :",
+    schema,
+    "Les rubriques de type liste sont des tableaux de chaînes.",
+    "",
+    "DOCUMENT :",
+    "<<<",
+    text,
+    ">>>",
+  ].join("\n");
+}
+
+function stripJsonFence(text) {
+  const raw = String(text || "").trim();
+  const fenced = raw.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  const body = fenced ? fenced[1] : raw;
+  const start = body.indexOf("{");
+  const end = body.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error("aucun objet JSON");
+  return body.slice(start, end + 1);
+}
+
+function cleanAiText(value, max = 20_000) {
+  if (value === null || value === undefined) return "";
+  if (Array.isArray(value)) value = value.map((item) => cleanAiText(item, 2_000)).filter(Boolean).join("\n");
+  else if (typeof value === "object") value = Object.values(value).map((item) => cleanAiText(item, 2_000)).filter(Boolean).join(" — ");
+  return String(value).replace(/\r\n?/g, "\n").replace(/\u0000/g, "").trim().slice(0, max);
+}
+
+export function parseEpisodeExtraction(responseText, sourceText) {
+  let data;
+  try {
+    data = JSON.parse(stripJsonFence(responseText));
+  } catch (error) {
+    throw new Error(`réponse non JSON (${error.message})`);
+  }
+  if (!isObject(data)) throw new Error("la réponse n’est pas un objet");
+  const fields = {};
+  for (const { key, kind } of EPISODE_AI_FIELDS) {
+    const value = data[key];
+    if (!hasValue(value) || (Array.isArray(value) && !value.length)) continue;
+    if (kind === "series") {
+      const series = seriesValue(value);
+      if (series) fields.series = series;
+    } else if (kind === "integer") {
+      const number = Number(String(value).match(/\d+/)?.[0]);
+      if (Number.isInteger(number) && number > 0 && number < 1000) fields.episodeNumber = number;
+    } else if (kind === "number") {
+      const number = Number(String(value).replace(",", ".").match(/\d+(?:\.\d+)?/)?.[0]);
+      if (Number.isFinite(number) && number > 0 && number < 1000) fields[key] = number;
+    } else if (kind === "lines") {
+      const items = (Array.isArray(value) ? value : String(value).split(/\n+/))
+        .map((item) => cleanAiText(item, 500).replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").replace(/\s+/g, " ").trim())
+        .filter(Boolean);
+      const unique = [...new Set(items)].slice(0, 200);
+      if (unique.length) fields[key] = unique.join("\n");
+    } else {
+      const text = cleanAiText(value, key === "title" || key === "cycle" || key === "trailerTitle" || key === "imageAlt" || key === "shootingDay" ? 300 : 20_000);
+      if (text) fields[key] = text;
+    }
+  }
+  // Le récit original n’est jamais réécrit par l’IA : c’est le fichier tel quel.
+  fields.originalStory = String(sourceText);
+  return fields;
+}
+
+// L’IA gagne là où elle a rempli une rubrique; le parseur comble les vides.
+export function mergeEpisodeExtraction(aiFields, parserFields = {}) {
+  const merged = { ...parserFields };
+  for (const [key, value] of Object.entries(aiFields || {})) {
+    if (hasValue(value)) merged[key] = value;
+  }
+  return merged;
+}

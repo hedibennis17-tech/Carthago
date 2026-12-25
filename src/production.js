@@ -67,7 +67,7 @@ const TEXT = {
   importEpisodeStory: t("Importer une histoire JSON ou TXT", "Import story from JSON or TXT"),
   episodeStoryImportHelp: t("Choisis un fichier puis clique sur « Analyser et extraire » : les champs reconnus seront remplis sans sauvegarde. Vérifie-les puis enregistre la fiche.", "Choose a file and click “Analyze and extract”: recognized fields will be filled without saving. Review them, then save the record."),
   analyzeEpisodeStory: t("Analyser et extraire", "Analyze and extract"),
-  analyzingEpisodeStory: t("Analyse en cours…", "Analyzing…"),
+  analyzingEpisodeStory: t("Analyse IA en cours… (jusqu’à une minute)", "AI analysis… (up to a minute)"),
   dismissEpisodeStory: t("Fermer l’aperçu", "Close preview"),
   episodeStoryImported: t("JSON analysé : les champs reconnus sont remplis dans le formulaire, sans sauvegarde. Vérifie-les avant d’enregistrer.", "JSON analyzed: recognized fields are filled in the form, without saving. Review them before saving."),
   episodeStoryTextImported: t("TXT analysé et rubriques classées dans le formulaire, sans sauvegarde. Le texte intégral est conservé comme récit original.", "TXT analyzed and headings mapped into the form, without saving. The full text is kept as the original story."),
@@ -1587,7 +1587,7 @@ function openEditor(moduleId, recordId = null) {
       }
       const diagnostic = await response.json().catch(() => null);
       if (!diagnostic) throw new Error(TEXT.episodeStoryDiagnosticUnavailable);
-      if (!response.ok || !diagnostic.ok) throw new Error(diagnostic.error || TEXT.episodeStoryDiagnosticUnavailable);
+      if (!response.ok || !diagnostic.ok) throw new Error(`${diagnostic.error || TEXT.episodeStoryDiagnosticUnavailable}${diagnostic.ai?.error ? ` (${t("IA", "AI")} : ${diagnostic.ai.error})` : ""}`);
       const currentValues = Object.fromEntries(definition.fields.map((item) => [item.key, form.elements.namedItem(item.key)?.value ?? ""]));
       const appliedFieldKeys = [];
       for (const [key, value] of Object.entries(diagnostic.parsed.fields || {})) {
@@ -1613,9 +1613,14 @@ function openEditor(moduleId, recordId = null) {
         const missingLabel = mappings.filter(({ field: key }) => !appliedFieldKeys.includes(key)).map(({ field: key }) => key);
         const mappingLabel = ` ${t("Champs réellement remplis", "Fields actually filled")}: ${appliedLabel.join(", ") || t("aucun", "none")}.${missingLabel.length ? ` ${t("Contrôles introuvables", "Controls not found")}: ${missingLabel.join(", ")}.` : ""}`;
         const unknownLabel = unrecognizedHeadings.length ? ` ${t("En-têtes non reconnus", "Unrecognized headings")}: ${unrecognizedHeadings.join(", ")}.` : "";
-        status.textContent = isTextFile
-          ? `${diagnostic.analysis.structured ? TEXT.episodeStoryTextImported : TEXT.episodeStoryTextPlain} ${formatLabel} ${countLabel}${mappingLabel}${unknownLabel}`
-          : `${TEXT.episodeStoryImported} ${formatLabel} ${countLabel}${mappingLabel}`;
+        const aiLabel = diagnostic.ai?.used
+          ? `${t("Extraction par IA (Gemini) : chaque rubrique a été rangée dans son champ. Vérifie puis enregistre.", "AI extraction (Gemini): each section was placed in its field. Review, then save.")} `
+          : diagnostic.ai?.error
+            ? `${t("IA indisponible", "AI unavailable")} (${diagnostic.ai.error}) — ${t("extraction classique utilisée.", "classic extraction used.")} `
+            : "";
+        status.textContent = aiLabel + (isTextFile
+          ? `${diagnostic.analysis.structured ? TEXT.episodeStoryTextImported : TEXT.episodeStoryTextPlain} ${formatLabel} ${countLabel}${mappingLabel}${diagnostic.ai?.used ? "" : unknownLabel}`
+          : `${TEXT.episodeStoryImported} ${formatLabel} ${countLabel}${mappingLabel}`);
       }
     } catch (error) {
       if (preview) { preview.hidden = true; preview.replaceChildren(); }

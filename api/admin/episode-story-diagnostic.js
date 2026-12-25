@@ -5,7 +5,9 @@ import {
   EPISODE_STORY_TEXT_FORMAT,
   parseEpisodeStoryJson,
   parseEpisodeStoryText,
+  mergeEpisodeExtraction,
 } from "../../src/episode-story-import.js";
+import { extractEpisodeFields } from "./gemini.js";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const DIAGNOSTIC_ID = "carthago-episode-story-upload-v1";
@@ -71,7 +73,8 @@ function summarize(type, bytes, text, parsed) {
   };
 }
 
-export default async function handler(req, res) {
+export default async function handler(req, res, options = {}) {
+  options = { extract: (text) => extractEpisodeFields(text), ...options };
   const session = requireSession(req, res);
   if (!session) return;
   if (!originAllowed(req)) return json(res, 403, { ok: false, error: "Origine non autorisée." });
@@ -117,10 +120,39 @@ export default async function handler(req, res) {
   }
 
   let parsed;
+  let parseError = null;
+  const parseText = type === "json" ? text.replace(/^\uFEFF/, "") : text;
   try {
-    const parseText = type === "json" ? text.replace(/^\uFEFF/, "") : text;
     parsed = type === "json" ? parseEpisodeStoryJson(parseText) : parseEpisodeStoryText(parseText);
   } catch (error) {
+    parseError = error;
+  }
+
+  // IA d’abord pour le TXT (et pour un JSON que le parseur refuse); le parseur reste le repli.
+  const wantsAi = String(req.query?.ai ?? "1") !== "0" && (type === "txt" || parseError);
+  let ai = { used: false };
+  if (wantsAi) {
+    const extraction = await options.extract(parseText);
+    if (extraction.ok) {
+      ai = { used: true, model: extraction.model };
+      const base = parsed?.fields || {};
+      parsed = {
+        format: parsed?.format || EPISODE_STORY_TEXT_FORMAT,
+        sourceFormat: `gemini (${extraction.model})`,
+        structured: true,
+        recognizedHeadings: parsed?.recognizedHeadings || [],
+        unrecognizedHeadings: [],
+        fields: mergeEpisodeExtraction(extraction.fields, base),
+      };
+      if (type === "json" && parseError) parsed.fields.originalStory = parseText;
+      parseError = null;
+    } else {
+      ai = { used: false, error: extraction.error };
+    }
+  }
+
+  if (parseError) {
+    const error = parseError;
     return json(res, 422, {
       ok: false,
       diagnostic: DIAGNOSTIC_ID,
@@ -131,6 +163,7 @@ export default async function handler(req, res) {
         persisted: false,
       },
       error: String(error?.message || "Le fichier ne respecte pas le format d’import Carthago."),
+      ai,
     });
   }
 
@@ -144,6 +177,7 @@ export default async function handler(req, res) {
       fields: parsed.fields,
       structured: parsed.structured ?? true,
     },
+    ai,
     nextStep: "Aucune fiche n’est modifiée par ce diagnostic. Vérifiez l’aperçu, appliquez les propositions au formulaire, puis enregistrez la fiche.",
   });
 }
