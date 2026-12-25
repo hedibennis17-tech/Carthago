@@ -6,7 +6,7 @@ import { resolveProject } from "../_lib/projects.js";
 import { assertCan, resolveAccess } from "../_lib/access.js";
 import { validateRecord } from "../_lib/validation.js";
 import { buildStoryboardImagePrompt } from "../../src/script-studio.js";
-import { applyImageStyle, normalizeImageStyle } from "../../src/image-styles.js";
+import { applyImageStyle } from "../../src/image-styles.js";
 
 export const GENERATION_MIGRATION = "005_generation_jobs";
 export const INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
@@ -181,31 +181,6 @@ export function interactionBody(kind, model, prompt, imagePart = null, reference
   return { model, input: prompt, background: true };
 }
 
-const foldWords = (value = "") => ` ${String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
-
-// Character consistency: a character named in the shot whose record has an image in the
-// Médiathèque sends that image along, so the same face and costume come back each time.
-export async function characterReferences(db, projectId, shot, fetchImpl, limit = 3) {
-  const haystack = foldWords([shot?.visibleCharacters, shot?.visualDescription, shot?.sourceExcerpt].filter(Boolean).join(" "));
-  if (!haystack.trim()) return { parts: [], names: [] };
-  const rows = await db`SELECT r.id, r.payload->>'name' AS name, m.url FROM carthago.production_records r JOIN carthago.media_assets m ON m.record_id = r.id AND m.project_id = r.project_id
-    WHERE r.project_id = ${projectId} AND r.module_id = 'characters' AND m.kind = 'image' ORDER BY m.created_at DESC LIMIT 200`;
-  const seen = new Set();
-  const parts = [];
-  const names = [];
-  for (const row of rows) {
-    const name = foldWords(row.name);
-    if (name.trim().length < 3 || seen.has(row.id) || !haystack.includes(name)) continue;
-    seen.add(row.id);
-    const part = await imageAsPart(row.url, fetchImpl).catch(() => null);
-    if (!part) continue;
-    parts.push(part);
-    names.push(row.name);
-    if (parts.length >= limit) break;
-  }
-  return { parts, names };
-}
-
 async function startJob(db, { session, projectId, body, env, fetchImpl, makeId }) {
   const kind = String(body.kind || "");
   if (!GENERATORS[kind]) throw fail("Type de génération inconnu.");
@@ -228,21 +203,22 @@ async function startJob(db, { session, projectId, body, env, fetchImpl, makeId }
     if (!shot) throw fail("Plan introuvable dans le storyboard enregistré. Enregistre le storyboard puis réessaie.");
     sceneNumber = Number(shot.sceneNumber) || null;
   }
-  const style = normalizeImageStyle(body.style || shot?.imageStyle);
-  const references = kind === "image" ? await characterReferences(db, projectId, shot, fetchImpl).catch(() => ({ parts: [], names: [] })) : { parts: [], names: [] };
+  // "Générer l'image" stays exactly as before; the black-and-white button is a separate
+  // variant whose result goes to its own field on the shot.
+  const variant = kind === "image" && body.variant === "bw" ? "bw" : "";
   const basePrompt = clean(body.prompt, MAX_PROMPT) || buildPrompt(kind, { shot, sceneShots, scriptTitle });
-  const prompt = kind === "music" ? basePrompt : clean(applyImageStyle(basePrompt, style, { characterRefs: references.parts.length }), MAX_PROMPT);
+  const prompt = variant === "bw" ? clean(applyImageStyle(basePrompt, "bw"), MAX_PROMPT) : basePrompt;
   if (!prompt) throw fail("Prompt vide.");
   const model = generatorModel(kind, env);
   const imagePart = kind === "video" && shot?.imageReference ? await imageAsPart(shot.imageReference, fetchImpl).catch(() => null) : null;
   const id = makeId();
-  const options = { usedShotImage: Boolean(imagePart), aspectRatio: "16:9", ...(kind === "video" ? { resolution: "720p" } : {}), ...(kind === "image" ? { imageSize: "1K", characterRefs: references.names } : {}), ...(kind !== "music" ? { style } : {}) };
+  const options = { usedShotImage: Boolean(imagePart), aspectRatio: "16:9", ...(kind === "video" ? { resolution: "720p" } : {}), ...(kind === "image" ? { imageSize: "1K" } : {}), ...(variant ? { variant } : {}) };
   await db`INSERT INTO carthago.generation_jobs (id,project_id,kind,episode_id,shot_id,scene_number,model,prompt,options,status,cost_estimate_usd,created_by)
     VALUES (${id},${projectId},${kind},${episodeId},${shot?.id || null},${sceneNumber},${model},${prompt},${JSON.stringify(options)}::jsonb,'queued',${GENERATORS[kind].cost},${session.email})`;
   let response;
   let payload;
   try {
-    response = await fetchImpl(INTERACTIONS_URL, { method: "POST", headers: googleHeaders(key), body: JSON.stringify(interactionBody(kind, model, prompt, imagePart, references.parts)) });
+    response = await fetchImpl(INTERACTIONS_URL, { method: "POST", headers: googleHeaders(key), body: JSON.stringify(interactionBody(kind, model, prompt, imagePart)) });
     payload = await response.json().catch(() => ({}));
   } catch {
     await db`UPDATE carthago.generation_jobs SET status = 'failed', error = 'Impossible de joindre Gemini.', updated_at = now(), completed_at = now() WHERE id = ${id}`;
@@ -274,7 +250,10 @@ async function applyImageToShot(db, job, url, projectId) {
   const shot = studio.shots[index];
   // A generation is an explicit click on this shot, so its image always replaces the current one;
   // the previous image stays reachable in the job list and the Médiathèque.
-  studio.shots[index] = { ...shot, imageReference: url, imageKind: "ai_previsualization", imageModel: job.model, imageGeneratedAt: new Date().toISOString(), imageSource: "Gemini API · Carthago storyboard", imageLicense: shot.imageLicense || "à vérifier" };
+  const bw = job.options?.variant === "bw";
+  studio.shots[index] = bw
+    ? { ...shot, imageBwReference: url, imageBwGeneratedAt: new Date().toISOString() }
+    : { ...shot, imageReference: url, imageKind: "ai_previsualization", imageModel: job.model, imageGeneratedAt: new Date().toISOString(), imageSource: "Gemini API · Carthago storyboard", imageLicense: shot.imageLicense || "à vérifier" };
   const record = validateRecord("script_studio", { ...studio.payload, storyboardJson: JSON.stringify(studio.shots), updatedAt: new Date().toISOString() });
   await db`UPDATE carthago.production_records SET payload = ${JSON.stringify(record)}::jsonb, updated_at = now(), updated_by = 'gemini-generation' WHERE id = ${studio.id} AND project_id = ${projectId} AND module_id = 'script_studio'`;
   return true;
@@ -292,7 +271,7 @@ async function finishJob(db, job, interaction, { key, fetchImpl, putImpl, makeMe
     const pathname = `generated/${job.project_id}/${job.episode_id}/${job.kind}-${job.id}.${extensionFor(mimeType, job.kind)}`.replace(/[^A-Za-z0-9/._-]/g, "-");
     const blob = await putImpl(pathname, buffer, { access: "public", contentType: mimeType, addRandomSuffix: true });
     const mediaId = makeMediaId();
-    const provenance = { title: `${GENERATORS[job.kind].label} · scène ${job.scene_number || "?"}${job.shot_id ? " · plan" : ""}`, generatedAt: new Date().toISOString(), jobId: job.id, interactionId: job.interaction_id, episodeId: job.episode_id, shotId: job.shot_id, sceneNumber: job.scene_number, options: job.options, via: "storyboard-generation" };
+    const provenance = { title: `${GENERATORS[job.kind].label}${job.options?.variant === "bw" ? " noir et blanc" : ""} · scène ${job.scene_number || "?"}${job.shot_id ? " · plan" : ""}`, generatedAt: new Date().toISOString(), jobId: job.id, interactionId: job.interaction_id, episodeId: job.episode_id, shotId: job.shot_id, sceneNumber: job.scene_number, options: job.options, via: "storyboard-generation" };
     const studio = await loadStudio(db, projectId, job.episode_id);
     await db`INSERT INTO carthago.media_assets (id,project_id,record_id,module_id,kind,url,origin,model,prompt,license,ai_previsualization,provenance,created_by)
       VALUES (${mediaId},${projectId},${studio?.id || null},${studio ? "script_studio" : null},${GENERATORS[job.kind].mediaKind},${blob.url},'ai-generated',${job.model},${job.prompt},'à vérifier',true,${JSON.stringify(provenance)}::jsonb,${job.created_by})`;
@@ -369,12 +348,12 @@ export async function handleGenerate(req, res, makeDb, { env = process.env, fetc
       const body = await readJson(req, 64 * 1024);
       if (body?.action === "apply") {
         const jobId = clean(body.jobId, 200);
-        const rows = await db`SELECT id, kind, episode_id, shot_id, model, status, result_url FROM carthago.generation_jobs WHERE id = ${jobId} AND project_id = ${projectId} LIMIT 1`;
+        const rows = await db`SELECT id, kind, episode_id, shot_id, model, status, result_url, options FROM carthago.generation_jobs WHERE id = ${jobId} AND project_id = ${projectId} LIMIT 1`;
         const found = rows[0];
         if (!found || found.kind !== "image" || found.status !== "ready" || !found.shot_id || !found.result_url) return json(res, 404, { error: "Image générée introuvable pour ce plan." });
         const applied = await applyImageToShot(db, found, found.result_url, projectId);
         if (!applied) return json(res, 404, { error: "Le plan de cette image n’existe plus dans le storyboard." });
-        return json(res, 200, { applied: true, jobId: found.id, shotId: found.shot_id, resultUrl: found.result_url });
+        return json(res, 200, { applied: true, jobId: found.id, shotId: found.shot_id, resultUrl: found.result_url, variant: found.options?.variant || "" });
       }
       const job = await startJob(db, { session, projectId, body, env, fetchImpl, makeId });
       return json(res, job.status === "failed" ? 502 : 202, job);

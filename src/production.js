@@ -25,7 +25,6 @@ import { can } from "./roles.js";
 import { MEMBER_ROLE_LABELS, readMemberForm } from "./projects-view.js";
 import { readMediaForm, renderMediaPage } from "./media-view.js";
 import { applyGeneration, geminiTagScene, listGenerations, startGeneration } from "./admin-api.js";
-import { DEFAULT_IMAGE_STYLE, IMAGE_STYLES, normalizeImageStyle } from "./image-styles.js";
 import { BREAKDOWN_CATEGORIES, categoryForModule, elementsFor, foldText, serializeFormat, splitInlineDialogue } from "./celtx-editor.js";
 import { mountCeltxEditor, readCeltx, renderCeltxEditor, renderLines } from "./celtx-view.js";
 import { OPEN_STATUSES, renderProgress, renderSceneMusic, renderShotGeneration, summarizeProgress } from "./generation-view.js";
@@ -945,17 +944,6 @@ async function saveGeminiAnalysis({ previous, episode, scriptText, validated, pr
   }
 }
 
-function imageStyleOptions(selected) {
-  const current = normalizeImageStyle(selected);
-  return IMAGE_STYLES.map((style) => `<option value="${style.id}" ${style.id === current ? "selected" : ""}>${escapeHtml(lang === "fr" ? style.fr : style.en)}</option>`).join("");
-}
-
-function dominantImageStyle(shots = []) {
-  const counts = new Map();
-  shots.forEach((shot) => { const id = normalizeImageStyle(shot.imageStyle); counts.set(id, (counts.get(id) || 0) + 1); });
-  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || DEFAULT_IMAGE_STYLE;
-}
-
 function renderStoryboardEditor(episode, episodeOptions, shots) {
   const textField = (label, field, value = "", rows = 2) => `<label class="prod-field"><span>${escapeHtml(label)}</span><textarea data-shot-field="${field}" rows="${rows}">${escapeHtml(value || "")}</textarea></label>`;
   const shotCards = shots.map((shot, index) => {
@@ -1002,10 +990,10 @@ function renderStoryboardEditor(episode, episodeOptions, shots) {
       <div class="storyboard-image-field"><strong>${escapeHtml(t("Image de référence de ce plan", "Visual reference for this shot"))}</strong>
         <label class="prod-field"><span>${escapeHtml(t("Type / provenance visuelle", "Image type / provenance"))}</span><select data-shot-field="imageKind">${imageKindSelect}</select></label>${imageNotice}
         <div class="storyboard-image-controls"><label class="media-file-picker">${escapeHtml(t("Téléverser une image", "Upload image"))}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" data-studio-image-upload="${index}"/></label><span class="media-upload-status" data-studio-image-status="${index}" aria-live="polite"></span></div>
-        <input type="hidden" data-shot-image="${index}" value="${escapeHtml(shot.imageReference || "")}"/><div class="storyboard-image-preview" data-studio-image-preview="${index}">${shot.imageReference ? episodeMediaPreview("media-image", shot.imageReference) : `<span class="media-preview-empty">${escapeHtml(t("Aucune image ajoutée.", "No image added."))}</span>`}</div>
+        <input type="hidden" data-shot-image="${index}" value="${escapeHtml(shot.imageReference || "")}"/><input type="hidden" data-shot-field="imageBwReference" value="${escapeHtml(shot.imageBwReference || "")}"/><input type="hidden" data-shot-field="imageBwGeneratedAt" value="${escapeHtml(shot.imageBwGeneratedAt || "")}"/><div class="image-variant-switch" data-image-variant-switch ${shot.imageBwReference ? "" : "hidden"}><button type="button" class="small-button" data-image-variant="color" aria-pressed="true">${escapeHtml(t("Couleur", "Color"))}</button><button type="button" class="small-button" data-image-variant="bw" aria-pressed="false">${escapeHtml(t("Noir et blanc", "Black and white"))}</button></div><div class="storyboard-image-preview" data-studio-image-preview="${index}">${shot.imageReference ? episodeMediaPreview("media-image", shot.imageReference) : `<span class="media-preview-empty">${escapeHtml(t("Aucune image ajoutée.", "No image added."))}</span>`}</div>
         <div class="storyboard-fields-grid">${textField(t("Texte alternatif", "Alt text"), "imageAlt", shot.imageAlt)}${textField(t("Source / URL de référence", "Reference source / URL"), "imageSource", shot.imageSource)}${textField(t("Modèle IA (si applicable)", "AI model (if applicable)"), "imageModel", shot.imageModel)}${textField(t("Seed (si fournie)", "Seed (if provided)"), "imageSeed", shot.imageSeed)}${textField(t("Date de génération (si applicable)", "Generation date (if applicable)"), "imageGeneratedAt", shot.imageGeneratedAt)}${textField(t("Licence / droits (si connus)", "License / rights (if known)"), "imageLicense", shot.imageLicense)}</div>
         <small class="media-public-warning">${escapeHtml(TEXT.uploadPublicWarning)}</small>
-      </div><label class="prod-field storyboard-style-field"><span>${escapeHtml(t("Style de l’image", "Image style"))}</span><select data-shot-field="imageStyle">${imageStyleOptions(shot.imageStyle)}</select></label><div data-shot-generation-slot="${escapeHtml(shot.id || "")}"></div></article>`;
+      </div><div data-shot-generation-slot="${escapeHtml(shot.id || "")}"></div></article>`;
   }).join("");
   const list = shots.length ? `<div class="storyboard-list storyboard-grid" data-storyboard-list>${shotCards}</div>` : `<div class="empty-state"><strong>${escapeHtml(t("Aucun plan pour le moment", "No shots yet"))}</strong><p>${escapeHtml(t("Ajoute une scène ou un plan, ou analyse d’abord le scénario.", "Add a scene or a shot, or analyze the screenplay first."))}</p></div>`;
   return `<div class="script-editor-toolbar"><label class="prod-field script-episode-select"><span>${escapeHtml(t("Épisode associé", "Linked episode"))}</span><select data-studio-episode>${episodeOptions}</select></label><div><strong>${escapeHtml(episode?.title || "")}</strong><p class="record-summary">${escapeHtml(t("Storyboard privé par épisode; les champs structurés restent dans la fiche existante et se synchronisent avec l’analyse.", "Private episode storyboard; structured fields stay in the existing record and synchronize with its analysis."))}</p></div></div>
@@ -1013,7 +1001,7 @@ function renderStoryboardEditor(episode, episodeOptions, shots) {
       <button type="button" class="button-secondary" data-storyboard-view="grid" aria-pressed="true">${escapeHtml(t("Grille", "Grid"))}</button><button type="button" class="button-secondary" data-storyboard-view="sequence" aria-pressed="false">${escapeHtml(t("Séquentielle", "Sequence"))}</button>
       <button type="button" class="button-secondary" data-studio-add-shot>${escapeHtml(t("＋ Ajouter un plan", "＋ Add a shot"))}</button><button type="button" class="button-secondary" data-studio-add-scene>${escapeHtml(t("＋ Ajouter une scène", "＋ Add a scene"))}</button>
       <button type="button" class="button-secondary" data-studio-export-storyboard>${escapeHtml(t("Exporter le pack Flow JSON", "Export Flow handoff JSON"))}</button><label class="button-secondary script-import">${escapeHtml(t("Importer un pack JSON", "Import JSON package"))}<input type="file" accept=".json,application/json" data-studio-import-storyboard/></label>
-    </div></div><div class="storyboard-style-bar"><label class="prod-field"><span>${escapeHtml(t("Style du storyboard", "Storyboard style"))}</span><select data-storyboard-style>${imageStyleOptions(dominantImageStyle(shots))}</select></label><button type="button" class="button-secondary" data-storyboard-style-apply>${escapeHtml(t("Appliquer à tous les plans", "Apply to every shot"))}</button><small>${escapeHtml(t("Réaliste, cartoon, croquis… Chaque plan peut garder son propre style. Les images déjà générées ne changent pas; regénère un plan pour voir le nouveau style.", "Realistic, cartoon, sketch… Each shot can keep its own style. Existing images stay; regenerate a shot to see the new style."))}</small></div><div data-generation-progress></div><div data-scene-music></div>${list}<button type="button" class="button-primary" data-studio-save-storyboard>${escapeHtml(t("Enregistrer le storyboard", "Save storyboard"))}</button>
+    </div></div><div data-generation-progress></div><div data-scene-music></div>${list}<button type="button" class="button-primary" data-studio-save-storyboard>${escapeHtml(t("Enregistrer le storyboard", "Save storyboard"))}</button>
     <p class="script-privacy-note">${escapeHtml(t("Transfert Flow manuel, pas d’intégration API. Le JSON transporte les URLs d’images, pas leurs fichiers. À l’import, l’épisode et l’identifiant source doivent correspondre; une sauvegarde JSON est téléchargée avant le remplacement et tous les plans importés repassent « à vérifier ».", "Manual Flow handoff, no API integration. JSON carries image URLs, not binary files. Import requires matching episode and source IDs; a backup JSON downloads before replacement and imported shots return to review."))}</p>`;
 }
 
@@ -1174,9 +1162,33 @@ function updateGenerationUI() {
   });
 }
 
+function showImageVariant(button) {
+  const card = button.closest("[data-storyboard-card]");
+  if (!card) return;
+  const variant = button.dataset.imageVariant;
+  const url = variant === "bw" ? card.querySelector('[data-shot-field="imageBwReference"]')?.value : card.querySelector("[data-shot-image]")?.value;
+  const preview = card.querySelector("[data-studio-image-preview]");
+  if (preview) preview.innerHTML = url ? episodeMediaPreview("media-image", url) : `<span class="media-preview-empty">${escapeHtml(t("Aucune image ajoutée.", "No image added."))}</span>`;
+  card.querySelectorAll("[data-image-variant]").forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+}
+
 function applyGeneratedImage(job) {
   const card = [...mainContent.querySelectorAll("[data-storyboard-card]")].find((item) => item.querySelector(`[data-shot-generation-slot="${CSS.escape(job.shot_id)}"]`));
   const record = studioRecord(job.episode_id);
+  if (job.options?.variant === "bw" || job.variant === "bw") {
+    const generatedAt = job.completed_at || new Date().toISOString();
+    if (record) record.storyboardJson = JSON.stringify(parseJsonArray(record.storyboardJson).map((shot) => shot.id === job.shot_id ? { ...shot, imageBwReference: job.result_url, imageBwGeneratedAt: generatedAt } : shot));
+    if (!card) return;
+    const bwField = card.querySelector('[data-shot-field="imageBwReference"]');
+    const bwAt = card.querySelector('[data-shot-field="imageBwGeneratedAt"]');
+    if (bwField) bwField.value = job.result_url;
+    if (bwAt) bwAt.value = generatedAt;
+    const toggle = card.querySelector("[data-image-variant-switch]");
+    if (toggle) toggle.hidden = false;
+    const bwButton = card.querySelector('[data-image-variant="bw"]');
+    if (bwButton) showImageVariant(bwButton);
+    return;
+  }
   if (record) {
     const shots = parseJsonArray(record.storyboardJson).map((shot) => shot.id === job.shot_id ? { ...shot, imageReference: job.result_url, imageKind: "ai_previsualization", imageModel: job.model, imageGeneratedAt: job.completed_at || new Date().toISOString() } : shot);
     record.storyboardJson = JSON.stringify(shots);
@@ -1205,7 +1217,7 @@ async function refreshGenerations() {
       const fresh = generationReady.size > 0 || generation.jobs.some((item) => OPEN_STATUSES.has(item.status));
       generationReady.add(job.id);
       if (job.kind === "image" && job.shot_id) applyGeneratedImage(job);
-      if (fresh && job.completed_at && Date.now() - Date.parse(job.completed_at) < 120_000) showToast(t(`Génération prête : ${job.kind === "music" ? "musique" : job.kind === "video" ? "vidéo" : "image"}.`, `Generation ready: ${job.kind}.`));
+      if (fresh && job.completed_at && Date.now() - Date.parse(job.completed_at) < 120_000) showToast(t(`Génération prête : ${job.kind === "music" ? "musique" : job.kind === "video" ? "vidéo" : job.options?.variant === "bw" ? "image noir et blanc" : "image"}.`, `Generation ready: ${job.kind}.`));
     }
     mediaItems = null;
   } catch (error) {
@@ -1222,7 +1234,7 @@ async function useGeneratedImage(button) {
   try {
     const result = await applyGeneration(button.dataset.applyGeneration);
     const job = generation.jobs.find((item) => item.id === result.jobId);
-    applyGeneratedImage({ ...(job || {}), shot_id: result.shotId, result_url: result.resultUrl, episode_id: job?.episode_id || scriptStudioEpisodeId, model: job?.model || "" });
+    applyGeneratedImage({ ...(job || {}), shot_id: result.shotId, result_url: result.resultUrl, episode_id: job?.episode_id || scriptStudioEpisodeId, model: job?.model || "", variant: result.variant || job?.options?.variant || "" });
     updateGenerationUI();
     showToast(t("Image placée sur le plan.", "Image placed on the shot."));
   } catch (error) {
@@ -1235,9 +1247,7 @@ async function launchGeneration(button) {
   const kind = button.dataset.generate;
   button.disabled = true;
   try {
-    const card = button.closest("[data-storyboard-card]");
-    const style = card?.querySelector('[data-shot-field="imageStyle"]')?.value || undefined;
-    const job = await startGeneration({ kind, episodeId: scriptStudioEpisodeId, shotId: button.dataset.shotId || undefined, sceneNumber: button.dataset.sceneNumber ? Number(button.dataset.sceneNumber) : undefined, style });
+    const job = await startGeneration({ kind, episodeId: scriptStudioEpisodeId, shotId: button.dataset.shotId || undefined, sceneNumber: button.dataset.sceneNumber ? Number(button.dataset.sceneNumber) : undefined, variant: button.dataset.variant || undefined });
     showToast(job.status === "failed" ? job.error : t("Génération lancée chez Google. Le résultat apparaîtra ici.", "Generation started at Google. The result will appear here."), job.status === "failed");
   } catch (error) {
     showToast(error.message, true);
@@ -1270,7 +1280,7 @@ function readStoryboardForm(fallbackShots = []) {
       ...fallback,
       sceneNumber,
       shotNumber,
-      ...Object.fromEntries(["cameraDirection", "cameraAngle", "cameraMovement", "lens", "sourceExcerpt", "visualDescription", "visibleCharacters", "costumes", "props", "set", "lighting", "mood", "sound", "imagePrompt", "imageAlt", "imageSource", "imageKind", "imageModel", "imageSeed", "imageGeneratedAt", "imageLicense", "continuityNotes", "imageStyle", "status"].map((field) => [field, value(field) ?? fallback[field] ?? ""])),
+      ...Object.fromEntries(["cameraDirection", "cameraAngle", "cameraMovement", "lens", "sourceExcerpt", "visualDescription", "visibleCharacters", "costumes", "props", "set", "lighting", "mood", "sound", "imagePrompt", "imageAlt", "imageSource", "imageKind", "imageModel", "imageSeed", "imageGeneratedAt", "imageLicense", "continuityNotes", "imageBwReference", "imageBwGeneratedAt", "status"].map((field) => [field, value(field) ?? fallback[field] ?? ""])),
       estimatedDurationSeconds: durationControl ? (durationControl.value === "" ? null : Number(durationControl.value)) : (fallback.estimatedDurationSeconds ?? null),
       imageReference: card.querySelector("[data-shot-image]")?.value ?? fallback.imageReference ?? "",
     };
@@ -1926,12 +1936,8 @@ function bindEvents() {
     }
     const generateButton = event.target.closest("[data-generate]");
     if (generateButton) { launchGeneration(generateButton); return; }
-    if (event.target.closest("[data-storyboard-style-apply]")) {
-      const style = $("[data-storyboard-style]", mainContent)?.value || DEFAULT_IMAGE_STYLE;
-      mainContent.querySelectorAll('[data-storyboard-card] [data-shot-field="imageStyle"]').forEach((select) => { select.value = style; });
-      $("[data-studio-save-storyboard]", mainContent)?.click();
-      return;
-    }
+    const variantButton = event.target.closest("[data-image-variant]");
+    if (variantButton) { showImageVariant(variantButton); return; }
     const applyButton = event.target.closest("[data-apply-generation]");
     if (applyButton) { useGeneratedImage(applyButton); return; }
     const mediaDelete = event.target.closest("[data-media-delete]");

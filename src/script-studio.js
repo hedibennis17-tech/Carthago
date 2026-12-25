@@ -1,4 +1,3 @@
-import { imageStyleById } from "./image-styles.js";
 const CAMERA_TERMS = [
   "TRÈS GROS PLAN", "TRES GROS PLAN", "GROS PLAN", "PLAN RAPPROCHÉ", "PLAN RAPPROCHE",
   "PLAN AMÉRICAIN", "PLAN AMERICAIN", "PLAN D'ENSEMBLE", "PLAN D’ENSEMBLE", "PLAN GÉNÉRAL", "PLAN GENERAL",
@@ -373,7 +372,6 @@ export function moveStoryboardShot(shots = [], index, direction) {
 
 export function buildStoryboardImagePrompt(shot = {}, { episodeLabel = "", scriptTitle = "" } = {}) {
   const lines = [
-    imageStyleById(shot.imageStyle).prompt,
     "Prévisualisation visuelle pour CARTHAGO ONE — fiction historique; l’image générée n’est pas une preuve historique.",
     scriptTitle ? `Épisode : ${scriptTitle}${episodeLabel ? ` (${episodeLabel})` : ""}` : (episodeLabel ? `Épisode : ${episodeLabel}` : ""),
     `Scène ${positiveInteger(shot.sceneNumber)} · plan ${positiveInteger(shot.shotNumber)}`,
@@ -403,7 +401,7 @@ const STORYBOARD_EXCHANGE_TEXT_FIELDS = [
   "cameraDirection", "cameraAngle", "cameraMovement", "lens", "visualDescription", "sourceExcerpt",
   "visibleCharacters", "costumes", "props", "set", "lighting", "mood", "sound", "imagePrompt",
   "imageReference", "imageAlt", "imageSource", "imageKind", "imageModel", "imageSeed",
-  "imageGeneratedAt", "imageLicense", "continuityNotes", "imageStyle",
+  "imageGeneratedAt", "imageLicense", "continuityNotes", "imageBwReference", "imageBwGeneratedAt",
 ];
 
 export function createStoryboardExchange({ episodeId, episodeLabel = "", recordId = null, scriptTitle = "", shots = [], exportedAt = new Date().toISOString() } = {}) {
@@ -426,6 +424,7 @@ export function createStoryboardExchange({ episodeId, episodeLabel = "", recordI
       if (typeof value !== "string" || value.length > (field === "imagePrompt" ? 20_000 : 10_000)) throw new Error(`Le champ ${field} du plan ${index + 1} ne peut pas être exporté (type ou longueur invalide).`);
       normalized[field] = value;
     }
+    if (normalized.imageBwReference && !/^https:\/\//i.test(normalized.imageBwReference)) throw new Error(`L’image noir et blanc du plan ${index + 1} doit être une URL HTTPS.`);
     if (normalized.imageReference && !/^https:\/\//i.test(normalized.imageReference)) throw new Error(`L’image du plan ${index + 1} doit être une URL HTTPS.`);
     if (normalized.imageKind && !["ai_previsualization", "historical_reference"].includes(normalized.imageKind)) throw new Error(`Type d’image invalide au plan ${index + 1}.`);
     const duration = normalized.estimatedDurationSeconds;
@@ -486,6 +485,7 @@ export function parseStoryboardExchange(input, { expectedEpisodeId, expectedReco
       if (typeof value !== "string" || value.length > (field === "imagePrompt" ? 20_000 : 10_000)) throw new Error(`Le champ ${field} du plan ${index + 1} est invalide ou trop long.`);
       shot[field] = value;
     }
+    if (shot.imageBwReference && !/^https:\/\//i.test(shot.imageBwReference)) throw new Error(`L’image noir et blanc du plan ${index + 1} doit provenir d’une URL HTTPS.`);
     if (shot.imageReference && !/^https:\/\//i.test(shot.imageReference)) throw new Error(`L’image du plan ${index + 1} doit provenir d’une URL HTTPS; le fichier binaire n’est pas transporté.`);
     if (shot.imageKind && !["ai_previsualization", "historical_reference"].includes(shot.imageKind)) throw new Error(`Type d’image invalide au plan ${index + 1}.`);
     const duration = source.estimatedDurationSeconds;

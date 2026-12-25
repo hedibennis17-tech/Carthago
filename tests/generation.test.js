@@ -116,6 +116,7 @@ test("an image job runs in background at Google, then lands in the media library
   assert.equal(googleCalls[0].init.headers["x-goog-api-key"], "secret-key-value");
   assert.equal(sent.model, "gemini-nano-banana-2.1");
   assert.match(sent.input, /Hamilcar regarde la flotte/);
+  assert.doesNotMatch(sent.input, /Style visuel/, "the plain image button sends the same prompt as before");
 
   const listed = await run(request("GET", { query: { episodeId: "ep-1" } }), db, { env: ENV, fetchImpl, putImpl, ...ids });
   assert.equal(listed.status, 200);
@@ -218,4 +219,40 @@ test("image styles go first in the prompt and replace any earlier style", async 
   assert.equal((prompt.match(/Style visuel/g) || []).length, 1);
   assert.match(applyImageStyle("Scène 1", "sketch", { characterRefs: 2 }), /les 2 image\(s\) jointe\(s\)/);
   assert.equal(normalizeImageStyle("inconnu"), "realistic");
+});
+
+test("the black-and-white button has its own job line and never replaces the colour image", async () => {
+  const { renderShotGeneration, latestJobs, jobKind } = await import("../src/generation-view.js");
+  const state = { configured: true, storageReady: true, costs: { image: 0.0336 } };
+  const colour = { id: "g1", kind: "image", shot_id: "s1", status: "ready", result_url: "https://x.public.blob.vercel-storage.com/c.png", options: {} };
+  const bw = { id: "g2", kind: "image", shot_id: "s1", status: "ready", result_url: "https://x.public.blob.vercel-storage.com/bw.png", options: { variant: "bw" } };
+  assert.equal(jobKind(bw), "image-bw");
+  const latest = latestJobs([bw, colour]);
+  assert.equal(latest.get("image:s1").id, "g1");
+  assert.equal(latest.get("image-bw:s1").id, "g2");
+  const card = renderShotGeneration({ id: "s1", imageReference: colour.result_url, imageBwReference: bw.result_url }, [bw, colour], { state });
+  assert.match(card, /data-variant="bw"/);
+  assert.match(card, /Regénérer noir et blanc/);
+  assert.doesNotMatch(card, /data-apply-generation/);
+});
+
+test("the black-and-white job goes to its own field and keeps the colour image", async () => {
+  const db = fakeDb();
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ url, init });
+    if (init.method === "POST") return { ok: true, status: 200, json: async () => ({ id: "interaction-bw", status: "in_progress" }) };
+    return { ok: true, status: 200, json: async () => ({ id: "interaction-bw", status: "completed", steps: [{ type: "model_output", content: [{ type: "image", data: Buffer.from("BW").toString("base64") }] }] }) };
+  };
+  const putImpl = async (pathname) => ({ url: `https://abc.public.blob.vercel-storage.com/${pathname}` });
+  const ids = { makeId: () => "gen-00000000-0000-4000-8000-0000000000b1", makeMediaId: () => "media-00000000-0000-4000-8000-0000000000b9" };
+  const before = JSON.parse(db.state.studio.payload.storyboardJson).find((item) => item.id === "shot-a");
+  const started = await run(request("POST", { body: { kind: "image", episodeId: "ep-1", shotId: "shot-a", variant: "bw" } }), db, { env: ENV, fetchImpl, putImpl, ...ids });
+  assert.equal(started.status, 202);
+  const sent = JSON.parse(calls[0].init.body);
+  assert.match(sent.input.split("\n")[0], /noir et blanc/);
+  await run(request("GET", { query: { episodeId: "ep-1" } }), db, { env: ENV, fetchImpl, putImpl, ...ids });
+  const shot = JSON.parse(db.state.studio.payload.storyboardJson).find((item) => item.id === "shot-a");
+  assert.match(shot.imageBwReference, /image-gen-00000000-0000-4000-8000-0000000000b1/);
+  assert.equal(shot.imageReference || "", before.imageReference || "", "the colour image is untouched");
 });

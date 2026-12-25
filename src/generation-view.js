@@ -24,17 +24,20 @@ function money(value, lang) {
 }
 
 // Latest job per (kind, shot) or (music, scene); jobs arrive newest first.
+export const jobKind = (job) => (job.kind === "image" && job.options?.variant === "bw" ? "image-bw" : job.kind);
+const jobKey = (job) => (job.kind === "music" ? `music:${job.scene_number}` : `${jobKind(job)}:${job.shot_id}`);
+
 export function latestJobs(jobs = []) {
   const map = new Map();
   for (const job of jobs) {
-    const key = job.kind === "music" ? `music:${job.scene_number}` : `${job.kind}:${job.shot_id}`;
+    const key = jobKey(job);
     if (!map.has(key)) map.set(key, job);
   }
   return map;
 }
 
 function readyFor(jobs, key) {
-  return jobs.find((job) => (job.kind === "music" ? `music:${job.scene_number}` : `${job.kind}:${job.shot_id}`) === key && job.status === "ready");
+  return jobs.find((job) => jobKey(job) === key && job.status === "ready");
 }
 
 export function summarizeProgress(shots = [], jobs = []) {
@@ -93,13 +96,16 @@ export function renderShotGeneration(shot, jobs, { lang = "fr", state = {}, save
   const latest = latestJobs(jobs);
   const imageJob = latest.get(`image:${shot.id}`);
   const videoJob = latest.get(`video:${shot.id}`);
+  const bwJob = latest.get(`image-bw:${shot.id}`);
   const disabled = !state.configured || !state.storageReady || !saved;
   const busy = (job) => job && OPEN_STATUSES.has(job.status);
-  const button = (kind, label, job) => `<button type="button" class="button-secondary small-button" data-generate="${kind}" data-shot-id="${escapeHtml(shot.id)}" ${disabled || busy(job) ? "disabled" : ""}>${escapeHtml(label)} <small>${escapeHtml(money(state.costs?.[kind], lang))}</small></button>`;
+  const button = (kind, label, job, variant = "") => `<button type="button" class="button-secondary small-button" data-generate="${kind}"${variant ? ` data-variant="${variant}"` : ""} data-shot-id="${escapeHtml(shot.id)}" ${disabled || busy(job) ? "disabled" : ""}>${escapeHtml(label)} <small>${escapeHtml(money(state.costs?.[kind], lang))}</small></button>`;
+  const useButton = (job, current) => job?.status === "ready" && safeHttps(job.result_url) && job.result_url !== current ? `<button type="button" class="button-secondary small-button" data-apply-generation="${escapeHtml(job.id)}">${escapeHtml(fr ? "Mettre sur le plan" : "Use on this shot")}</button>` : "";
   return `<div class="gen-shot" data-shot-generation="${escapeHtml(shot.id)}"><strong>${escapeHtml(fr ? "Génération IA" : "AI generation")}</strong>
-    <div class="gen-actions">${button("image", fr ? (shot.imageReference ? "Regénérer l’image" : "Générer l’image") : (shot.imageReference ? "Regenerate image" : "Generate image"), imageJob)}${button("video", fr ? "Générer la vidéo" : "Generate video", videoJob)}</div>
+    <div class="gen-actions">${button("image", fr ? (shot.imageReference ? "Regénérer l’image" : "Générer l’image") : (shot.imageReference ? "Regenerate image" : "Generate image"), imageJob)}${button("image", fr ? (shot.imageBwReference ? "Regénérer noir et blanc" : "Générer noir et blanc") : (shot.imageBwReference ? "Regenerate black and white" : "Generate black and white"), bwJob, "bw")}${button("video", fr ? "Générer la vidéo" : "Generate video", videoJob)}</div>
     ${!saved ? `<small class="gen-hint">${escapeHtml(fr ? "Enregistre le storyboard pour générer ce plan." : "Save the storyboard to generate this shot.")}</small>` : ""}
-    ${imageJob ? `<div class="gen-line">${escapeHtml(fr ? "Image" : "Image")} · ${statusLine(imageJob, lang)} ${mediaPreview(imageJob, "image", lang)}${imageJob.status === "ready" && safeHttps(imageJob.result_url) && imageJob.result_url !== shot.imageReference ? `<button type="button" class="button-secondary small-button" data-apply-generation="${escapeHtml(imageJob.id)}">${escapeHtml(fr ? "Mettre sur le plan" : "Use on this shot")}</button>` : ""}</div>` : ""}
+    ${imageJob ? `<div class="gen-line">${escapeHtml(fr ? "Image" : "Image")} · ${statusLine(imageJob, lang)} ${mediaPreview(imageJob, "image", lang)}${useButton(imageJob, shot.imageReference)}</div>` : ""}
+    ${bwJob ? `<div class="gen-line">${escapeHtml(fr ? "Noir et blanc" : "Black and white")} · ${statusLine(bwJob, lang)} ${mediaPreview(bwJob, "image", lang)}${useButton(bwJob, shot.imageBwReference)}</div>` : ""}
     ${videoJob ? `<div class="gen-line">${escapeHtml(fr ? "Vidéo" : "Video")} · ${statusLine(videoJob, lang)}${shot.imageReference ? "" : ` <small>${escapeHtml(fr ? "(sans image de départ)" : "(no starting image)")}</small>`}</div>${mediaPreview(videoJob, "video", lang)}` : ""}
   </div>`;
 }
