@@ -89,8 +89,11 @@ test("prompts and request bodies follow the current Gemini media APIs", () => {
   assert.equal(video.input[0].type, "image");
   assert.equal(video.input[1].text, "p");
   assert.equal(interactionBody("music", "lyria-3-clip-preview", "p").response_format, undefined);
-  assert.deepEqual(findMediaBlock({ id: "x", status: "completed", steps: [{ type: "thought" }, { type: "model_output", content: [{ type: "text", text: "paroles" }, { type: "audio", data: "QUJD", mime_type: "audio/mpeg" }] }] }), { type: "audio", data: "QUJD", uri: null, mimeType: "audio/mpeg" });
-  assert.equal(findMediaBlock({ steps: [{ content: [{ type: "text", text: "rien" }] }] }), null);
+  assert.deepEqual(findMediaBlock({ id: "x", status: "completed", steps: [{ type: "thought" }, { type: "model_output", content: [{ type: "text", text: "paroles" }, { type: "audio", data: "QUJD", mime_type: "audio/mpeg" }] }] }, "music"), { type: "audio", data: "QUJD", uri: null, mimeType: "audio/mpeg" });
+  assert.equal(findMediaBlock({ steps: [{ content: [{ type: "text", text: "rien" }] }] }, "image"), null);
+  const echoed = { steps: [{ type: "user_input", content: [{ type: "image", data: "UE5H", mime_type: "image/png" }, { type: "text", text: "prompt" }] }, { type: "model_output", content: [{ type: "video", uri: "https://example.test/files/v1", mime_type: "video/mp4" }] }] };
+  assert.deepEqual(findMediaBlock(echoed, "video"), { type: "video", data: null, uri: "https://example.test/files/v1", mimeType: "video/mp4" });
+  assert.equal(findMediaBlock({ steps: [{ content: [{ type: "image", data: "UE5H", mime_type: "image/png" }] }] }, "video"), null, "a video job never keeps the echoed starting image");
 });
 
 test("an image job runs in background at Google, then lands in the media library and on the shot", async () => {

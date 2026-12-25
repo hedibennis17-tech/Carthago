@@ -57,25 +57,32 @@ function googleError(payload, key) {
 }
 
 // Finds the first generated media block (image, video or audio) anywhere in an interaction.
-export function findMediaBlock(value, depth = 0) {
-  if (!value || typeof value !== "object" || depth > 8) return null;
+const MEDIA_TYPE_FOR_KIND = { image: "image", video: "video", music: "audio" };
+
+function collectMediaBlocks(value, depth, found) {
+  if (!value || typeof value !== "object" || depth > 8) return found;
   if (Array.isArray(value)) {
-    for (const item of value) {
-      const found = findMediaBlock(item, depth + 1);
-      if (found) return found;
-    }
-    return null;
+    for (const item of value) collectMediaBlocks(item, depth + 1, found);
+    return found;
   }
   if (["image", "video", "audio"].includes(value.type) && (typeof value.data === "string" || typeof value.uri === "string")) {
-    return { type: value.type, data: value.data || null, uri: value.uri || null, mimeType: value.mime_type || value.mimeType || null };
+    found.push({ type: value.type, data: value.data || null, uri: value.uri || null, mimeType: value.mime_type || value.mimeType || null });
+    return found;
   }
   for (const key of ["steps", "outputs", "content", "output_image", "output_video", "output_audio", "output"]) {
-    if (value[key]) {
-      const found = findMediaBlock(value[key], depth + 1);
-      if (found) return found;
-    }
+    if (value[key]) collectMediaBlocks(value[key], depth + 1, found);
   }
-  return null;
+  return found;
+}
+
+// Google can echo the input (for example the starting image of a video) before the
+// model's output, so only a block of the type the job asked for counts, and the last
+// one wins because outputs come after inputs.
+export function findMediaBlock(value, kind) {
+  const blocks = collectMediaBlocks(value, 0, []);
+  const wanted = MEDIA_TYPE_FOR_KIND[kind];
+  const matching = wanted ? blocks.filter((block) => block.type === wanted || (block.mimeType || "").startsWith(`${wanted}/`)) : blocks;
+  return matching.length ? matching[matching.length - 1] : null;
 }
 
 function extensionFor(mimeType, kind) {
@@ -221,7 +228,7 @@ async function finishJob(db, job, interaction, { key, fetchImpl, putImpl, makeMe
   const claimed = await db`UPDATE carthago.generation_jobs SET status = 'saving', updated_at = now() WHERE id = ${job.id} AND status = 'running' RETURNING id`;
   if (!claimed.length) return;
   try {
-    const block = findMediaBlock(interaction);
+    const block = findMediaBlock(interaction, job.kind);
     if (!block) throw fail("Gemini a terminé sans renvoyer de média.", 502);
     const buffer = await downloadMedia(block, key, fetchImpl);
     if (!buffer.length || buffer.length > MAX_MEDIA_BYTES) throw fail("Média généré vide ou trop volumineux.", 502);
@@ -256,7 +263,7 @@ async function pollJobs(db, jobs, options) {
       continue;
     }
     const status = String(payload.status || "");
-    if (status === "completed" || (!status && findMediaBlock(payload))) await finishJob(db, job, payload, options);
+    if (status === "completed" || (!status && findMediaBlock(payload, job.kind))) await finishJob(db, job, payload, options);
     else if (["failed", "cancelled", "requires_action"].includes(status)) {
       const message = `Génération ${status === "cancelled" ? "annulée" : "échouée"} chez Google${googleError(payload, options.key) ? ` : ${googleError(payload, options.key)}` : "."}`;
       await db`UPDATE carthago.generation_jobs SET status = 'failed', error = ${message}, updated_at = now(), completed_at = now() WHERE id = ${job.id} AND status = 'running'`;
