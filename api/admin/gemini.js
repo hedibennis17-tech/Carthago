@@ -6,6 +6,11 @@ export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash";
 const MODEL_PATTERN = /^[a-z0-9][a-z0-9.\-]{1,80}$/;
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 const TIMEOUT_MS = 55_000;
+export const GENERATION_CONFIGS = [
+  { temperature: 0.2, responseMimeType: "application/json" },
+  { temperature: 0.2, responseFormat: { text: { mimeType: "application/json" } } },
+  { temperature: 0.2 },
+];
 
 export function geminiConfig(env = process.env) {
   const key = String(env.GEMINI_API_KEY || "").trim();
@@ -25,12 +30,18 @@ function extractText(payload) {
   return parts.map((part) => (typeof part?.text === "string" ? part.text : "")).join("").trim();
 }
 
-function upstreamError(status, payload) {
-  if (status === 400 && /API key/i.test(String(payload?.error?.message || ""))) return { status: 502, error: "Clé Gemini refusée par Google. Vérifie GEMINI_API_KEY dans Vercel." };
+function googleMessage(payload, key) {
+  const message = String(payload?.error?.message || "").replace(/\s+/g, " ").trim().slice(0, 240);
+  return key ? message.split(key).join("[clé]") : message;
+}
+
+function upstreamError(status, payload, key = "") {
+  const detail = googleMessage(payload, key);
+  if (status === 400 && /API key/i.test(detail)) return { status: 502, error: "Clé Gemini refusée par Google. Vérifie GEMINI_API_KEY dans Vercel." };
   if (status === 401 || status === 403) return { status: 502, error: "Clé Gemini refusée par Google. Vérifie GEMINI_API_KEY dans Vercel." };
   if (status === 404) return { status: 502, error: "Modèle Gemini introuvable. Vérifie GEMINI_MODEL dans Vercel." };
   if (status === 429) return { status: 429, error: "Quota Gemini atteint. Réessaie plus tard." };
-  return { status: 502, error: `Gemini a répondu avec une erreur (${status}).` };
+  return { status: 502, error: `Gemini a répondu avec une erreur (${status})${detail ? ` : ${detail}` : "."}` };
 }
 
 export async function analyzeScript({ scriptTitle, episodeLabel, scriptText, allowedModuleIds }, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
@@ -49,23 +60,27 @@ export async function analyzeScript({ scriptTitle, episodeLabel, scriptText, all
   let response;
   let payload;
   try {
-    response = await fetchImpl(`${API_BASE}/${encodeURIComponent(config.model)}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": config.key },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.2, responseFormat: { text: { mimeType: "application/json" } } },
-      }),
-      signal: controller.signal,
-    });
-    payload = await response.json().catch(() => ({}));
+    // The JSON output option changed name across API versions; try the long-standing
+    // field first, then the newer one, then plain text (the prompt already asks for JSON).
+    for (const generationConfig of GENERATION_CONFIGS) {
+      response = await fetchImpl(`${API_BASE}/${encodeURIComponent(config.model)}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": config.key },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig }),
+        signal: controller.signal,
+      });
+      payload = await response.json().catch(() => ({}));
+      const retryable = response.status === 400 && !/API key/i.test(String(payload?.error?.message || "")) && /field|payload|json|mime|response_?format|responseMimeType|generation_?config/i.test(String(payload?.error?.message || ""));
+      if (!retryable) break;
+    }
   } catch (error) {
     return { status: 504, body: { error: error?.name === "AbortError" ? "Gemini n’a pas répondu à temps." : "Impossible de joindre Gemini." } };
   } finally {
     clearTimeout(timer);
   }
   if (!response.ok) {
-    const mapped = upstreamError(response.status, payload);
+    console.error("gemini upstream error", response.status, googleMessage(payload, config.key));
+    const mapped = upstreamError(response.status, payload, config.key);
     return { status: mapped.status, body: { error: mapped.error } };
   }
   const text = extractText(payload);
