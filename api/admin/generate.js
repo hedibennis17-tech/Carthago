@@ -6,6 +6,7 @@ import { resolveProject } from "../_lib/projects.js";
 import { assertCan, resolveAccess } from "../_lib/access.js";
 import { validateRecord } from "../_lib/validation.js";
 import { buildStoryboardImagePrompt } from "../../src/script-studio.js";
+import { applyImageStyle, normalizeImageStyle } from "../../src/image-styles.js";
 
 export const GENERATION_MIGRATION = "005_generation_jobs";
 export const INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
@@ -174,10 +175,35 @@ async function imageAsPart(url, fetchImpl) {
   return { type: "image", mime_type: type, data: buffer.toString("base64") };
 }
 
-export function interactionBody(kind, model, prompt, imagePart = null) {
-  if (kind === "image") return { model, input: prompt, background: true, response_format: { type: "image", mime_type: "image/png", aspect_ratio: "16:9", image_size: "1K" } };
+export function interactionBody(kind, model, prompt, imagePart = null, referenceParts = []) {
+  if (kind === "image") return { model, input: referenceParts.length ? [...referenceParts, { type: "text", text: prompt }] : prompt, background: true, response_format: { type: "image", mime_type: "image/png", aspect_ratio: "16:9", image_size: "1K" } };
   if (kind === "video") return { model, input: imagePart ? [imagePart, { type: "text", text: prompt }] : prompt, background: true, response_format: { type: "video", aspect_ratio: "16:9", resolution: "720p" } };
   return { model, input: prompt, background: true };
+}
+
+const foldWords = (value = "") => ` ${String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+
+// Character consistency: a character named in the shot whose record has an image in the
+// Médiathèque sends that image along, so the same face and costume come back each time.
+export async function characterReferences(db, projectId, shot, fetchImpl, limit = 3) {
+  const haystack = foldWords([shot?.visibleCharacters, shot?.visualDescription, shot?.sourceExcerpt].filter(Boolean).join(" "));
+  if (!haystack.trim()) return { parts: [], names: [] };
+  const rows = await db`SELECT r.id, r.payload->>'name' AS name, m.url FROM carthago.production_records r JOIN carthago.media_assets m ON m.record_id = r.id AND m.project_id = r.project_id
+    WHERE r.project_id = ${projectId} AND r.module_id = 'characters' AND m.kind = 'image' ORDER BY m.created_at DESC LIMIT 200`;
+  const seen = new Set();
+  const parts = [];
+  const names = [];
+  for (const row of rows) {
+    const name = foldWords(row.name);
+    if (name.trim().length < 3 || seen.has(row.id) || !haystack.includes(name)) continue;
+    seen.add(row.id);
+    const part = await imageAsPart(row.url, fetchImpl).catch(() => null);
+    if (!part) continue;
+    parts.push(part);
+    names.push(row.name);
+    if (parts.length >= limit) break;
+  }
+  return { parts, names };
 }
 
 async function startJob(db, { session, projectId, body, env, fetchImpl, makeId }) {
@@ -202,18 +228,21 @@ async function startJob(db, { session, projectId, body, env, fetchImpl, makeId }
     if (!shot) throw fail("Plan introuvable dans le storyboard enregistré. Enregistre le storyboard puis réessaie.");
     sceneNumber = Number(shot.sceneNumber) || null;
   }
-  const prompt = clean(body.prompt, MAX_PROMPT) || buildPrompt(kind, { shot, sceneShots, scriptTitle });
+  const style = normalizeImageStyle(body.style || shot?.imageStyle);
+  const references = kind === "image" ? await characterReferences(db, projectId, shot, fetchImpl).catch(() => ({ parts: [], names: [] })) : { parts: [], names: [] };
+  const basePrompt = clean(body.prompt, MAX_PROMPT) || buildPrompt(kind, { shot, sceneShots, scriptTitle });
+  const prompt = kind === "music" ? basePrompt : clean(applyImageStyle(basePrompt, style, { characterRefs: references.parts.length }), MAX_PROMPT);
   if (!prompt) throw fail("Prompt vide.");
   const model = generatorModel(kind, env);
   const imagePart = kind === "video" && shot?.imageReference ? await imageAsPart(shot.imageReference, fetchImpl).catch(() => null) : null;
   const id = makeId();
-  const options = { usedShotImage: Boolean(imagePart), aspectRatio: "16:9", ...(kind === "video" ? { resolution: "720p" } : {}), ...(kind === "image" ? { imageSize: "1K" } : {}) };
+  const options = { usedShotImage: Boolean(imagePart), aspectRatio: "16:9", ...(kind === "video" ? { resolution: "720p" } : {}), ...(kind === "image" ? { imageSize: "1K", characterRefs: references.names } : {}), ...(kind !== "music" ? { style } : {}) };
   await db`INSERT INTO carthago.generation_jobs (id,project_id,kind,episode_id,shot_id,scene_number,model,prompt,options,status,cost_estimate_usd,created_by)
     VALUES (${id},${projectId},${kind},${episodeId},${shot?.id || null},${sceneNumber},${model},${prompt},${JSON.stringify(options)}::jsonb,'queued',${GENERATORS[kind].cost},${session.email})`;
   let response;
   let payload;
   try {
-    response = await fetchImpl(INTERACTIONS_URL, { method: "POST", headers: googleHeaders(key), body: JSON.stringify(interactionBody(kind, model, prompt, imagePart)) });
+    response = await fetchImpl(INTERACTIONS_URL, { method: "POST", headers: googleHeaders(key), body: JSON.stringify(interactionBody(kind, model, prompt, imagePart, references.parts)) });
     payload = await response.json().catch(() => ({}));
   } catch {
     await db`UPDATE carthago.generation_jobs SET status = 'failed', error = 'Impossible de joindre Gemini.', updated_at = now(), completed_at = now() WHERE id = ${id}`;

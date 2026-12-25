@@ -1,3 +1,4 @@
+import { imageStyleById } from "./image-styles.js";
 const CAMERA_TERMS = [
   "TRÈS GROS PLAN", "TRES GROS PLAN", "GROS PLAN", "PLAN RAPPROCHÉ", "PLAN RAPPROCHE",
   "PLAN AMÉRICAIN", "PLAN AMERICAIN", "PLAN D'ENSEMBLE", "PLAN D’ENSEMBLE", "PLAN GÉNÉRAL", "PLAN GENERAL",
@@ -372,6 +373,7 @@ export function moveStoryboardShot(shots = [], index, direction) {
 
 export function buildStoryboardImagePrompt(shot = {}, { episodeLabel = "", scriptTitle = "" } = {}) {
   const lines = [
+    imageStyleById(shot.imageStyle).prompt,
     "Prévisualisation visuelle pour CARTHAGO ONE — fiction historique; l’image générée n’est pas une preuve historique.",
     scriptTitle ? `Épisode : ${scriptTitle}${episodeLabel ? ` (${episodeLabel})` : ""}` : (episodeLabel ? `Épisode : ${episodeLabel}` : ""),
     `Scène ${positiveInteger(shot.sceneNumber)} · plan ${positiveInteger(shot.shotNumber)}`,
@@ -401,7 +403,7 @@ const STORYBOARD_EXCHANGE_TEXT_FIELDS = [
   "cameraDirection", "cameraAngle", "cameraMovement", "lens", "visualDescription", "sourceExcerpt",
   "visibleCharacters", "costumes", "props", "set", "lighting", "mood", "sound", "imagePrompt",
   "imageReference", "imageAlt", "imageSource", "imageKind", "imageModel", "imageSeed",
-  "imageGeneratedAt", "imageLicense", "continuityNotes",
+  "imageGeneratedAt", "imageLicense", "continuityNotes", "imageStyle",
 ];
 
 export function createStoryboardExchange({ episodeId, episodeLabel = "", recordId = null, scriptTitle = "", shots = [], exportedAt = new Date().toISOString() } = {}) {

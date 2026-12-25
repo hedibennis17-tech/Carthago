@@ -181,3 +181,5 @@ body :is(.colab-card-heading span,.colab-coming-soon,.colab-history-heading span
 .storyboard-card .storyboard-card-actions .button-danger{background:transparent;color:#8a3a26;border:1px solid #c99a8a}
 .storyboard-card .storyboard-card-actions .button-danger:hover{background:#f6e6dc}
 .storyboard-image-preview img{display:block;width:100%;height:auto;max-height:320px;object-fit:cover;background:#e8e2d7}
+.storyboard-style-bar{display:flex;flex-wrap:wrap;align-items:end;gap:8px 12px;margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-left:3px solid #7a4fa8;background:#f7f3fb}.storyboard-style-bar .prod-field{min-width:200px;margin:0}.storyboard-style-bar small{flex:1 1 260px;color:#5b6869;font-size:12px}
+.storyboard-style-field{margin-top:8px}

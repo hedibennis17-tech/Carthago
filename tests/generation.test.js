@@ -210,3 +210,12 @@ test("a ready image that is not on its shot offers Mettre sur le plan", async ()
   assert.match(renderShotGeneration({ id: "s1", imageReference: "https://x.public.blob.vercel-storage.com/old.png" }, [job], { state }), /data-apply-generation="gen-1"/);
   assert.doesNotMatch(renderShotGeneration({ id: "s1", imageReference: job.result_url }, [job], { state }), /data-apply-generation/);
 });
+
+test("image styles go first in the prompt and replace any earlier style", async () => {
+  const { applyImageStyle, normalizeImageStyle } = await import("../src/image-styles.js");
+  const prompt = applyImageStyle("Style visuel : photographie réaliste.\nScène 2 · plan 1", "cartoon");
+  assert.match(prompt.split("\n")[0], /cartoon/);
+  assert.equal((prompt.match(/Style visuel/g) || []).length, 1);
+  assert.match(applyImageStyle("Scène 1", "sketch", { characterRefs: 2 }), /les 2 image\(s\) jointe\(s\)/);
+  assert.equal(normalizeImageStyle("inconnu"), "realistic");
+});
