@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual, scryptSync } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual, scryptSync } from "node:crypto";
 
 const COOKIE = "carthago_admin_session";
 const MAX_AGE = 60 * 60 * 8;
@@ -60,8 +60,8 @@ export function getSession(req) {
   } catch { return null; }
 }
 
-export function setSession(res, email) {
-  const payload = Buffer.from(JSON.stringify({ email, exp: Date.now() + MAX_AGE * 1000 })).toString("base64url");
+export function setSession(res, email, kind = "admin") {
+  const payload = Buffer.from(JSON.stringify({ email, kind: kind === "member" ? "member" : "admin", exp: Date.now() + MAX_AGE * 1000 })).toString("base64url");
   res.setHeader("Set-Cookie", `${COOKIE}=${encodeURIComponent(`${payload}.${sign(payload)}`)}; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=${MAX_AGE}`);
 }
 
@@ -87,11 +87,51 @@ export function verifyAdminPassword(password) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export function requireSession(req, res) {
+export function adminEmail() {
+  return String(process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+}
+
+export function isAdminSession(session) {
+  return Boolean(session) && session.kind !== "member" && Boolean(adminEmail()) && String(session.email || "").toLowerCase() === adminEmail();
+}
+
+// By default only the environment administrator passes. Endpoints that check a
+// member's project role themselves opt in with { allowMembers: true }.
+export function requireSession(req, res, { allowMembers = false } = {}) {
   const session = getSession(req);
   if (!session) {
     json(res, 401, { error: "Authentification requise." });
     return null;
   }
-  return session;
+  if (session.kind === "member") {
+    if (!allowMembers) {
+      json(res, 403, { error: "Cette action est réservée à l’administrateur du studio." });
+      return null;
+    }
+    return { ...session, email: String(session.email).toLowerCase(), kind: "member" };
+  }
+  if (!isAdminSession(session)) {
+    json(res, 401, { error: "Authentification requise." });
+    return null;
+  }
+  return { ...session, kind: "admin" };
+}
+
+export const MEMBER_PASSWORD_MIN = 10;
+
+export function hashMemberPassword(password, salt = randomBytes(16).toString("hex")) {
+  const value = String(password || "");
+  if (value.length < MEMBER_PASSWORD_MIN || value.length > 200) {
+    const error = new Error(`Le mot de passe doit contenir entre ${MEMBER_PASSWORD_MIN} et 200 caractères.`);
+    error.status = 400;
+    throw error;
+  }
+  return { salt, hash: scryptSync(value, salt, 64).toString("hex") };
+}
+
+export function verifyMemberPassword(password, salt, expected) {
+  if (!password || !salt || !expected) return false;
+  const actual = scryptSync(String(password), salt, 64);
+  const wanted = Buffer.from(String(expected), "hex");
+  return actual.length === wanted.length && timingSafeEqual(actual, wanted);
 }

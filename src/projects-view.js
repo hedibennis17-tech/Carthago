@@ -1,5 +1,14 @@
 import { ASPECT_RATIOS, FRAME_RATES, LANGUAGES, MASTER_SPACES, PROJECT_TYPES, SCRIPT_FORMATS } from "./project-setup.js";
 import { CAPABILITIES, CAPABILITY_STATES } from "./capabilities.js";
+import { MODULES } from "./production-data.js";
+
+export const MEMBER_ROLE_LABELS = {
+  owner: { fr: "Propriétaire", en: "Owner" },
+  admin: { fr: "Admin du projet", en: "Project admin" },
+  editor: { fr: "Éditeur", en: "Editor" },
+  department: { fr: "Département", en: "Department" },
+  viewer: { fr: "Lecture seule", en: "Read only" },
+};
 
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 const pick = (value, lang) => value?.[lang] || value?.fr || "";
@@ -72,12 +81,44 @@ export function describeSetupPreview(type, { seasons = 1, episodesPerSeason = 1 
   return `${parts.join(fr ? ", " : ", ")}${fr ? ", plus les espaces maîtres partagés :" : ", plus the shared master spaces:"}`;
 }
 
-export function renderProjectsPage({ projects = [], activeProjectId, projectsSupported = false, lang = "fr" } = {}) {
+function membersPanel({ members = null, membersSupported = false, invite = null, lang }) {
+  const fr = lang === "fr";
+  if (!membersSupported) return `<section class="dashboard-panel project-members"><h2 class="section-title">${escapeHtml(fr ? "Membres du projet" : "Project members")}</h2><p class="project-disabled-note">${escapeHtml(fr ? "Les invitations seront disponibles une fois la migration 004 appliquée à la base Neon." : "Invitations become available once migration 004 is applied to the Neon database.")}</p></section>`;
+  const rows = Array.isArray(members) ? members.map((member) => {
+    const role = pick(MEMBER_ROLE_LABELS[member.role], lang) || member.role;
+    const departments = (member.departments || []).map((id) => pick(MODULES.find((module) => module.id === id)?.label, lang) || id).join(", ");
+    const state = !member.active ? (fr ? "Accès retiré" : "Access removed") : member.has_password ? (fr ? "Compte actif" : "Active account") : member.invite_expires_at ? (fr ? "Invitation envoyée" : "Invitation pending") : (fr ? "Sans invitation valide" : "No valid invitation");
+    const actions = member.role === "owner" || !member.active ? "" : `<button type="button" class="button-secondary small-button" data-member-reinvite="${escapeHtml(member.email)}" data-member-role="${escapeHtml(member.role)}" data-member-departments="${escapeHtml((member.departments || []).join(","))}">${escapeHtml(fr ? "Nouveau lien" : "New link")}</button><button type="button" class="button-danger small-button" data-member-revoke="${escapeHtml(member.email)}">${escapeHtml(fr ? "Retirer" : "Remove")}</button>`;
+    return `<tr><td>${escapeHtml(member.email)}</td><td>${escapeHtml(role)}${departments ? `<small>${escapeHtml(departments)}</small>` : ""}</td><td>${escapeHtml(state)}</td><td class="member-actions">${actions}</td></tr>`;
+  }).join("") : "";
+  const departmentBoxes = MODULES.map((module) => `<label class="member-department"><input type="checkbox" name="departments" value="${escapeHtml(module.id)}"/><span>${escapeHtml(pick(module.label, lang))}</span></label>`).join("");
+  const roleOptions = ["editor", "department", "viewer", "admin"].map((role) => `<option value="${role}">${escapeHtml(pick(MEMBER_ROLE_LABELS[role], lang))}</option>`).join("");
+  const inviteBox = invite ? `<div class="member-invite-link" role="status"><strong>${escapeHtml(fr ? `Lien d’invitation pour ${invite.email}` : `Invitation link for ${invite.email}`)}</strong><p>${escapeHtml(fr ? "Envoie ce lien toi-même à la personne. Il marche une seule fois, pendant 7 jours. Il ne sera plus affiché après." : "Send this link to the person yourself. It works once, for 7 days. It will not be shown again.")}</p><div class="member-invite-copy"><input readonly value="${escapeHtml(invite.url)}" data-member-invite-url aria-label="${escapeHtml(fr ? "Lien d’invitation" : "Invitation link")}"/><button type="button" class="button-primary small-button" data-member-copy>${escapeHtml(fr ? "Copier" : "Copy")}</button></div></div>` : "";
+  return `<section class="dashboard-panel project-members"><h2 class="section-title">${escapeHtml(fr ? "Membres du projet" : "Project members")}</h2>
+    <p class="record-summary">${escapeHtml(fr ? "Chaque membre a son propre mot de passe et ne voit que les projets où il est invité. Éditeur : modifie toutes les fiches. Département : modifie seulement les rubriques cochées. Lecture seule : consulte." : "Each member has their own password and only sees the projects they are invited to. Editor: edits all records. Department: edits only the ticked sections. Read only: views.")}</p>
+    ${inviteBox}
+    ${rows ? `<div class="capability-table-wrap"><table class="member-table"><thead><tr><th>${escapeHtml(fr ? "Courriel" : "Email")}</th><th>${escapeHtml(fr ? "Rôle" : "Role")}</th><th>${escapeHtml(fr ? "État" : "Status")}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="record-summary">${escapeHtml(members === null ? (fr ? "Chargement des membres…" : "Loading members…") : (fr ? "Aucun membre invité pour l’instant." : "No member invited yet."))}</p>`}
+    <form class="member-form" data-member-form><div class="project-fields">
+      <label class="prod-field"><span>${escapeHtml(fr ? "Courriel *" : "Email *")}</span><input name="email" type="email" required maxlength="254" autocomplete="off"/></label>
+      <label class="prod-field"><span>${escapeHtml(fr ? "Rôle" : "Role")}</span><select name="role" data-member-role-select>${roleOptions}</select></label>
+      <fieldset class="prod-field wide member-departments" data-member-departments-field hidden><legend>${escapeHtml(fr ? "Rubriques que ce département peut modifier" : "Sections this department can edit")}</legend><div>${departmentBoxes}</div></fieldset>
+    </div><button type="submit" class="button-primary">${escapeHtml(fr ? "Inviter et créer le lien" : "Invite and create the link")}</button></form>
+  </section>`;
+}
+
+export function readMemberForm(form) {
+  const data = new FormData(form);
+  return { email: String(data.get("email") || ""), role: String(data.get("role") || ""), departments: data.getAll("departments").map(String) };
+}
+
+export function renderProjectsPage({ projects = [], activeProjectId, projectsSupported = false, lang = "fr", canCreate = true, canManageMembers = false, members = null, membersSupported = false, invite = null, roleLabel = "" } = {}) {
   const fr = lang === "fr";
   return `<div class="page-head"><div><div class="page-kicker">STUDIO · ${escapeHtml(fr ? "PROJETS" : "PROJECTS")}</div><h1 class="page-title">${escapeHtml(fr ? "Projets" : "Projects")}</h1><p class="page-description">${escapeHtml(fr ? "Chaque film ou série a ses propres fiches, scénarios, storyboards et réglages. Le catalogue, la distribution, le planning et le budget sont partagés entre les épisodes d’un même projet." : "Each film or series has its own records, scripts, storyboards and settings. Catalogue, cast, schedule and budget are shared across the episodes of one project.")}</p></div></div>
     ${projectsSupported ? "" : `<section class="google-services-notice" role="note"><strong>${escapeHtml(fr ? "Mode projet unique" : "Single-project mode")}</strong><p>${escapeHtml(fr ? "La base n’a pas encore la migration 003 : seul CARTHAGO ONE est disponible, et tout fonctionne comme avant." : "The database does not have migration 003 yet: only CARTHAGO ONE is available and everything works as before.")}</p></section>`}
+    ${roleLabel ? `<p class="member-role-note">${escapeHtml(fr ? `Ton rôle sur le projet actif : ${roleLabel}` : `Your role on the active project: ${roleLabel}`)}</p>` : ""}
     <section class="project-list" aria-label="${escapeHtml(fr ? "Projets" : "Projects")}">${projectCards(projects, activeProjectId, lang)}</section>
-    <section class="dashboard-panel project-new"><h2 class="section-title">${escapeHtml(fr ? "Nouveau projet cinéma ou télé" : "New film or TV project")}</h2>${setupForm(lang, projectsSupported)}</section>
+    ${canManageMembers ? membersPanel({ members, membersSupported, invite, lang }) : ""}
+    ${canCreate ? `<section class="dashboard-panel project-new"><h2 class="section-title">${escapeHtml(fr ? "Nouveau projet cinéma ou télé" : "New film or TV project")}</h2>${setupForm(lang, projectsSupported)}</section>` : ""}
     ${capabilityTable(lang)}`;
 }
 

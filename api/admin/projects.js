@@ -3,7 +3,8 @@ import { json, originAllowed, readJson, requireSession } from "../_lib/security.
 import { projectsSupported } from "../_lib/projects.js";
 import { validateRecord } from "../_lib/validation.js";
 import { buildProjectSkeleton, DEFAULT_PROJECT_ID, uniqueProjectId } from "../../src/project-setup.js";
-import { can, roleForSession } from "../../src/roles.js";
+import { can } from "../../src/roles.js";
+import { membersSupported } from "../_lib/access.js";
 
 const DEFAULT_ROW = { id: DEFAULT_PROJECT_ID, name: "CARTHAGO ONE", kind: "series", description: "Trilogie des guerres puniques", status: "active", settings: {} };
 
@@ -12,23 +13,29 @@ export default async function handler(req, res) {
 }
 
 export async function handleProjects(req, res, makeDb) {
-  const session = requireSession(req, res);
+  const session = requireSession(req, res, { allowMembers: true });
   if (!session) return;
   if (!originAllowed(req)) return json(res, 403, { error: "Origine non autorisée." });
   if (!process.env.DATABASE_URL) return json(res, 503, { error: "DATABASE_URL n’est pas configurée." });
-  const role = roleForSession(session);
+  const role = session.kind === "member" ? null : "owner";
   try {
     const db = makeDb();
     const supported = await projectsSupported(db);
 
     if (req.method === "GET") {
-      if (!supported) return json(res, 200, { projectsSupported: false, projects: [DEFAULT_ROW], role });
-      const projects = await db`SELECT id,name,kind,description,status,settings,created_at,updated_at FROM carthago.projects WHERE status = 'active' ORDER BY created_at, id`;
-      return json(res, 200, { projectsSupported: true, projects, role });
+      const members = supported && await membersSupported(db);
+      if (session.kind === "member") {
+        if (!supported) return json(res, 403, { error: "Accès membre indisponible sur cette base." });
+        const projects = await db`SELECT p.id,p.name,p.kind,p.description,p.status,p.settings,p.created_at,p.updated_at,m.role,m.departments FROM carthago.projects p JOIN carthago.project_members m ON m.project_id = p.id WHERE p.status = 'active' AND m.active AND m.email = ${session.email} ORDER BY p.created_at, p.id`;
+        return json(res, 200, { projectsSupported: true, membersSupported: members, projects, role: null, kind: "member" });
+      }
+      if (!supported) return json(res, 200, { projectsSupported: false, membersSupported: false, projects: [{ ...DEFAULT_ROW, role: "owner" }], role, kind: "admin" });
+      const projects = await db`SELECT id,name,kind,description,status,settings,created_at,updated_at,'owner'::text AS role FROM carthago.projects WHERE status = 'active' ORDER BY created_at, id`;
+      return json(res, 200, { projectsSupported: true, membersSupported: members, projects, role, kind: "admin" });
     }
 
     if (req.method === "POST") {
-      if (!can(role, "project.create")) return json(res, 403, { error: "Ton rôle ne permet pas de créer un projet." });
+      if (session.kind === "member" || !can(role, "project.create")) return json(res, 403, { error: "Seul l’administrateur du studio peut créer un projet." });
       if (!supported) return json(res, 409, { error: "La création de projet demande la migration 003, qui n’est pas encore appliquée à la base." });
       const body = await readJson(req);
       const existing = await db`SELECT id FROM carthago.projects`;

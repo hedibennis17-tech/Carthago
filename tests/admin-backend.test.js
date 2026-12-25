@@ -15,6 +15,8 @@ import episodeStoryDiagnosticHandler from "../api/admin/episode-story-diagnostic
 import publicRecordsHandler from "../api/public/records.js";
 import sessionHandler from "../api/auth/session.js";
 
+process.env.ADMIN_EMAIL ||= "admin@example.test";
+
 function mockResponse() {
   return {
     headers: {}, statusCode: 200, body: "",

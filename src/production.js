@@ -20,7 +20,10 @@ import { describeSetupPreview, readSetupForm, renderProjectsPage } from "./proje
 import { upload } from "@vercel/blob/client";
 import { compareEpisodeRecords, sortRecordsBySeries } from "./record-order.js";
 import { addStoryboardScene, addStoryboardShot, buildStoryboardImagePrompt, createStoryboardExchange, createGeminiManualPrompt, deleteStoryboardShot, duplicateStoryboardShot, moveStoryboardShot, parseStoryboardExchange, parseGeminiManualResponse, parseScript, parseJsonArray, syncStoryboardAnalysis } from "./script-studio.js";
-import { createRemoteRelation, geminiAnalyzeScript, geminiStatus, listRemoteRelations } from "./admin-api.js";
+import { acceptInvite, addMedia, createRemoteRelation, deleteMedia, geminiAnalyzeScript, geminiStatus, inviteMember, listMedia, listMembers, listRemoteRelations, readInvite, revokeMember } from "./admin-api.js";
+import { can } from "./roles.js";
+import { MEMBER_ROLE_LABELS, readMemberForm } from "./projects-view.js";
+import { readMediaForm, renderMediaPage } from "./media-view.js";
 import { filterGoogleServices, renderGoogleServicesCards } from "./google-services-view.js";
 import { appendColabHistory, COLAB_HISTORY_MAX_ITEMS, createColabNotebook, createColabTaskPackage, loadColabHistory, parseColabResultPackage, saveColabHistory } from "./colab-lab.js";
 import { renderColabLab } from "./colab-lab-view.js";
@@ -140,6 +143,15 @@ let activeProjectId = readActiveProject(localStorage, window.location.search);
 let projects = [DEFAULT_PROJECT];
 let projectsSupported = false;
 let geminiLive = null;
+let sessionKind = "admin";
+let sessionEmail = "";
+let membersSupported = false;
+let projectMembers = null;
+let lastInvite = null;
+let mediaItems = null;
+let mediaError = "";
+let mediaFilters = { origin: "all", kind: "all", query: "" };
+let pendingInviteToken = new URLSearchParams(window.location.search).get("invite") || "";
 let geminiRunning = false;
 setApiProject(activeProjectId);
 const studioStorage = () => projectStorage(localStorage, activeProjectId);
@@ -268,11 +280,29 @@ function moduleCount(moduleId, scope = currentScope) {
   return getScopedRecords(store, moduleId, scope).length;
 }
 
+function activeRole() {
+  if (sessionKind !== "member") return "owner";
+  return projects.find((item) => item.id === activeProjectId)?.role || "viewer";
+}
+
+function activeDepartments() {
+  return projects.find((item) => item.id === activeProjectId)?.departments || [];
+}
+
+function allowed(action, moduleId = null) {
+  return can(activeRole(), action, { department: moduleId, departments: activeDepartments() });
+}
+
+function sessionLabel() {
+  if (sessionKind !== "member") return TEXT.adminSession;
+  return t(`Membre · ${optionLabel(MEMBER_ROLE_LABELS[activeRole()])}`, `Member · ${optionLabel(MEMBER_ROLE_LABELS[activeRole()])}`);
+}
+
 function renderNav() {
-  const rows = [{ id: "dashboard", label: { fr: TEXT.dashboard, en: TEXT.dashboard }, count: null }, { id: "projects", label: { fr: "Projets", en: "Projects" }, count: null }, ...MODULES, { id: "google_services", label: { fr: TEXT.googleServices, en: TEXT.googleServices }, count: null }];
+  const rows = [{ id: "dashboard", label: { fr: TEXT.dashboard, en: TEXT.dashboard }, count: null }, { id: "projects", label: { fr: "Projets", en: "Projects" }, count: null }, { id: "media", label: { fr: "Médiathèque", en: "Media library" }, count: null }, ...MODULES, { id: "google_services", label: { fr: TEXT.googleServices, en: TEXT.googleServices }, count: null }];
   moduleNav.innerHTML = rows.map((item, index) => {
     const label = item.id === "dashboard" ? TEXT.dashboard : optionLabel(item.label);
-    const count = item.id === "dashboard" || item.id === "google_services" ? null : item.id === "projects" ? projects.length : moduleCount(item.id);
+    const count = item.id === "dashboard" || item.id === "google_services" ? null : item.id === "projects" ? projects.length : item.id === "media" ? (Array.isArray(mediaItems) ? mediaItems.length : null) : moduleCount(item.id);
     return `<button type="button" data-module="${escapeHtml(item.id)}" aria-current="${currentModule === item.id ? "page" : "false"}"><span class="nav-number">${String(index).padStart(2, "0")}</span><span>${escapeHtml(label)}</span>${count === null ? "" : `<span class="nav-count">${count}</span>`}</button>`;
   }).join("");
 }
@@ -301,7 +331,7 @@ function renderDashboard() {
   const recentMarkup = recent.length ? `<div class="recent-list">${recent.map(({ item, record }) => `<div class="recent-item"><strong>${escapeHtml(moduleTitle(item, record))}</strong><span>${escapeHtml(optionLabel(item.label))} · ${escapeHtml(TEXT.scopeLabel(record.series || "shared"))}</span></div>`).join("")}</div>` : `<p class="record-summary">${escapeHtml(TEXT.noRecent)}</p>`;
 
   mainContent.innerHTML = `
-    <div class="page-head"><div><div class="page-kicker">${escapeHtml(activeProjectName())} · ${escapeHtml(t("CENTRE DE PRODUCTION", "PRODUCTION DESK"))}</div><h1 class="page-title">${escapeHtml(TEXT.dashboard)}</h1><p class="page-description">${escapeHtml(TEXT.dashboardDescription)}</p></div><span class="draft-pill">${escapeHtml(TEXT.adminSession)}</span></div>
+    <div class="page-head"><div><div class="page-kicker">${escapeHtml(activeProjectName())} · ${escapeHtml(t("CENTRE DE PRODUCTION", "PRODUCTION DESK"))}</div><h1 class="page-title">${escapeHtml(TEXT.dashboard)}</h1><p class="page-description">${escapeHtml(TEXT.dashboardDescription)}</p></div><span class="draft-pill">${escapeHtml(sessionLabel())}</span></div>
     <section class="dash-kpis" aria-label="${escapeHtml(t("Indicateurs du projet", "Project indicators"))}">
       <div class="kpi-card"><span class="kpi-value">${seriesData.length}</span><span class="kpi-label">${escapeHtml(TEXT.seriesPlural)}</span></div>
       <div class="kpi-card"><span class="kpi-value">${totalEpisodes}</span><span class="kpi-label">${escapeHtml(TEXT.totalEpisodes)}</span></div>
@@ -334,15 +364,21 @@ async function refreshProjects() {
   try {
     const result = await listProjects();
     projectsSupported = Boolean(result.projectsSupported);
+    membersSupported = Boolean(result.membersSupported);
+    if (result.kind === "member") sessionKind = "member";
     projects = Array.isArray(result.projects) && result.projects.length ? result.projects : [DEFAULT_PROJECT];
-  } catch {
+    if (sessionKind === "member" && !(result.projects || []).length) throw Object.assign(new Error(t("Ton accès n’est rattaché à aucun projet actif. Demande une nouvelle invitation.", "Your access is not linked to any active project. Ask for a new invitation.")), { fatal: true });
+  } catch (error) {
+    if (error?.fatal || sessionKind === "member") throw error;
     projectsSupported = false;
     projects = [DEFAULT_PROJECT];
   }
   if (!projects.some((item) => item.id === activeProjectId)) {
-    activeProjectId = writeActiveProject(localStorage, DEFAULT_PROJECT.id);
+    activeProjectId = writeActiveProject(localStorage, projects[0]?.id || DEFAULT_PROJECT.id);
     setApiProject(activeProjectId);
   }
+  const importLabel = $("#import-file")?.closest("label");
+  if (importLabel) importLabel.hidden = sessionKind === "member";
 }
 
 function renderScopeOptions() {
@@ -358,8 +394,119 @@ function renderScopeOptions() {
 }
 
 function renderProjects() {
-  mainContent.innerHTML = renderProjectsPage({ projects, activeProjectId, projectsSupported, lang });
+  const canManageMembers = projectsSupported && allowed("members.manage");
+  mainContent.innerHTML = renderProjectsPage({ projects, activeProjectId, projectsSupported, lang, canCreate: sessionKind !== "member", canManageMembers, members: projectMembers, membersSupported, invite: lastInvite, roleLabel: sessionKind === "member" ? optionLabel(MEMBER_ROLE_LABELS[activeRole()]) : "" });
   updateProjectPreview();
+  updateMemberFormFields();
+  if (canManageMembers && membersSupported && projectMembers === null) refreshMembers();
+}
+
+function updateMemberFormFields() {
+  const form = $("[data-member-form]", mainContent);
+  if (!form) return;
+  const field = $("[data-member-departments-field]", form);
+  if (field) field.hidden = form.elements.role.value !== "department";
+}
+
+async function refreshMembers() {
+  try {
+    const result = await listMembers();
+    projectMembers = result.members || [];
+  } catch (error) {
+    projectMembers = [];
+    showToast(error.message, true);
+  }
+  if (currentModule === "projects") renderProjects();
+}
+
+async function submitMember(member) {
+  try {
+    const result = await inviteMember(member);
+    lastInvite = { email: result.member.email, url: new URL(result.invitePath, window.location.origin).toString() };
+    projectMembers = null;
+    showToast(t(`Invitation prête pour ${result.member.email}.`, `Invitation ready for ${result.member.email}.`));
+    await refreshMembers();
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function removeMember(email) {
+  if (!window.confirm(t(`Retirer l’accès de ${email} à ce projet ?`, `Remove ${email}’s access to this project?`))) return;
+  try {
+    await revokeMember(email);
+    showToast(t(`Accès retiré pour ${email}.`, `Access removed for ${email}.`));
+    projectMembers = null;
+    await refreshMembers();
+  } catch (error) { showToast(error.message, true); }
+}
+
+function mediaRecordTitle(moduleId, recordId) {
+  const definition = getModule(moduleId);
+  const record = definition ? (store.records[moduleId] || []).find((item) => item.id === recordId) : null;
+  return record ? moduleTitle(definition, record) : "";
+}
+
+function renderMedia() {
+  mainContent.innerHTML = renderMediaPage({ media: mediaItems, error: mediaError, projectName: activeProjectName(), lang, filters: mediaFilters, records: store.records, recordTitle: mediaRecordTitle, canWrite: projectsSupported && MODULES.some(({ id }) => allowed("records.write", id)), canDelete: allowed("records.delete"), supported: projectsSupported });
+  updateMediaFormFields();
+  if (projectsSupported && mediaItems === null && !mediaError) refreshMedia();
+}
+
+function updateMediaFormFields() {
+  const form = $("[data-media-form]", mainContent);
+  if (!form) return;
+  const ai = ["ai-generated", "flow-handoff"].includes(form.elements.origin.value);
+  form.querySelectorAll("[data-media-ai-only]").forEach((item) => { item.hidden = !ai; });
+  form.elements.model.required = ai;
+}
+
+function updateMediaRecordOptions() {
+  const form = $("[data-media-form]", mainContent);
+  if (!form) return;
+  const moduleId = form.elements.moduleId.value;
+  const select = form.elements.recordId;
+  const definition = getModule(moduleId);
+  const rows = definition ? store.records[moduleId] || [] : [];
+  select.innerHTML = `<option value="">${escapeHtml(t("Aucune", "None"))}</option>${rows.map((record) => `<option value="${escapeHtml(record.id)}">${escapeHtml(moduleTitle(definition, record))}</option>`).join("")}`;
+  select.disabled = !rows.length;
+}
+
+async function refreshMedia() {
+  try {
+    const result = await listMedia();
+    mediaItems = result.media || [];
+    mediaError = "";
+  } catch (error) {
+    mediaItems = null;
+    mediaError = error.message;
+  }
+  if (currentModule === "media") renderMedia();
+  renderNav();
+}
+
+async function submitMedia(form) {
+  const button = form.querySelector('button[type="submit"]');
+  if (button) button.disabled = true;
+  try {
+    await addMedia(readMediaForm(form));
+    showToast(t("Média ajouté à la médiathèque.", "Media added to the library."));
+    mediaItems = null;
+    await refreshMedia();
+  } catch (error) {
+    showToast(error.message, true);
+    if (button) button.disabled = false;
+  }
+}
+
+async function removeMedia(id) {
+  if (!window.confirm(t("Supprimer ce média de la médiathèque ? Le fichier lui-même n’est pas effacé.", "Delete this media from the library? The file itself is not erased."))) return;
+  try {
+    await deleteMedia(id);
+    showToast(t("Média supprimé de la médiathèque.", "Media deleted from the library."));
+    mediaItems = null;
+    await refreshMedia();
+  } catch (error) { showToast(error.message, true); }
 }
 
 function updateProjectPreview() {
@@ -385,6 +532,10 @@ async function switchProject(projectId) {
   currentStatus = "all";
   scriptStudioEpisodeId = "";
   pendingColabResult = null;
+  projectMembers = null;
+  lastInvite = null;
+  mediaItems = null;
+  mediaError = "";
   await loadAuthenticatedWorkspace();
   showToast(t(`Projet ouvert : ${activeProjectName()}`, `Project opened: ${activeProjectName()}`));
 }
@@ -1051,10 +1202,11 @@ function render() {
   else if (currentModule === "script_studio") renderScriptStudio();
   else if (currentModule === "google_services") renderGoogleServices();
   else if (currentModule === "projects") renderProjects();
+  else if (currentModule === "media") renderMedia();
   else renderModule(currentModule);
   renderScopeOptions();
   scopeSelect.value = currentScope;
-  scopeSelect.disabled = currentModule === "google_services" || currentModule === "projects";
+  scopeSelect.disabled = currentModule === "google_services" || currentModule === "projects" || currentModule === "media";
 }
 
 function defaultFieldValue(definition, item) {
@@ -1501,7 +1653,7 @@ async function importData(file) {
 }
 
 function navigate(moduleId, scope = currentScope) {
-  currentModule = getModule(moduleId) || ["dashboard", "google_services", "projects"].includes(moduleId) ? moduleId : "dashboard";
+  currentModule = getModule(moduleId) || ["dashboard", "google_services", "projects", "media"].includes(moduleId) ? moduleId : "dashboard";
   currentScope = scope;
   currentSearch = "";
   currentStatus = "all";
@@ -1527,6 +1679,23 @@ function bindEvents() {
   mainContent.addEventListener("click", (event) => {
     const switchButton = event.target.closest("[data-switch-project]");
     if (switchButton) { switchProject(switchButton.dataset.switchProject); return; }
+    const revokeButton = event.target.closest("[data-member-revoke]");
+    if (revokeButton) { removeMember(revokeButton.dataset.memberRevoke); return; }
+    const reinviteButton = event.target.closest("[data-member-reinvite]");
+    if (reinviteButton) {
+      submitMember({ email: reinviteButton.dataset.memberReinvite, role: reinviteButton.dataset.memberRole, departments: (reinviteButton.dataset.memberDepartments || "").split(",").filter(Boolean) });
+      return;
+    }
+    if (event.target.closest("[data-member-copy]")) {
+      const input = $("[data-member-invite-url]", mainContent);
+      if (input) {
+        input.select();
+        navigator.clipboard?.writeText(input.value).then(() => showToast(t("Lien copié.", "Link copied.")), () => showToast(t("Copie impossible : sélectionne le lien et copie-le.", "Copy failed: select the link and copy it."), true));
+      }
+      return;
+    }
+    const mediaDelete = event.target.closest("[data-media-delete]");
+    if (mediaDelete) { removeMedia(mediaDelete.dataset.mediaDelete); return; }
     const notebookButton = event.target.closest("[data-colab-download-notebook]");
     if (notebookButton) {
       try {
@@ -1635,6 +1804,10 @@ function bindEvents() {
     updateGoogleServicesResults();
   });
   mainContent.addEventListener("submit", (event) => {
+    const memberForm = event.target.closest("[data-member-form]");
+    if (memberForm) { event.preventDefault(); submitMember(readMemberForm(memberForm)); return; }
+    const mediaForm = event.target.closest("[data-media-form]");
+    if (mediaForm) { event.preventDefault(); submitMedia(mediaForm); return; }
     const form = event.target.closest("[data-new-project-form]");
     if (!form) return;
     event.preventDefault();
@@ -1642,8 +1815,21 @@ function bindEvents() {
   });
   mainContent.addEventListener("input", (event) => {
     if (event.target.closest("[data-new-project-form]")) updateProjectPreview();
+    const mediaSearch = event.target.closest("[data-media-search]");
+    if (mediaSearch) {
+      mediaFilters = { ...mediaFilters, query: mediaSearch.value };
+      const position = mediaSearch.selectionStart;
+      renderMedia();
+      const again = $("[data-media-search]", mainContent);
+      if (again) { again.focus(); again.setSelectionRange(position, position); }
+    }
   });
   mainContent.addEventListener("change", async (event) => {
+    if (event.target.closest("[data-member-role-select]")) { updateMemberFormFields(); return; }
+    if (event.target.closest("[data-media-origin]")) { updateMediaFormFields(); return; }
+    if (event.target.closest("[data-media-module]")) { updateMediaRecordOptions(); return; }
+    const mediaFilter = event.target.closest("[data-media-filter]");
+    if (mediaFilter) { mediaFilters = { ...mediaFilters, [mediaFilter.dataset.mediaFilter]: mediaFilter.value }; renderMedia(); return; }
     const typeInput = event.target.closest("[data-project-type]");
     if (typeInput) {
       const form = typeInput.closest("form");
@@ -1746,6 +1932,12 @@ function bindEvents() {
     button.disabled = true;
     try {
       await logout();
+      sessionKind = "admin";
+      sessionEmail = "";
+      projectMembers = null;
+      lastInvite = null;
+      mediaItems = null;
+      mediaError = "";
       workspacePanel.hidden = true;
       loginPanel.hidden = false;
       loginForm?.reset();
@@ -1764,7 +1956,7 @@ async function start() {
   const params = new URLSearchParams(window.location.search);
   const savedModule = params.get("module");
   const savedScope = params.get("scope");
-  if (savedModule && (savedModule === "dashboard" || savedModule === "google_services" || savedModule === "projects" || getModule(savedModule))) currentModule = savedModule;
+  if (savedModule && (savedModule === "dashboard" || savedModule === "google_services" || savedModule === "projects" || savedModule === "media" || getModule(savedModule))) currentModule = savedModule;
   if (savedScope && /^(all|shared|[1-9]\d{0,2})$/.test(savedScope)) currentScope = savedScope;
   loginForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -1773,7 +1965,9 @@ async function start() {
     const button = loginForm.querySelector('button[type="submit"]');
     button.disabled = true;
     try {
-      await login(loginForm.elements.email.value, loginForm.elements.password.value);
+      const signedIn = await login(loginForm.elements.email.value, loginForm.elements.password.value);
+      sessionKind = signedIn.kind === "member" ? "member" : "admin";
+      sessionEmail = signedIn.email || "";
       await loadAuthenticatedWorkspace();
     } catch (error) {
       errorBox.textContent = error.message;
@@ -1786,7 +1980,70 @@ async function start() {
     if (!raw) { showToast(t("Aucune archive locale récupérable n’est disponible.", "No recoverable local archive is available."), true); return; }
     saveDownload(`carthago-one-local-recovery-${new Date().toISOString().slice(0, 10)}.json`, raw, "application/json");
   });
-  checkSession().then(loadAuthenticatedWorkspace).catch(() => { loginPanel.hidden = false; workspacePanel.hidden = true; });
+  if (pendingInviteToken) { showInvitePanel(); return; }
+  checkSession().then((session) => {
+    sessionKind = session.kind === "member" ? "member" : "admin";
+    sessionEmail = session.email || "";
+    return loadAuthenticatedWorkspace();
+  }).catch(() => { loginPanel.hidden = false; workspacePanel.hidden = true; });
+}
+
+async function showInvitePanel() {
+  loginPanel.hidden = false;
+  workspacePanel.hidden = true;
+  const card = loginForm?.parentElement || loginPanel;
+  const box = document.createElement("section");
+  box.className = "admin-invite-card";
+  box.innerHTML = `<h2>${escapeHtml(t("Invitation au studio", "Studio invitation"))}</h2><p data-invite-intro>${escapeHtml(t("Vérification du lien…", "Checking the link…"))}</p><form data-invite-form hidden><label class="prod-field"><span>${escapeHtml(t("Choisis un mot de passe (10 caractères minimum)", "Choose a password (at least 10 characters)"))}</span><input name="password" type="password" minlength="10" maxlength="200" required autocomplete="new-password"/></label><label class="prod-field"><span>${escapeHtml(t("Confirme le mot de passe", "Confirm the password"))}</span><input name="confirm" type="password" minlength="10" maxlength="200" required autocomplete="new-password"/></label><button type="submit" class="button-primary">${escapeHtml(t("Activer mon accès", "Activate my access"))}</button><p class="login-error" data-invite-error hidden></p></form>`;
+  card.prepend(box);
+  if (loginForm) loginForm.hidden = true;
+  const intro = $("[data-invite-intro]", box);
+  const form = $("[data-invite-form]", box);
+  const errorBox = $("[data-invite-error]", box);
+  const backToLogin = () => {
+    pendingInviteToken = "";
+    const url = new URL(window.location.href);
+    url.searchParams.delete("invite");
+    window.history.replaceState({}, "", url);
+  };
+  try {
+    const invite = await readInvite(pendingInviteToken);
+    intro.textContent = t(`Tu es invité·e sur ${invite.projectName} avec l’adresse ${invite.email}.${invite.hasPassword ? " Ce lien remplace ton mot de passe actuel." : ""}`, `You are invited to ${invite.projectName} as ${invite.email}.${invite.hasPassword ? " This link replaces your current password." : ""}`);
+    form.hidden = false;
+  } catch (error) {
+    intro.textContent = error.message;
+    backToLogin();
+    if (loginForm) loginForm.hidden = false;
+    return;
+  }
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    errorBox.hidden = true;
+    if (form.elements.password.value !== form.elements.confirm.value) {
+      errorBox.textContent = t("Les deux mots de passe ne correspondent pas.", "The two passwords do not match.");
+      errorBox.hidden = false;
+      return;
+    }
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const result = await acceptInvite(pendingInviteToken, form.elements.password.value);
+      sessionKind = "member";
+      sessionEmail = result.email;
+      if (result.projectId) {
+        activeProjectId = writeActiveProject(localStorage, result.projectId);
+        setApiProject(activeProjectId);
+      }
+      backToLogin();
+      box.remove();
+      if (loginForm) loginForm.hidden = false;
+      await loadAuthenticatedWorkspace();
+    } catch (error) {
+      errorBox.textContent = error.message;
+      errorBox.hidden = false;
+      button.disabled = false;
+    }
+  });
 }
 
 async function loadAuthenticatedWorkspace() {
@@ -1813,7 +2070,7 @@ async function loadAuthenticatedWorkspace() {
       }
       store = remote;
       const existingCharacterNames = new Set((remote.records.characters || []).map((item) => normalize(item.name).trim()).filter(Boolean));
-      const seedCast = !defaultProject ? [] : createDemoStore().records.characters.filter((item) => item.id.startsWith("s1-cast-") && !existingCharacterNames.has(normalize(item.name).trim()));
+      const seedCast = !defaultProject || sessionKind === "member" ? [] : createDemoStore().records.characters.filter((item) => item.id.startsWith("s1-cast-") && !existingCharacterNames.has(normalize(item.name).trim()));
       if (seedCast.length) {
         try {
           const seedOnly = createDemoStore();

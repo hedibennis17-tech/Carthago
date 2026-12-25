@@ -12,12 +12,12 @@ test("Google directory is a navigation utility, not a production-record module",
 
 test("Google directory supports direct URL entry and local search rendering", () => {
   assert.match(productionSource, /savedModule === "google_services"/);
-  assert.match(productionSource, /currentModule = getModule\(moduleId\) \|\| \["dashboard", "google_services", "projects"\]\.includes\(moduleId\)/);
+  assert.match(productionSource, /currentModule = getModule\(moduleId\) \|\| \["dashboard", "google_services", "projects", "media"\]\.includes\(moduleId\)/);
   assert.match(productionSource, /renderGoogleServicesCards\(currentSearch, lang, TEXT\.googleServicesNoResults, \{ gemini: geminiLive \}\)/);
   assert.match(productionSource, /updateGoogleServicesResults\(\)/);
 });
 
 test("the existing admin session gate remains active before workspace display", () => {
-  assert.match(productionSource, /checkSession\(\)\.then\(loadAuthenticatedWorkspace\)/);
+  assert.match(productionSource, /checkSession\(\)\.then\(\(session\) => \{[\s\S]{0,200}return loadAuthenticatedWorkspace\(\);/);
   assert.match(productionSource, /workspacePanel\.hidden = false/);
 });

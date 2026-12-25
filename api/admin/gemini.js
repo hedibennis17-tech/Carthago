@@ -1,4 +1,7 @@
+import { neon } from "@neondatabase/serverless";
 import { json, originAllowed, readJson, requireSession } from "../_lib/security.js";
+import { resolveProject } from "../_lib/projects.js";
+import { assertCan, resolveAccess } from "../_lib/access.js";
 import { MODULES } from "../../src/production-data.js";
 import { createGeminiManualPrompt, parseGeminiManualResponse, GEMINI_MANUAL_MAX_SOURCE_CHARS } from "../../src/script-studio.js";
 
@@ -80,9 +83,19 @@ export async function analyzeScript({ scriptTitle, episodeLabel, scriptText, all
 
 export async function handleGemini(req, res, options = {}) {
   if (!originAllowed(req)) return json(res, 403, { error: "Origine non autorisée." });
-  const session = requireSession(req, res);
+  const session = requireSession(req, res, { allowMembers: true });
   if (!session) return;
   const env = options.env || process.env;
+  if (session.kind === "member") {
+    try {
+      const db = (options.makeDb || (() => neon(process.env.DATABASE_URL)))();
+      const { projectId, supported } = await resolveProject(db, req);
+      const access = await resolveAccess(db, session, projectId, supported);
+      assertCan(access, req.method === "GET" ? "records.read" : "records.write", "script_studio");
+    } catch (error) {
+      return json(res, error.status || 500, { error: error.status ? error.message : "Vérification d’accès impossible." });
+    }
+  }
   if (req.method === "GET") return json(res, 200, geminiStatus(env));
   if (req.method !== "POST") {
     res.setHeader("Allow", "GET, POST");

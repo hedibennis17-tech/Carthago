@@ -5,6 +5,8 @@ import { setSession } from "../api/_lib/security.js";
 import { DEFAULT_GEMINI_MODEL, geminiConfig, handleGemini } from "../api/admin/gemini.js";
 import { renderGoogleServicesCards } from "../src/google-services-view.js";
 
+process.env.ADMIN_EMAIL ||= "admin@example.test";
+
 function mockResponse() {
   return { statusCode: 200, headers: {}, body: "", setHeader(name, value) { this.headers[name] = value; }, end(value = "") { this.body = value; this.done?.(); } };
 }
