@@ -121,3 +121,8 @@ body{text-rendering:optimizeLegibility}
 
 /* ---------- Mobile ---------- */
 @media(max-width:700px){.global-nav a{font-size:14px}.dialog-inner{padding:18px}.dialog-head h2{font-size:21px}.section-title{font-size:21px}.kpi-value{font-size:28px}}
+
+/* Admin fixes after review */
+.page-head .draft-pill{background:#14242d;color:#f4e8ca;border-color:#14242d;padding:8px 14px}
+.dashboard-panel .series-card{border-radius:0;min-height:0;padding:14px 0}
+.dashboard-panel .series-card h3{font-size:20px}
