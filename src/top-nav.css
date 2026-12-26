@@ -58,3 +58,10 @@
   [data-topbar] .tb-cta{flex:1 1 100%;justify-content:center;padding:14px 18px}
 }
 @media(max-width:420px){[data-topbar] .tb-brand-text strong{font-size:13.5px;letter-spacing:.1em}[data-topbar] .tb-mark{width:36px;height:36px}[data-topbar] .menu-toggle-label{display:none}}
+/* The site-wide readability rule forces some tags to at least 14px or 1em; keep the bar's own sizes. */
+[data-topbar] .tb-more>summary{font-size:14px!important}
+[data-topbar] .tb-brand-text small{font-size:12px!important}
+[data-topbar] .tb-menu small{font-size:12.5px!important}
+[data-topbar] .menu-toggle{font-size:13px!important}
+@media(max-width:1180px){[data-topbar] .tb-more>summary{font-size:13.5px!important}}
+@media(max-width:1060px){[data-topbar] .tb-more>summary{font-size:16px!important}}
