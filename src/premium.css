@@ -14,7 +14,8 @@ body{text-rendering:optimizeLegibility}
 .main-nav{gap:4px}
 .main-nav a{font-size:14px;font-weight:500;white-space:nowrap;padding:7px 11px;border-radius:999px;transition:background .2s,color .2s}
 .main-nav a:hover,.main-nav a:focus-visible{background:rgba(217,183,110,.14)}
-.draft-chip{border-radius:999px}
+.draft-chip{border-radius:999px;font-size:11px;letter-spacing:.08em;padding:6px 10px}
+.hero-actions a{border-radius:12px}
 .character-legend span,.tag{border-radius:999px;padding-inline:10px}
 .network-flow{border-radius:10px}
 .button{border-radius:12px}
