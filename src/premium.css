@@ -126,3 +126,10 @@ body{text-rendering:optimizeLegibility}
 .page-head .draft-pill{background:#14242d;color:#f4e8ca;border-color:#14242d;padding:8px 14px}
 .dashboard-panel .series-card{border-radius:0;min-height:0;padding:14px 0}
 .dashboard-panel .series-card h3{font-size:20px}
+.status-tag,.scope-tag{border-radius:999px;padding:4px 12px;font-weight:700}
+.status-tag[data-status="draft"]{background:#e8edf3;border-color:#cfd9e4;color:#3d5a78}
+.status-tag[data-status="planned"],.status-tag[data-status="in_preparation"]{background:#efe8f6;border-color:#ddd0ea;color:#5b3fa0}
+.status-tag[data-status="in_review"],.status-tag[data-status="to_validate"]{background:#e3f1ef;border-color:#c5e1dd;color:#1f7f7a}
+.module-toolbar{border-top:0;border-bottom:0;padding:14px 16px;background:#fffdf8;border:1px solid #e2dccf;border-radius:var(--p-radius);box-shadow:var(--p-shadow)}
+.module-toolbar input,.module-toolbar select{border-radius:var(--p-radius-sm)}
+.record-actions .small-button,.record-actions button{border-radius:var(--p-radius-sm)}
