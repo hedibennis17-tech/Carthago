@@ -3,8 +3,8 @@
 body{text-rendering:optimizeLegibility}
 
 /* ---------- Navigation ---------- */
-.global-nav{gap:4px}
-.global-nav a{font-size:13.5px;font-weight:500;white-space:nowrap;padding:6px 10px;border-radius:999px;transition:background .2s,color .2s}
+.global-nav{gap:2px;min-width:0}
+.global-nav a{font-size:13px;font-weight:500;white-space:nowrap;padding:6px 8px;border-radius:999px;transition:background .2s,color .2s}
 .global-nav a:hover,.global-nav a[aria-current="page"]{background:rgba(217,183,110,.14)}
 .global-draft,.global-language,.public-readonly-pill,.draft-pill{border-radius:999px;font-size:11px;letter-spacing:.08em}
 .global-bar-actions,.prod-header-actions{gap:10px}
@@ -19,7 +19,9 @@ body{text-rendering:optimizeLegibility}
 .network-flow{border-radius:10px}
 .button{border-radius:12px}
 .button-gold{box-shadow:0 8px 22px rgba(217,183,110,.25)}
-@media(max-width:1250px){.main-nav a,.global-nav a{font-size:12.5px;padding:6px 7px}}
+@media(max-width:1250px){.main-nav a{font-size:12.5px;padding:6px 7px}}
+@media(max-width:1480px){.global-nav a{font-size:12px;padding:5px 6px}.global-brand-name{letter-spacing:.1em}}
+@media(max-width:1180px){.global-nav a{font-size:11.5px;padding:4px 5px}}
 
 /* ---------- Shared buttons and fields ---------- */
 .button-primary,.button-secondary,.button-danger,.small-button,.media-file-picker,.script-tabs button,.series-tab,.dialog-close{border-radius:var(--p-radius-sm)}
@@ -105,6 +107,16 @@ body{text-rendering:optimizeLegibility}
 .story-link{border-radius:var(--p-radius);overflow:hidden}
 .source-item{border-radius:10px;padding-inline:10px;transition:background .2s}
 .source-item:hover{background:rgba(166,92,59,.06)}
+
+/* ---------- Récits développés ---------- */
+.story-body h2{position:relative;border-top:0;padding-top:28px}
+.story-body h2::before{content:"";position:absolute;top:0;left:0;width:64px;height:4px;border-radius:4px;background:linear-gradient(90deg,var(--copper),var(--gold))}
+.story-body h3{display:inline-block;padding:6px 14px;border-radius:999px;background:rgba(166,92,59,.1);font-size:19px}
+.story-body p{font-size:16.5px}
+.story-body table{border-collapse:separate;border-spacing:0;border:1px solid #e2dccf;border-radius:var(--p-radius);overflow:hidden;box-shadow:var(--p-shadow);background:#fffdf8}
+.story-body th{background:#14242d;color:#d9b76e}
+.story-body tr:nth-child(even) td{background:#f7f3ea}
+.story-body blockquote,.draft-note{border-radius:12px}
 
 /* ---------- Mobile ---------- */
 @media(max-width:700px){.global-nav a{font-size:14px}.dialog-inner{padding:18px}.dialog-head h2{font-size:21px}.section-title{font-size:21px}.kpi-value{font-size:28px}}
