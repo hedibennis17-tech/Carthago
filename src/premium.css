@@ -133,3 +133,8 @@ body{text-rendering:optimizeLegibility}
 .module-toolbar{border-top:0;border-bottom:0;padding:14px 16px;background:#fffdf8;border:1px solid #e2dccf;border-radius:var(--p-radius);box-shadow:var(--p-shadow)}
 .module-toolbar input,.module-toolbar select{border-radius:var(--p-radius-sm)}
 .record-actions .small-button,.record-actions button{border-radius:var(--p-radius-sm)}
+.episode-story-import{display:flex;flex-wrap:wrap;align-items:center;gap:10px;border-left-width:4px}
+.episode-story-import>*{flex:1 1 100%;min-width:0}
+.episode-story-import>.episode-story-template,.episode-story-import>span[aria-hidden]{flex:0 0 auto}
+.episode-story-template{padding:5px 12px;border-radius:999px;background:rgba(166,92,59,.1);text-decoration:none}
+.story-category{border-radius:12px}
