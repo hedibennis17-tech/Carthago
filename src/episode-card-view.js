@@ -112,7 +112,7 @@ function isSubheading(line) {
 }
 
 const CAMP_RULES = [
-  ["rome", /\b(rome|romain|romaine|roman|consul|s[ée]nat|l[ée]gion)/i],
+  ["rome", /\b(rome|romain|romaine|roman|consul|s[ée]nat|l[ée]gion|appius|claudius|duilius|regulus|scipio|scipion|fabius|marcellus)/i],
   ["carthage", /\b(carthag|punique|punic|barca|hannon|hamilcar|hannibal|magon|gisco)/i],
   ["sicily", /\b(syracuse|messine|messana|sicile|sicily|mamertin|hi[ée]ron)/i],
 ];
