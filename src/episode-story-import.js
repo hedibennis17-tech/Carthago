@@ -1,7 +1,9 @@
+import { EPISODE_NORM_FORMAT, looksLikeNormEpisode, normSeries, normStatus, parseNormEpisodeJson } from "./episode-norm-import.js";
+
 export const EPISODE_STORY_FORMAT = "carthago-episode-v1";
 export const EPISODE_STORY_TEXT_FORMAT = "carthago-episode-text-v1";
 export const EPISODE_STORY_IMPORT_FORMAT = "carthago.episode-import";
-export const EPISODE_STORY_JSON_FORMATS = Object.freeze([EPISODE_STORY_FORMAT, EPISODE_STORY_IMPORT_FORMAT]);
+export const EPISODE_STORY_JSON_FORMATS = Object.freeze([EPISODE_NORM_FORMAT, EPISODE_STORY_FORMAT, EPISODE_STORY_IMPORT_FORMAT]);
 
 export const EPISODE_STORY_CATEGORIES = Object.freeze([
   { id: "identity", label: { fr: "Identité de l’épisode", en: "Episode identity" }, fields: ["series", "episodeNumber", "title", "cycle", "status"] },
@@ -22,7 +24,12 @@ function normalizeTextLabel(value) {
 }
 
 const TEXT_LABELS = new Map([
-  ["serie", "series"], ["series", "series"],
+  ["serie", "series"], ["series", "series"], ["espacedeserie", "series"],
+  ["titredelepisode", "title"], ["etatdeproduction", "status"], ["etat", "status"],
+  ["repereshistoriques", "historicalNotes"], ["finrelaisverslasuite", "cliffhanger"], ["finrelais", "cliffhanger"],
+  ["bandeannonce", "trailerTitle"], ["titredelabandeannonce", "trailerTitle"], ["imageprincipale", "imageAlt"],
+  ["identificationdelepisode", "ignore"], ["identification", "ignore"], ["galeriedelepisode", "ignore"], ["dureeettournage", "ignore"],
+  ["relationsaveclesmodulesdeproduction", "ignore"], ["controlequaliteavantvalidation", "ignore"],
   ["numeroepisode", "episodeNumber"], ["numerodepisode", "episodeNumber"], ["numerodanslaserie", "episodeNumber"], ["episodenumber", "episodeNumber"],
   ["titre", "title"], ["title", "title"],
   ["cyclenarratif", "cycle"], ["cycle", "cycle"], ["narrativecycle", "cycle"],
@@ -55,7 +62,7 @@ function textHeading(line) {
   const markdown = clean.match(/^#{1,6}\s+(.+?)\s*$/);
   const bold = !colon && !markdown ? clean.match(/^\*\*(.+?)\*\*\s*$/) : null;
   const rawLabel = (colon || markdown ? (colon || markdown)[1] : bold ? bold[1] : clean).trim();
-  const numberedLabel = rawLabel.match(/^\d+(?:\\?\.\d+)*\\?\.\s*(.*)$/);
+  const numberedLabel = rawLabel.match(/^\d+(?:\.\d+)+\.?\s+(\D.*)$/) || rawLabel.match(/^\d+(?:\\?\.\d+)*\\?\.\s*(.*)$/);
   const label = (numberedLabel ? numberedLabel[1] : rawLabel).replace(/\\([.*_])/g, "$1").replace(/^\*{1,2}\s*(.*?)\s*\*{1,2}$/, "$1").trim();
   const normalizedLabel = normalizeTextLabel(label);
   const key = TEXT_LABELS.get(normalizedLabel)
@@ -168,6 +175,11 @@ export function parseEpisodeStoryText(text) {
       continue;
     }
     const heading = textHeading(line);
+    if (heading?.key === "ignore") {
+      current = null;
+      currentSummarySection = null;
+      continue;
+    }
     if (heading?.key) {
       current = heading.key;
       currentSummarySection = null;
@@ -211,9 +223,15 @@ export function parseEpisodeStoryText(text) {
     }
   }
 
+  const statusText = readSection("status");
+  if (statusText) {
+    const status = normStatus(statusText.split("\n")[0]);
+    if (status) fields.status = status;
+  }
+
   const seriesText = readSection("series");
   if (seriesText) {
-    const series = seriesValue(seriesText);
+    const series = seriesValue(seriesText) || normSeries(seriesText.split("\n")[0]);
     if (!series) throw new Error("La rubrique « Série » doit indiquer 1, 2 ou 3.");
     fields.series = series;
   }
@@ -513,8 +531,13 @@ export function parseEpisodeStoryJson(text) {
   let parsed;
   try { parsed = JSON.parse(text); }
   catch { throw new Error("Le fichier sélectionné n’est pas un JSON valide."); }
+  // Norme officielle « Fiche épisode » : lecture déterministe, sans IA.
+  if (looksLikeNormEpisode(parsed)) {
+    const norm = parseNormEpisodeJson(parsed);
+    return { format: EPISODE_NORM_FORMAT, sourceFormat: EPISODE_NORM_FORMAT, fields: norm.fields, structured: true, recognizedHeadings: norm.recognized, unrecognizedHeadings: norm.notes };
+  }
   if (!isObject(parsed) || !EPISODE_STORY_JSON_FORMATS.includes(parsed.format) || !isObject(parsed.episode)) {
-    throw new Error(`Format non reconnu. Le fichier doit utiliser « ${EPISODE_STORY_FORMAT} » ou « ${EPISODE_STORY_IMPORT_FORMAT} » et contenir un objet « episode ».`);
+    throw new Error(`Format non reconnu. Utilise le modèle JSON de la norme (« ${EPISODE_NORM_FORMAT} »), ou « ${EPISODE_STORY_FORMAT} » / « ${EPISODE_STORY_IMPORT_FORMAT} » avec un objet « episode ».`);
   }
 
   const episode = parsed.episode;

@@ -1,0 +1,143 @@
+{
+  "format": "carthago-episode-norme-v1",
+  "identification": {
+    "espaceDeSerie": "Série 1",
+    "titre": "",
+    "numeroDansLaSerie": null,
+    "etatDeProduction": "Brouillon",
+    "cycleNarratif": ""
+  },
+  "resumeDetaille": {
+    "situationInitiale": "",
+    "declencheur": "",
+    "developpement": "",
+    "pressionsEtConflits": "",
+    "evenementCentral": "",
+    "reactions": "",
+    "consequences": "",
+    "situationFinale": ""
+  },
+  "objectifDramatique": {
+    "changementPrincipal": "",
+    "conflitCentral": "",
+    "enjeuxHumains": "",
+    "enjeux": "",
+    "evolutionPersonnages": "",
+    "spectateur": "",
+    "consequenceSuite": ""
+  },
+  "recitOriginal": "",
+  "personnages": [
+    {
+      "nom": "",
+      "camp": "",
+      "fonction": "",
+      "categorie": "principal | secondaire | tertiaire | figuration",
+      "statut": "historique | fictif",
+      "objectif": "",
+      "actions": "",
+      "relations": "",
+      "etatDebut": "",
+      "evolution": "",
+      "etatFin": ""
+    }
+  ],
+  "lieux": [
+    {
+      "nom": "",
+      "categorie": "ville | quartier | palais | forteresse | temple | sanctuaire | port | chantier naval | camp militaire | champ de bataille | route | marché | maison | atelier | prison | navire | espace maritime | espace rural",
+      "villeOuTerritoire": "",
+      "region": "",
+      "description": "",
+      "campControlant": "",
+      "fonctionDramatique": ""
+    }
+  ],
+  "dates": [
+    {
+      "date": "264 av. J.-C.",
+      "saison": "",
+      "periode": "",
+      "duree": "",
+      "evenement": "",
+      "statut": "historique | fictive",
+      "incertaine": false
+    }
+  ],
+  "evenements": [
+    {
+      "titre": "",
+      "description": "",
+      "date": "",
+      "lieu": "",
+      "personnages": [],
+      "camp": "",
+      "categorie": "militaire | politique | espionnage | civil | religieux | personnel",
+      "importance": "",
+      "consequenceImmediate": "",
+      "consequenceFuture": "",
+      "referenceHistorique": "",
+      "statut": "historique | fictif"
+    }
+  ],
+  "epices": [
+    {
+      "nom": "Trahison",
+      "description": "",
+      "personnages": [],
+      "evenement": "",
+      "intensite": "",
+      "consequence": ""
+    }
+  ],
+  "reperesHistoriques": [
+    {
+      "sujet": "",
+      "explication": "",
+      "date": "",
+      "source": "",
+      "fiabilite": "attesté | source ancienne | débattu | reconstruction | non confirmé | fiction historique",
+      "utilisation": "",
+      "ecart": ""
+    }
+  ],
+  "fiction": [
+    {
+      "element": "personnage fictif | dialogue inventé | mission inventée | chronologie condensée | événement déplacé | lieu reconstitué",
+      "description": "",
+      "justification": "",
+      "ecart": "",
+      "personnages": []
+    }
+  ],
+  "effets": {
+    "militaires": [],
+    "politiques": [],
+    "economiques": [],
+    "sociales": [],
+    "personnelles": [],
+    "strategiques": []
+  },
+  "finRelais": {
+    "ouSeTermine": "",
+    "situationCamps": "",
+    "personnagesChanges": "",
+    "conflitsOuverts": "",
+    "evenementsAnnonces": "",
+    "departSuivant": "",
+    "type": "victoire | défaite | révélation | trahison | mort | fuite | décision politique | menace | cliffhanger | transition temporelle"
+  },
+  "imagePrincipale": {
+    "description": "",
+    "sujet": "",
+    "personnages": [],
+    "lieu": "",
+    "periode": "",
+    "camp": ""
+  },
+  "bandeAnnonce": {
+    "titre": ""
+  },
+  "dureePrevue": 60,
+  "journeesTournage": ""
+}

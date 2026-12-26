@@ -597,7 +597,7 @@ test("le formulaire admin garde son gestionnaire de login même si un binding se
 test("l’import d’histoire appelle le diagnostic et rend visibles champs et en-têtes non reconnus", () => {
   const source = readFileSync(new URL("../src/production.js", import.meta.url), "utf8");
   const editor = source.slice(source.indexOf("function openEditor("), source.indexOf("async function removeRecord("));
-  assert.match(source, /fetch\(`\/api\/admin\/episode-story-diagnostic\?type=\$\{type\}`/);
+  assert.match(source, /fetch\(`\/api\/admin\/episode-story-diagnostic\?type=\$\{type\}&ai=/);
   assert.match(source, /"Content-Type": "text\/plain; charset=utf-8"/);
   assert.match(source, /mappedFieldCount/);
   assert.match(source, /fieldMappings/);

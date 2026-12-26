@@ -104,7 +104,7 @@ async function postDiagnostic(body, extract, type = "txt") {
     await handler({
       method: "POST",
       headers: { host: "carthago.test", origin: "https://carthago.test", cookie, "content-type": "text/plain; charset=utf-8" },
-      query: { type },
+      query: { type, ai: "1" },
       body,
     }, response, { extract });
     return { status: response.statusCode, report: JSON.parse(response.body) };
@@ -132,7 +132,7 @@ test("si l’IA échoue, le parseur classique remplit quand même la fiche", asy
   assert.equal(report.parsed.fields.title, "La porte du détroit");
 });
 
-test("un JSON au format Carthago n’appelle pas l’IA; un JSON libre refusé par le parseur passe par l’IA", async () => {
+test("avec l’option Gemini, un JSON libre refusé par le parseur passe par l’IA", async () => {
   let calls = 0;
   const extract = async (text) => { calls += 1; return { ok: true, model: "m", fields: parseEpisodeExtraction(AI_JSON, text) }; };
   const free = await postDiagnostic(JSON.stringify({ histoire: SOURCE }), extract, "json");

@@ -129,7 +129,8 @@ export default async function handler(req, res, options = {}) {
   }
 
   // IA d’abord pour le TXT (et pour un JSON que le parseur refuse); le parseur reste le repli.
-  const wantsAi = String(req.query?.ai ?? "1") !== "0" && (type === "txt" || parseError);
+  // L’IA ne tourne que sur demande explicite (?ai=1); « Analyser et extraire » n’appelle jamais Gemini.
+  const wantsAi = String(req.query?.ai ?? "0") === "1";
   let ai = { used: false };
   if (wantsAi) {
     const extraction = await options.extract(parseText);

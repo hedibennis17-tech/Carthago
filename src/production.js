@@ -66,9 +66,10 @@ const TEXT = {
   edit: t("Modifier", "Edit"),
   delete: t("Supprimer", "Delete"),
   importEpisodeStory: t("Importer une histoire JSON ou TXT", "Import story from JSON or TXT"),
-  episodeStoryImportHelp: t("Choisis un fichier puis clique sur « Analyser et extraire » : les champs reconnus seront remplis sans sauvegarde. Vérifie-les puis enregistre la fiche.", "Choose a file and click “Analyze and extract”: recognized fields will be filled without saving. Review them, then save the record."),
+  episodeStoryImportHelp: t("Choisis un fichier JSON ou TXT au format de la norme Fiche épisode, puis clique sur « Analyser et extraire » (sans IA) : les champs vides sont remplis, rien n’est enregistré. Vérifie puis enregistre la fiche.", "Choose a file and click “Analyze and extract”: recognized fields will be filled without saving. Review them, then save the record."),
   analyzeEpisodeStory: t("Analyser et extraire", "Analyze and extract"),
-  analyzingEpisodeStory: t("Analyse IA en cours… (jusqu’à une minute)", "AI analysis… (up to a minute)"),
+  analyzingEpisodeStory: t("Analyse en cours…", "Analyzing…"),
+  analyzingEpisodeStoryAi: t("Analyse Gemini en cours… (jusqu’à une minute)", "Gemini analysis… (up to a minute)"),
   dismissEpisodeStory: t("Fermer l’aperçu", "Close preview"),
   episodeStoryImported: t("JSON analysé : les champs reconnus sont remplis dans le formulaire, sans sauvegarde. Vérifie-les avant d’enregistrer.", "JSON analyzed: recognized fields are filled in the form, without saving. Review them before saving."),
   episodeStoryTextImported: t("TXT analysé et rubriques classées dans le formulaire, sans sauvegarde. Le texte intégral est conservé comme récit original.", "TXT analyzed and headings mapped into the form, without saving. The full text is kept as the original story."),
@@ -1570,7 +1571,7 @@ function openEditor(moduleId, recordId = null) {
     const value = record?.[item.key] ?? legacyCharacterValue ?? defaultFieldValue(definition, item);
     return renderInput(item, value, `field-${moduleId}-${index}`, moduleId);
   }).join("");
-  const storyImport = moduleId === "episodes" ? `<section class="episode-story-import"><div class="episode-story-import-head"><div><strong>${escapeHtml(TEXT.importEpisodeStory)}</strong><p>${escapeHtml(TEXT.episodeStoryImportHelp)}</p></div><div class="episode-story-controls"><label class="media-file-picker">${escapeHtml(t("Choisir JSON ou TXT", "Choose JSON or TXT"))}<input type="file" accept=".json,.txt,application/json,text/plain" data-episode-story-file/></label><button class="button-secondary" type="button" data-extract-episode-story disabled>${escapeHtml(TEXT.analyzeEpisodeStory)}</button><button class="button-secondary" type="button" data-extract-stored-episode-story ${record?.originalStory ? "" : "disabled"}>${escapeHtml(t("Réextraire le TXT déjà enregistré", "Re-extract the saved story text"))}</button><button class="button-secondary" type="button" data-clear-episode-content>${escapeHtml(t("Effacer le contenu éditorial", "Clear story content"))}</button></div></div><a class="episode-story-template" href="/templates/carthago-episode-v1.json" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle JSON", "JSON template"))} ↗</a><span aria-hidden="true"> · </span><a class="episode-story-template" href="/templates/carthago-episode-v1.txt" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle TXT", "TXT template"))} ↗</a><p class="episode-story-import-status" data-episode-story-status aria-live="polite"></p><div class="story-import-preview" data-episode-story-preview hidden></div></section>` : "";
+  const storyImport = moduleId === "episodes" ? `<section class="episode-story-import"><div class="episode-story-import-head"><div><strong>${escapeHtml(TEXT.importEpisodeStory)}</strong><p>${escapeHtml(TEXT.episodeStoryImportHelp)}</p></div><div class="episode-story-controls"><label class="media-file-picker">${escapeHtml(t("Choisir JSON ou TXT", "Choose JSON or TXT"))}<input type="file" accept=".json,.txt,application/json,text/plain" data-episode-story-file/></label><button class="button-secondary" type="button" data-extract-episode-story disabled>${escapeHtml(TEXT.analyzeEpisodeStory)}</button><button class="button-secondary" type="button" data-extract-episode-story-ai disabled title="${escapeHtml(t("Option : appelle Gemini (payant, quelques centimes)", "Optional: calls Gemini (paid, a few cents)"))}">${escapeHtml(t("Analyser avec Gemini (option)", "Analyze with Gemini (optional)"))}</button><button class="button-secondary" type="button" data-extract-stored-episode-story ${record?.originalStory ? "" : "disabled"}>${escapeHtml(t("Réextraire le TXT déjà enregistré", "Re-extract the saved story text"))}</button><button class="button-secondary" type="button" data-clear-episode-content>${escapeHtml(t("Effacer le contenu éditorial", "Clear story content"))}</button></div></div><a class="episode-story-template" href="/templates/carthago-episode-norme-v1.json" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle JSON (norme)", "JSON template (norm)"))} ↗</a><span aria-hidden="true"> · </span><a class="episode-story-template" href="/templates/carthago-episode-norme-v1.txt" target="_blank" rel="noopener noreferrer">${escapeHtml(t("Modèle TXT (norme)", "TXT template (norm)"))} ↗</a><p class="episode-story-import-status" data-episode-story-status aria-live="polite"></p><div class="story-import-preview" data-episode-story-preview hidden></div></section>` : "";
   dialog.innerHTML = `<form method="dialog" id="record-form" class="dialog-inner"><div class="dialog-head"><div><h2 id="dialog-title">${escapeHtml(record ? TEXT.editTitle : TEXT.addTitle)} · ${escapeHtml(optionLabel(definition.label))}</h2><p>${escapeHtml(TEXT.formNote)}</p></div><button class="dialog-close" type="button" data-close-dialog aria-label="${escapeHtml(TEXT.cancel)}">×</button></div>${storyImport}<div class="form-grid">${fields}</div><div class="dialog-actions"><button class="button-danger small-button" type="button" data-dialog-delete ${record ? "" : "hidden"}>${escapeHtml(TEXT.delete)}</button><div class="dialog-actions-right"><button class="button-secondary" type="button" data-close-dialog>${escapeHtml(TEXT.cancel)}</button><button class="button-primary" type="submit">${escapeHtml(record ? TEXT.save : TEXT.create)}</button></div></div></form>`;
   const form = $("#record-form", dialog);
   let uploadingMedia = false;
@@ -1596,12 +1597,12 @@ function openEditor(moduleId, recordId = null) {
     if (state) { state.className = "story-import-state is-filled"; state.textContent = t("Proposition appliquée — à vérifier", "Proposal applied — please review"); }
   }
   const uploadFolder = String(record?.id || `draft-${globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2)}`).replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 160);
-  async function extractEpisodeStory(file, button) {
+  async function extractEpisodeStory(file, button, { ai = false } = {}) {
     const status = form.querySelector("[data-episode-story-status]");
     const preview = form.querySelector("[data-episode-story-preview]");
     const filePicker = form.querySelector("[data-episode-story-file]");
     if (!file) return;
-    if (button) { button.disabled = true; button.textContent = TEXT.analyzingEpisodeStory; }
+    if (button) { button.disabled = true; button.textContent = ai ? TEXT.analyzingEpisodeStoryAi : TEXT.analyzingEpisodeStory; }
     if (filePicker) filePicker.disabled = true;
     try {
       if (file.size > 10 * 1024 * 1024) throw new Error(TEXT.importSize);
@@ -1610,7 +1611,7 @@ function openEditor(moduleId, recordId = null) {
       const type = isTextFile ? "txt" : "json";
       let response;
       try {
-        response = await fetch(`/api/admin/episode-story-diagnostic?type=${type}`, {
+        response = await fetch(`/api/admin/episode-story-diagnostic?type=${type}&ai=${ai ? 1 : 0}`, {
           method: "POST",
           headers: { "Content-Type": "text/plain; charset=utf-8" },
           credentials: "same-origin",
@@ -1642,7 +1643,7 @@ function openEditor(moduleId, recordId = null) {
         });
         const reviewLabels = Object.keys(importPlan.review).map((key) => definition.fields.find((item) => item.key === key)?.label?.[lang] || key);
         const mappingLabel = ` ${t("Champs vides remplis", "Empty fields filled")}: ${appliedLabel.join(", ") || t("aucun", "none")}.${reviewLabels.length ? ` ${t("Propositions à valider (tes valeurs actuelles sont gardées)", "Proposals to review (your current values are kept)")}: ${reviewLabels.join(", ")}.` : ""} ${t("Rien n’est enregistré : vérifie puis clique sur « Enregistrer les modifications ».", "Nothing is saved: review, then click “Save changes”.")}`;
-        const unknownLabel = unrecognizedHeadings.length ? ` ${t("En-têtes non reconnus", "Unrecognized headings")}: ${unrecognizedHeadings.join(", ")}.` : "";
+        const unknownLabel = unrecognizedHeadings.length ? ` ${t("Non reconnu / à vérifier", "Unrecognized / to review")}: ${unrecognizedHeadings.join(" · ")}` : "";
         const aiLabel = diagnostic.ai?.used
           ? `${t("Extraction par IA (Gemini) : chaque rubrique a été rangée dans son champ. Vérifie puis enregistre.", "AI extraction (Gemini): each section was placed in its field. Review, then save.")} `
           : diagnostic.ai?.error
@@ -1650,7 +1651,7 @@ function openEditor(moduleId, recordId = null) {
             : "";
         status.textContent = aiLabel + (isTextFile
           ? `${diagnostic.analysis.structured ? TEXT.episodeStoryTextImported : TEXT.episodeStoryTextPlain} ${formatLabel} ${countLabel}${mappingLabel}${diagnostic.ai?.used ? "" : unknownLabel}`
-          : `${TEXT.episodeStoryImported} ${formatLabel} ${countLabel}${mappingLabel}`);
+          : `${TEXT.episodeStoryImported} ${formatLabel} ${countLabel}${mappingLabel}${unknownLabel}`);
       }
     } catch (error) {
       if (preview) { preview.hidden = true; preview.replaceChildren(); }
@@ -1663,7 +1664,7 @@ function openEditor(moduleId, recordId = null) {
           : !selectedEpisodeStoryFile || selectedEpisodeStoryFile.size > 10 * 1024 * 1024;
         button.textContent = button.hasAttribute("data-extract-stored-episode-story")
           ? t("Réextraire le TXT déjà enregistré", "Re-extract the saved story text")
-          : TEXT.analyzeEpisodeStory;
+          : button.hasAttribute("data-extract-episode-story-ai") ? t("Analyser avec Gemini (option)", "Analyze with Gemini (optional)") : TEXT.analyzeEpisodeStory;
       }
     }
   }
@@ -1682,6 +1683,8 @@ function openEditor(moduleId, recordId = null) {
       selectedEpisodeStoryFile = file || null;
       if (preview) { preview.hidden = true; preview.replaceChildren(); }
       if (extractButton) extractButton.disabled = !file || file.size > 10 * 1024 * 1024;
+      const extractAiButton = form.querySelector("[data-extract-episode-story-ai]");
+      if (extractAiButton) extractAiButton.disabled = !file || file.size > 10 * 1024 * 1024;
       if (status) status.textContent = !file ? "" : file.size > 10 * 1024 * 1024
         ? TEXT.importSize
         : `${file.name} ${t("sélectionné. Clique sur « Analyser et extraire ».", "selected. Click “Analyze and extract”.")}`;
@@ -1823,6 +1826,8 @@ function openEditor(moduleId, recordId = null) {
       if (filePicker) filePicker.value = "";
       const extractButton = form.querySelector("[data-extract-episode-story]");
       if (extractButton) extractButton.disabled = true;
+      const extractAiButton = form.querySelector("[data-extract-episode-story-ai]");
+      if (extractAiButton) extractAiButton.disabled = true;
       const storedButton = form.querySelector("[data-extract-stored-episode-story]");
       if (storedButton) storedButton.disabled = true;
       const preview = form.querySelector("[data-episode-story-preview]");
@@ -1841,6 +1846,12 @@ function openEditor(moduleId, recordId = null) {
         return;
       }
       await extractEpisodeStory(new File([storedText], "episode-original.txt", { type: "text/plain" }), extractStoredStory);
+      return;
+    }
+    const extractStoryAi = event.target.closest("[data-extract-episode-story-ai]");
+    if (extractStoryAi) {
+      if (!selectedEpisodeStoryFile) return;
+      await extractEpisodeStory(selectedEpisodeStoryFile, extractStoryAi, { ai: true });
       return;
     }
     const extractStory = event.target.closest("[data-extract-episode-story]");
