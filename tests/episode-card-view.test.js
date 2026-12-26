@@ -7,7 +7,8 @@ const MARKDOWN = "# CARTHAGO — INTRODUCTION HISTORIQUE\n## Avant la première 
 test("le résumé court n’affiche plus de Markdown brut (#, **, tableaux)", () => {
   const text = excerpt(MARKDOWN, 400);
   assert.doesNotMatch(text, /[#*|]/);
-  assert.match(text, /^CARTHAGO — INTRODUCTION HISTORIQUE Avant la première guerre punique Durée cible : 2 minutes/);
+  assert.match(text, /^Bien avant que Rome et Carthage/);
+  assert.match(excerpt("# Seul titre"), /^Seul titre$/);
   assert.equal(plainText("Titre\\. avec \\*échappé\\*"), "Titre. avec échappé");
 });
 
@@ -43,4 +44,19 @@ test("une fiche vide n’affiche pas de bloc vide et l’anglais a ses libellés
   assert.match(html, /Rank 2 \/ 30/);
   assert.doesNotMatch(html, /ep-block--/);
   assert.doesNotMatch(html, /ep-original/);
+});
+
+test("tableaux de rôles, sous-titres et titres répétés sont nettoyés à l’affichage", () => {
+  const html = renderEpisodeCard({
+    number: 2, title: "T", synopsis: "ÉPISODE 2 — LA NUIT DU DÉTROIT\nRésumé détaillé\nÀ Carthage, les nouvelles venues de Sicile inquiètent.",
+    roles: ["| Personnage | Fonction |", "| --- | --- |", "| Brutus | Chef des Mamertins |", "Seconds rôles", "Hannibal Gisco — général carthaginois"],
+    locations: "Lieux / emplacements\nMessine", fiction: "Fiction / dramatisation\n* Brutus : personnage fictif.",
+  }, { rank: 2, total: 30, labels: EPISODE_CARD_LABELS.fr });
+  assert.match(html, /<span class="ep-excerpt">À Carthage, les nouvelles venues de Sicile inquiètent\.<\/span>/);
+  assert.match(html, /<strong>Brutus<\/strong><small>Chef des Mamertins<\/small>/);
+  assert.doesNotMatch(html, /<strong>Personnage<\/strong>/);
+  assert.match(html, /<li class="ep-roles-group">Seconds rôles<\/li>/);
+  assert.match(html, /<span class="ep-chip">2 rôles<\/span>/);
+  assert.doesNotMatch(html, /<li>Lieux \/ emplacements<\/li>/);
+  assert.doesNotMatch(html, /<p>Fiction \/ dramatisation<\/p>/);
 });

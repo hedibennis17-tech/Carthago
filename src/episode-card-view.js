@@ -25,8 +25,19 @@ export function plainText(value) {
     .trim();
 }
 
+// Pour l'aperçu, on saute les lignes de titre (# …, **…** seul, « ÉPISODE 2 — … »).
+function isHeadingLine(line) {
+  const trimmed = line.trim();
+  return /^#{1,6}\s/.test(trimmed)
+    || /^\*\*[^*]+\*\*:?$/.test(trimmed)
+    || /^(?:[ée]pisode|episode)\s*\d+\b/i.test(trimmed)
+    || /^r[ée]sum[ée]( d[ée]taill[ée])?( complet)?\s*:?$/i.test(trimmed);
+}
+
 export function excerpt(value, max = 260) {
-  const text = plainText(value);
+  const lines = String(value ?? "").split(/\r?\n/);
+  const body = lines.filter((line) => line.trim() && !isHeadingLine(line)).join(" ");
+  const text = plainText(body) || plainText(value);
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
@@ -73,10 +84,31 @@ export function richText(value) {
   return out.join("");
 }
 
-function linesOf(value) {
+function fold(text) {
+  return String(text).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+// Une ligne par élément : tableaux Markdown « | a | b | » → « a — b »,
+// en-têtes de tableau et séparateurs ignorés, sous-titres repérés.
+function linesOf(value, sectionLabel = "") {
+  const skip = new Set([fold(sectionLabel), fold(sectionLabel.split("/")[0] || "")].filter(Boolean));
   return (Array.isArray(value) ? value : String(value ?? "").split(/\n+/))
-    .map((item) => plainText(item))
-    .filter(Boolean);
+    .map((item) => {
+      const raw = String(item).trim();
+      if (/^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/.test(raw)) return "";
+      if (raw.startsWith("|")) {
+        const cells = raw.split("|").map((cell) => plainText(cell)).filter(Boolean);
+        if (/^(personnages?|camp|lieux?|nom|role|r[oô]le|fonction)$/i.test(cells[0] || "") && cells.length > 1 && cells.every((cell) => cell.length < 40)) return "";
+        return cells.join(" — ");
+      }
+      return plainText(raw);
+    })
+    .filter((line) => line && !skip.has(fold(line)));
+}
+
+function isSubheading(line) {
+  return !/[—–]/.test(line) && !/\.$/.test(line) && line.length < 60
+    && (/:$/.test(line) || /^(r[oô]les?\b|seconds?\s+r[oô]les|deuxi[eè]mes?\s+r[oô]les|r[oô]les\s+principaux|r[oô]les\s+secondaires|figurants?|figuration|personnages\s+principaux)/i.test(line));
 }
 
 const CAMP_RULES = [
@@ -101,12 +133,20 @@ function section(kind, title, body) {
   return `<section class="ep-block ep-block--${kind}"><h4 class="ep-block-title"><span class="ep-block-dot" aria-hidden="true"></span>${escapeHtml(title)}</h4>${body}</section>`;
 }
 
-function richSection(kind, title, value) {
-  return plainText(value) ? section(kind, title, `<div class="ep-rich">${richText(value)}</div>`) : "";
+function withoutRepeatedTitle(value, title) {
+  const lines = String(value ?? "").split(/\r?\n/);
+  const first = lines.findIndex((line) => line.trim());
+  if (first >= 0 && [fold(title), fold(title.split("/")[0])].includes(fold(plainText(lines[first])))) lines.splice(first, 1);
+  return lines.join("\n");
 }
 
-function timeline(dates, events) {
-  const items = [...linesOf(dates).map((text) => ["date", text]), ...linesOf(events).map((text) => ["event", text])];
+function richSection(kind, title, value) {
+  const body = withoutRepeatedTitle(value, title);
+  return plainText(body) ? section(kind, title, `<div class="ep-rich">${richText(body)}</div>`) : "";
+}
+
+function timeline(dates, events, L = {}) {
+  const items = [...linesOf(dates, "Dates / périodes").map((text) => ["date", text]), ...linesOf(events, "Événements").map((text) => ["event", text])];
   if (!items.length) return "";
   return `<ol class="ep-timeline">${items.map(([type, text]) => `<li class="ep-timeline-item ep-timeline--${type}">${escapeHtml(text)}</li>`).join("")}</ol>`;
 }
@@ -120,12 +160,12 @@ export function safePublicMediaUrl(value) {
 
 export function renderEpisodeCard(episode, { rank, total, labels }) {
   const L = labels;
-  const roles = linesOf(episode.roles);
-  const locations = linesOf(episode.locations);
+  const roles = linesOf(episode.roles, L.roles);
+  const locations = linesOf(episode.locations, L.locations);
   const eventCount = linesOf(episode.events).length;
   const chips = [
     episode.durationMinutes ? `${escapeHtml(episode.durationMinutes)} min` : "",
-    roles.length ? `${roles.length} ${L.rolesCount}` : "",
+    roles.length ? `${roles.filter((line) => !isSubheading(line)).length} ${L.rolesCount}` : "",
     locations.length ? `${locations.length} ${L.locationsCount}` : "",
     eventCount ? `${eventCount} ${L.eventsCount}` : "",
   ].filter(Boolean).map((chip) => `<span class="ep-chip">${chip}</span>`).join("");
@@ -142,9 +182,9 @@ export function renderEpisodeCard(episode, { rank, total, labels }) {
 
   const objective = plainText(episode.objective)
     ? `<aside class="ep-objective"><span>${escapeHtml(L.objective)}</span><div class="ep-rich">${richText(episode.objective)}</div></aside>` : "";
-  const cast = roles.length ? section("characters", L.roles, `<ul class="ep-roles">${roles.map(roleChip).join("")}</ul>`) : "";
+  const cast = roles.length ? section("characters", L.roles, `<ul class="ep-roles">${roles.map((line) => isSubheading(line) ? `<li class="ep-roles-group">${escapeHtml(line.replace(/:$/, ""))}</li>` : roleChip(line)).join("")}</ul>`) : "";
   const places = locations.length ? section("locations", L.locations, `<ul class="ep-places">${locations.map((place) => `<li>${escapeHtml(place)}</li>`).join("")}</ul>`) : "";
-  const chrono = section("chronology", L.chronology, timeline(episode.dates, episode.events));
+  const chrono = section("chronology", L.chronology, timeline(episode.dates, episode.events, L));
   const truth = [richSection("history", L.history, episode.history), richSection("fiction", L.fiction, episode.fiction)].filter(Boolean);
   const original = plainText(episode.originalStory)
     ? `<details class="ep-original"><summary>${escapeHtml(L.originalStory)}</summary><div class="ep-original-body">${escapeHtml(episode.originalStory)}</div></details>` : "";
