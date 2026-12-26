@@ -1,5 +1,6 @@
 import { SERIES, EPISODES, STORY_RULES, TEASER, SOURCES } from "./content.en.js";
 import { renderCharacterGroups } from "./character-view.js";
+import { EPISODE_CARD_LABELS, renderEpisodeCard } from "./episode-card-view.js";
 
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 let selectedSeries = 1;
@@ -94,31 +95,7 @@ function renderEpisodes() {
   }
   episodeList.innerHTML = visible.map((episode) => {
     const rank = allInSeries.findIndex((item) => item.number === episode.number) + 1;
-    const synopsisExcerpt = episode.synopsis.length > 280 ? `${episode.synopsis.slice(0, 277).trimEnd()}…` : episode.synopsis;
-    const imageUrl = safePublicMediaUrl(episode.imageUrl);
-    const trailerUrl = safePublicMediaUrl(episode.trailerUrl);
-    const image = imageUrl ? `<figure class="episode-public-image"><img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(episode.imageAlt || episode.title)}" loading="lazy" decoding="async"/></figure>` : "";
-    const galleryImages = (episode.imageGallery || []).map(safePublicMediaUrl).filter(Boolean).slice(0, 10);
-    const gallery = galleryImages.length ? `<div class="episode-public-gallery">${galleryImages.map((url, index) => `<img src="${escapeHtml(url)}" alt="${escapeHtml(`${episode.title} — image ${index + 1}`)}" loading="lazy" decoding="async"/>`).join("")}</div>` : "";
-    const trailerPath = trailerUrl ? new URL(trailerUrl).pathname : "";
-    const trailer = trailerUrl ? `<div class="episode-public-trailer"><span class="detail-label">${escapeHtml(episode.trailerTitle || "Trailer")}</span>${/\.(?:mp4|webm|mov)$/i.test(trailerPath) ? `<video controls playsinline preload="metadata"><source src="${escapeHtml(trailerUrl)}"/></video>` : `<p><a href="${escapeHtml(trailerUrl)}" target="_blank" rel="noopener noreferrer">Watch trailer ↗</a></p>`}</div>` : "";
-    const locations = episode.locations ? `<div><span class="detail-label">Locations</span><p>${escapeHtml(episode.locations)}</p></div>` : "";
-    return `
-    <details class="episode-card">
-      <summary><span class="episode-index"><b class="episode-number">${String(episode.number).padStart(2,"0")}</b><small class="episode-rank">RANK ${rank} / ${allInSeries.length}</small></span><span class="episode-title-group"><span class="episode-cycle">${escapeHtml(episode.cycle)}</span><strong>${escapeHtml(episode.title)}</strong><span class="episode-summary">${escapeHtml(synopsisExcerpt)}</span></span><span class="episode-chevron" aria-hidden="true">+</span></summary>
-      <div class="episode-detail">
-        <div class="episode-long-summary"><span class="detail-label">Full synopsis</span><p>${escapeHtml(episode.synopsis)}</p></div>
-        <div class="episode-detail-grid">
-          <div><span class="detail-label">Dramatic objective</span><p>${escapeHtml(episode.objective)}</p></div>
-          <div><span class="detail-label">Active roles</span><p>${episode.roles.map(escapeHtml).join(" · ")}</p></div>
-          ${locations}
-          <div><span class="detail-label"><span class="tag tag-history">Historical grounding</span></span><p>${escapeHtml(episode.history)}</p></div>
-          <div><span class="detail-label"><span class="tag tag-fiction">Fiction / dramatization</span></span><p>${escapeHtml(episode.fiction)}</p></div>
-        </div>
-        <div class="episode-cliff"><span>Episode ending / handoff</span><p>${escapeHtml(episode.cliff)}</p></div>
-        ${image}${gallery}${trailer}
-      </div>
-    </details>`;
+    return renderEpisodeCard(episode, { rank, total: allInSeries.length, labels: EPISODE_CARD_LABELS.en });
   }).join("");
 }
 

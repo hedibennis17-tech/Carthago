@@ -132,14 +132,16 @@ test("les personnages publics lisent les fiches admin et le module conserve Modi
 
 test("l’accueil mappe les champs épisode enrichis et leur applique des panneaux colorés", () => {
   const publicApp = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  const cardView = readFileSync(new URL("../src/episode-card-view.js", import.meta.url), "utf8");
   const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
   for (const field of ["originalStory", "dates", "events", "effects", "durationMinutes", "shootingDay"]) {
     assert.match(publicApp, new RegExp(`${field}: value\\("${field}"\\)`));
-    assert.match(publicApp, new RegExp(`episode\\.${field}`));
+    assert.match(cardView, new RegExp(`episode\\.${field}`));
   }
-  for (const category of ["narrative", "original", "chronology", "characters", "locations", "history", "fiction", "effects", "handoff"]) {
-    assert.ok(styles.includes(`.episode-info--${category}`), `style public coloré pour ${category}`);
+  for (const category of ["narrative", "chronology", "characters", "locations", "history", "fiction", "effects"]) {
+    assert.ok(styles.includes(`.ep-block--${category}`), `style public coloré pour ${category}`);
   }
+  for (const block of [".ep-objective", ".ep-handoff", ".ep-original"]) assert.ok(styles.includes(block));
 });
 
 test("l’ordre des épisodes peut être déplacé sans changer leur numéro et reste limité à la série", () => {

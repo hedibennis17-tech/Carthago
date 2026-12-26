@@ -1,5 +1,6 @@
 import { SERIES, EPISODES, STORY_RULES, TEASER, SOURCES } from "./content.js";
 import { renderCharacterGroups } from "./character-view.js";
+import { EPISODE_CARD_LABELS, renderEpisodeCard } from "./episode-card-view.js";
 
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 let selectedSeries = 1;
@@ -105,37 +106,7 @@ function renderEpisodes() {
   }
   episodeList.innerHTML = visible.map((episode) => {
     const rank = allInSeries.findIndex((item) => item.number === episode.number) + 1;
-    const synopsisExcerpt = episode.synopsis.length > 280 ? `${episode.synopsis.slice(0, 277).trimEnd()}…` : episode.synopsis;
-    const imageUrl = safePublicMediaUrl(episode.imageUrl);
-    const trailerUrl = safePublicMediaUrl(episode.trailerUrl);
-    const image = imageUrl ? `<figure class="episode-public-image"><img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(episode.imageAlt || episode.title)}" loading="lazy" decoding="async"/></figure>` : "";
-    const galleryImages = (episode.imageGallery || []).map(safePublicMediaUrl).filter(Boolean).slice(0, 10);
-    const gallery = galleryImages.length ? `<div class="episode-public-gallery">${galleryImages.map((url, index) => `<img src="${escapeHtml(url)}" alt="${escapeHtml(`${episode.title} — image ${index + 1}`)}" loading="lazy" decoding="async"/>`).join("")}</div>` : "";
-    const trailerPath = trailerUrl ? new URL(trailerUrl).pathname : "";
-    const trailer = trailerUrl ? `<div class="episode-public-trailer"><span class="detail-label">${escapeHtml(episode.trailerTitle || "Bande-annonce")}</span>${/\.(?:mp4|webm|mov)$/i.test(trailerPath) ? `<video controls playsinline preload="metadata"><source src="${escapeHtml(trailerUrl)}"/></video>` : `<p><a href="${escapeHtml(trailerUrl)}" target="_blank" rel="noopener noreferrer">Voir la bande-annonce ↗</a></p>`}</div>` : "";
-    const duration = episode.durationMinutes ? `${escapeHtml(episode.durationMinutes)} min` : "";
-    const productionMeta = [duration, episode.shootingDay ? `Tournage : ${escapeHtml(episode.shootingDay)}` : ""].filter(Boolean).join(" · ");
-    return `
-    <details class="episode-card">
-      <summary><span class="episode-index"><b class="episode-number">${String(episode.number).padStart(2,"0")}</b><small class="episode-rank">RANG ${rank} / ${allInSeries.length}</small></span><span class="episode-title-group"><span class="episode-cycle">${escapeHtml(episode.cycle)}</span><strong>${escapeHtml(episode.title)}</strong><span class="episode-summary">${escapeHtml(synopsisExcerpt)}</span></span><span class="episode-chevron" aria-hidden="true">+</span></summary>
-      <div class="episode-detail">
-        ${episodeInfo("Résumé détaillé", episode.synopsis, "narrative")}
-        ${episodeInfo("Récit original intégral", episode.originalStory, "original")}
-        <div class="episode-detail-grid">
-          ${episodeInfo("Objectif dramatique", episode.objective, "narrative")}
-          ${episodeInfo("Personnages / rôles", episode.roles.join("\n"), "characters")}
-          ${episodeInfo("Lieux / emplacements", episode.locations, "locations")}
-          ${episodeInfo("Dates / périodes", episode.dates, "chronology")}
-          ${episodeInfo("Événements", episode.events, "chronology")}
-          ${episodeInfo("Repères historiques", episode.history, "history")}
-          ${episodeInfo("Fiction / dramatisation", episode.fiction, "fiction")}
-          ${episodeInfo("Effets / conséquences", episode.effects, "effects")}
-        </div>
-        ${episodeInfo("Fin d’épisode / relais", episode.cliff, "handoff")}
-        ${productionMeta ? `<p class="episode-production-meta">${productionMeta}</p>` : ""}
-        ${image}${gallery}${trailer}
-      </div>
-    </details>`;
+    return renderEpisodeCard(episode, { rank, total: allInSeries.length, labels: EPISODE_CARD_LABELS.fr });
   }).join("");
 }
 
