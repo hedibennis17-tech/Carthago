@@ -10,21 +10,21 @@
     <link rel="stylesheet" href="/src/site-nav.css" />
     <link rel="stylesheet" href="/src/production.css" />
     <link rel="stylesheet" href="/src/public-production.css" />
-    <link rel="stylesheet" href="/src/premium.css" />
+    <link rel="stylesheet" href="/src/premium.css" /><link rel="stylesheet" href="/src/top-nav.css" />
     <script type="module" src="/src/public-production.js"></script>
     <script type="module" src="/src/mobile-menu.js"></script>
   </head>
   <body class="public-readonly">
     <a class="skip-link" href="#workspace">Skip to content</a>
-    <header class="global-site-bar">
-      <a class="global-brand" href="/en/" aria-label="Carthago One — home">
-        <span class="global-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="global-brand-name">CARTHAGO ONE</span>
-      </a>
-      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation" aria-label="Open menu"><span class="menu-icon" aria-hidden="true"><i></i><i></i><i></i></span><span class="menu-toggle-label">Menu</span></button>
-      <nav class="global-nav" id="primary-navigation" aria-label="Main navigation">
-        <a href="/en/">Home</a><a href="/en/#trilogie">The trilogy</a><a href="/en/history.html">Expanded stories</a><a href="/en/#conducteur">90 episodes</a><a href="/en/#personnages">Characters</a><a href="/en/#reseaux">Networks</a><a href="/en/#methode">History &amp; fiction</a><a href="/en/#teaser">Teaser</a><a href="/en/production.html" aria-current="page">Production</a>
-      </nav>
-      <div class="global-bar-actions"><span class="public-readonly-pill">Read only</span><a class="global-language" href="/production.html" lang="fr" hreflang="fr">Français</a></div>
+    <header class="global-site-bar" data-topbar>
+      <div class="tb-inner">
+        <a class="tb-brand" href="/en/" aria-label="Carthago One — home"><span class="tb-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="tb-brand-text"><strong>Carthago One</strong><small>The Punic Wars</small></span></a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation" aria-label="Open menu"><span class="menu-icon" aria-hidden="true"><i></i><i></i><i></i></span><span class="menu-toggle-label">Menu</span></button>
+        <nav class="global-nav" id="primary-navigation" aria-label="Main navigation">
+          <div class="tb-links"><a href="/en/">Home</a><a href="/en/#trilogie">Trilogy</a><a href="/en/#conducteur">Episodes</a><a href="/en/#personnages">Characters</a><a href="/en/history.html">Stories</a><details class="tb-more"><summary>More</summary><div class="tb-menu"><a href="/en/#reseaux"><b>Networks &amp; missions</b><small>The network and its relays</small></a><a href="/en/#methode"><b>History &amp; fiction</b><small>What is attested or invented</small></a><a href="/en/#teaser"><b>Teaser</b><small>The tone of the series</small></a></div></details></div>
+          <div class="tb-actions"><span class="tb-status"><i aria-hidden="true"></i>Read only</span><span class="tb-lang" role="group" aria-label="Language"><a href="/production.html" lang="fr" hreflang="fr">FR</a><a aria-current="true" lang="en">EN</a></span><a class="tb-cta" href="/admin/login">Admin area<span aria-hidden="true">→</span></a></div>
+        </nav>
+      </div>
     </header>
 
     <div class="local-notice" id="public-notice" role="status" aria-live="polite">

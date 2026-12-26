@@ -9,32 +9,22 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="/src/styles.css" />
-    <link rel="stylesheet" href="/src/premium.css" />
+    <link rel="stylesheet" href="/src/premium.css" /><link rel="stylesheet" href="/src/top-nav.css" />
     <script type="module" src="/src/app.js"></script>
     <script type="module" src="/src/mobile-menu.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Aller au contenu</a>
-    <header class="site-header">
-      <a class="brand" href="#top" aria-label="Les Guerres puniques, accueil">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="brand-name">LES GUERRES<br />PUNIQUES</span>
-      </a>
-      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation" aria-label="Ouvrir le menu">
-        <span class="menu-icon" aria-hidden="true"><i></i><i></i><i></i></span><span class="menu-toggle-label">Menu</span>
-      </button>
-      <nav class="main-nav" id="primary-navigation" aria-label="Navigation principale">
-        <a href="#trilogie">La trilogie</a>
-        <a href="/histoire.html">Récits développés</a>
-        <a href="#conducteur">90 épisodes</a>
-        <a href="#personnages">Personnages</a>
-        <a href="#reseaux">Réseaux & missions</a>
-        <a href="#methode">Histoire & fiction</a>
-        <a href="#teaser">Teaser</a>
-        <a href="/production.html">Production publique</a>
-      </nav>
-      <span class="draft-chip"><span class="draft-dot"></span> Brouillon</span>
-    <a class="draft-chip language-link" href="/en/" hreflang="en" lang="en">English</a></header>
+    <header class="site-header" data-topbar>
+      <div class="tb-inner">
+        <a class="tb-brand" href="#top" aria-label="Carthago One — accueil"><span class="tb-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="tb-brand-text"><strong>Carthago One</strong><small>Les Guerres puniques</small></span></a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation" aria-label="Ouvrir le menu"><span class="menu-icon" aria-hidden="true"><i></i><i></i><i></i></span><span class="menu-toggle-label">Menu</span></button>
+        <nav class="main-nav" id="primary-navigation" aria-label="Navigation principale">
+          <div class="tb-links"><a href="#top">Accueil</a><a href="#trilogie">Trilogie</a><a href="#conducteur">Épisodes</a><a href="#personnages">Personnages</a><a href="/histoire.html">Récits</a><details class="tb-more"><summary>Plus</summary><div class="tb-menu"><a href="#reseaux"><b>Réseaux &amp; missions</b><small>La Trame et ses relais</small></a><a href="#methode"><b>Histoire &amp; fiction</b><small>Ce qui est attesté ou inventé</small></a><a href="#teaser"><b>Teaser</b><small>Le ton de la série en images</small></a></div></details></div>
+          <div class="tb-actions"><span class="tb-status"><i aria-hidden="true"></i>Brouillon</span><span class="tb-lang" role="group" aria-label="Langue"><a aria-current="true" lang="fr">FR</a><a href="/en/" lang="en" hreflang="en">EN</a></span><a class="tb-cta" href="/production.html">Production<span aria-hidden="true">→</span></a></div>
+        </nav>
+      </div>
+    </header>
 
     <main id="main">
       <section class="hero" id="top" aria-labelledby="hero-title">
